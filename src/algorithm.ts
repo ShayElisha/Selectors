@@ -5,6 +5,7 @@ import {
 } from './constants'
 import { formatShiftDate } from './lib/hebrew'
 import { buildLaneSummaryText } from './lib/laneExplain'
+import { MAIN_SHIFT_BOUNDS } from './lib/shiftCatalog'
 import { shiftPlacements } from './lib/shiftPlacements'
 import {
   assignmentsTrainingLegal,
@@ -16,6 +17,7 @@ import {
   filterManuallyPlacedFromPool,
   applyManualPlacementsToAssignments,
 } from './lib/manualPlacements'
+import { workerShiftWindowMinutes } from './lib/workerShiftStatus'
 import type {
   Intensity,
   Lane,
@@ -328,6 +330,12 @@ export interface BoardEvaluation {
    * (hard→hard or easy→easy). Lower is better.
    */
   sameIntensityContinuation: number
+  /**
+   * Morning continuers on a handoff seat who were NOT that seat's morning
+   * occupant (tier 3). Lower is better — applied after intensity switch so
+   * hard/easy freezes still break same-lane keep, but medium continuity holds.
+   */
+  handoffMorningMiss: number
   minDaysSince: number
   totalRotation: number
 }
@@ -820,13 +828,48 @@ function workerAssignedOnShift(
   return shiftPlacements(shift).some((p) => p.workerId === workerId)
 }
 
-function workerCompletedShift(
+/**
+ * How close to the official night end a personal window must reach to count
+ * as finishing the night (for next-day recovery). Short evening-only windows
+ * do not qualify.
+ */
+export const NIGHT_COMPLETION_TOLERANCE_MINUTES = 30
+
+function officialShiftEndMinutes(shiftType: ShiftType): number {
+  const bounds = MAIN_SHIFT_BOUNDS[shiftType]
+  if (!bounds) return 0
+  return bounds.end <= bounds.start ? bounds.end + 24 * 60 : bounds.end
+}
+
+/**
+ * True when the worker was on the board and actually finished the shift.
+ * For night shifts, a short personal window (or early leave / drop) means
+ * they did not finish — so tomorrow they are not treated as “after night”.
+ */
+export function workerCompletedShift(
   workerId: string,
   shift: ShiftSchedule,
 ): boolean {
   if (!workerAssignedOnShift(workerId, shift)) return false
   if (shift.earlyLeaveAt?.[workerId] != null) return false
-  return !shift.shiftDrops?.some((drop) => drop.workerId === workerId)
+  if (shift.shiftDrops?.some((drop) => drop.workerId === workerId)) return false
+
+  if (shift.shiftType === 'night') {
+    const officialEnd = officialShiftEndMinutes('night')
+    const personal = workerShiftWindowMinutes(
+      shift,
+      workerId,
+      [],
+      shift.workerWindowPresets ?? [],
+    )
+    if (
+      personal &&
+      personal.endMinutes < officialEnd - NIGHT_COMPLETION_TOLERANCE_MINUTES
+    ) {
+      return false
+    }
+  }
+  return true
 }
 
 /** True when the worker worked (placement or gate manager) on any shift that day. */
@@ -1092,7 +1135,9 @@ export function isAfternoonShift(shiftType: ShiftType): boolean {
 }
 
 /**
- * Night recovery applies the day after a completed night shift.
+ * Night recovery applies the day after a *finished* night shift only.
+ * Early leave, cancel/noshow, or a personal window that ends well before
+ * the official night end do not count as completing the night.
  */
 export function needsAfternoonNightRecovery(
   workerId: string,
@@ -1198,6 +1243,9 @@ export function buildSameDayMorningContext(
  * 1 — arrives only for afternoon (certified / present, not from morning)
  * 2 — long shift, was on THIS handoff lane in the morning (keep them if no 0/1)
  * 3 — long shift, other morning continuer
+ *
+ * Among morning tiers (2/3), intensity switching (hard↛hard, easy↛easy) wins
+ * before same-lane continuity — see afternoonHandoffBand + continuationIntensityPenalty.
  */
 export function afternoonHandoffTier(
   workerId: string,
@@ -1210,6 +1258,14 @@ export function afternoonHandoffTier(
   if (!morning.morningWorkerIds.has(workerId)) return 1
   if (morning.workersByLane.get(laneId)?.has(workerId)) return 2
   return 3
+}
+
+/**
+ * Coarse handoff band: night / afternoon-only stay above every morning continuer.
+ * Tiers 2 and 3 share band 2 so intensity switching can beat same-lane keep.
+ */
+export function afternoonHandoffBand(tier: number): number {
+  return tier <= 1 ? tier : 2
 }
 
 /** Soft penalty when a morning→afternoon continuer stays on the same extreme intensity. */
@@ -1492,11 +1548,12 @@ export function buildWorkerProfile(
 
 /**
  * Ranking for a lane (lower compare result = better). Order:
- * 1) afternoon handoff tier (after-night → afternoon-only → morning same-lane → other morning)
+ * 1) afternoon handoff band (after-night → afternoon-only → morning continuers)
+ *    then intensity switch (hard↛hard / easy↛easy) then same-lane vs other morning
  * 2) night→afternoon recovery on easy / away from hard
  * 3) short-return avoidance (almost-hard when alternatives exist in sort set)
  * 4) standard objective: do not repeat whoever sat this lane last
- * 5) morning→afternoon continuers: avoid hard→hard and easy→easy
+ * 5) morning→afternoon continuers: avoid hard→hard and easy→easy (non-handoff)
  * 6) hard lanes: idle ≥ IDLE_HARD_REST_DAYS, then clearly lower recent load
  * 7) Maximum Distance rotation — raw score (not continuous)
  * 8) load / hard balance by intensity (relative hard rate)
@@ -1537,6 +1594,14 @@ function compareForLane(
       morning,
       !relaxNightRecovery && pb.afternoonAfterNight,
     )
+    // Night / afternoon-only beat every morning continuer; among morning
+    // continuers, intensity switch beats same-lane keep on hard/easy.
+    const bandA = afternoonHandoffBand(ta)
+    const bandB = afternoonHandoffBand(tb)
+    if (bandA !== bandB) return bandA - bandB
+    const ca = continuationIntensityPenalty(pa, lane.intensity)
+    const cb = continuationIntensityPenalty(pb, lane.intensity)
+    if (ca !== cb) return ca - cb
     if (ta !== tb) return ta - tb
     // Inside the same handoff tier, the person away from this seat longer wins.
     const handoffRa = rotationScoreFor(pa, lane.id).rawScore
@@ -1597,6 +1662,7 @@ function compareForLane(
 
   // Morning→afternoon continuers: switch extremes (hard↛hard, easy↛easy).
   // Medium stays flexible. Rotation still decides among equal fits.
+  // (Also applied above inside handoff ranking; kept here for non-handoff lanes.)
   if (afternoonShift) {
     const ca = continuationIntensityPenalty(pa, lane.intensity)
     const cb = continuationIntensityPenalty(pb, lane.intensity)
@@ -2057,6 +2123,7 @@ export function evaluateBoard(
   let recoveryOnHard = 0
   let idleOnHard = 0
   let sameIntensityContinuation = 0
+  let handoffMorningMiss = 0
   let handoffScoreSum = 0
   let handoffTierPenalty = 0
   let handoffN = 0
@@ -2084,7 +2151,13 @@ export function evaluateBoard(
       !lane.afternoonHandoff &&
       profile.daysSinceLastVisit.get(lane.id) === 0.5
     ) {
-      sameDayLaneRepeatCount += 1
+      // Long-shift continuers who stay on their own morning lane are expected;
+      // only count same-day hops onto a different lane visited earlier today.
+      const stayedOnOwnMorningLane =
+        ctx.morning?.lanesByWorker.get(workerId)?.has(lane.id) === true
+      if (!stayedOnOwnMorningLane) {
+        sameDayLaneRepeatCount += 1
+      }
     }
     if (profile.daysSinceLastVisit.get(lane.id) === 1) {
       nextDayLaneRepeatCount += 1
@@ -2093,15 +2166,49 @@ export function evaluateBoard(
       rotationRepeatCount += 1
     }
     if (isShortReturnToLane(profile, lane.id)) {
-      shortReturnCount += 1
-      if (lane.intensity === 'hard') shortReturnOnHard += 1
+      const days = profile.daysSinceLastVisit.get(lane.id)
+      // Same-day long-shift continuation on the worker's own morning lane
+      // (or intentional medium handoff keep) is expected — not a short return
+      // the board comparator should minimize away from intensity / handoff goals.
+      const sameDayOwnLane =
+        days === 0.5 &&
+        ctx.morning?.lanesByWorker.get(workerId)?.has(lane.id) === true
+      const handoffKeep =
+        days === 0.5 &&
+        afternoonShift &&
+        lane.afternoonHandoff &&
+        afternoonHandoffTier(
+          workerId,
+          lane.id,
+          ctx.morning ?? null,
+          profile.afternoonAfterNight,
+        ) === 2 &&
+        continuationIntensityPenalty(profile, lane.intensity) === 0
+      if (!sameDayOwnLane && !handoffKeep) {
+        shortReturnCount += 1
+        if (lane.intensity === 'hard') shortReturnOnHard += 1
+      }
     }
     if (
       countLastOccupant &&
       isLastLaneOccupant(workerId, lane.id, ctx.lastSeatings)
     ) {
-      lastOccupantRepeats += 1
-      if (lane.intensity === 'hard') lastOccupantOnHard += 1
+      // Intentional morning→afternoon same-lane keep on a handoff seat is not
+      // a "repeat" to minimize — unless it freezes hard→hard / easy→easy.
+      const handoffKeep =
+        afternoonShift &&
+        lane.afternoonHandoff &&
+        afternoonHandoffTier(
+          workerId,
+          lane.id,
+          ctx.morning ?? null,
+          profile.afternoonAfterNight,
+        ) === 2 &&
+        continuationIntensityPenalty(profile, lane.intensity) === 0
+      if (!handoffKeep) {
+        lastOccupantRepeats += 1
+        if (lane.intensity === 'hard') lastOccupantOnHard += 1
+      }
     }
 
     laneByWorker.set(workerId, lane)
@@ -2128,11 +2235,15 @@ export function evaluateBoard(
         ctx.morning ?? null,
         profile.afternoonAfterNight,
       )
-      // 0 after-night → 100, 1 afternoon-only → 80, 2 morning same-lane → 55, 3 other morning → 30
-      const base =
-        tier === 0 ? 100 : tier === 1 ? 80 : tier === 2 ? 55 : 30
+      // 0 after-night → 100, 1 afternoon-only → 80, morning continuers → 55
+      // (same-lane vs other morning is refined by intensity switch, not band score)
+      const base = tier === 0 ? 100 : tier === 1 ? 80 : 55
       handoffScoreSum += base
-      handoffTierPenalty += tier
+      // Band so morning same-lane (2) and other morning (3) tie at board level;
+      // sameIntensityContinuation then prefers hard/easy switches; after that
+      // handoffMorningMiss restores same-lane keep when intensity is fine.
+      handoffTierPenalty += afternoonHandoffBand(tier)
+      if (tier >= 3) handoffMorningMiss += 1
       handoffN += 1
       if (profile.afternoonAfterNight) nightOnHandoff += 1
     } else if (
@@ -2271,6 +2382,7 @@ export function evaluateBoard(
     recoveryOnHard,
     idleOnHard,
     sameIntensityContinuation,
+    handoffMorningMiss,
     minDaysSince: boardMinDaysSince(assignments, ctx.profiles),
     totalRotation: rotSum,
   }
@@ -2341,6 +2453,7 @@ function illegalBoardEval(
     recoveryOnHard: Number.POSITIVE_INFINITY,
     idleOnHard: Number.NEGATIVE_INFINITY,
     sameIntensityContinuation: Number.POSITIVE_INFINITY,
+    handoffMorningMiss: Number.POSITIVE_INFINITY,
     minDaysSince: 0,
     totalRotation: 0,
   }
@@ -2397,6 +2510,7 @@ export function isBoardBetter(
   if (next.recoveryOnHard !== current.recoveryOnHard) {
     return next.recoveryOnHard < current.recoveryOnHard
   }
+  // Banded handoff (night / afternoon-only / any morning) before intensity switch.
   if (next.handoffTierPenalty !== current.handoffTierPenalty) {
     return next.handoffTierPenalty < current.handoffTierPenalty
   }
@@ -2406,9 +2520,14 @@ export function isBoardBetter(
   if (next.nightOnHandoff !== current.nightOnHandoff) {
     return next.nightOnHandoff > current.nightOnHandoff
   }
-  // Morning→afternoon: avoid keeping hard on hard / easy on easy.
+  // Morning→afternoon: avoid keeping hard on hard / easy on easy
+  // (beats same-lane handoff continuity among morning continuers).
   if (next.sameIntensityContinuation !== current.sameIntensityContinuation) {
     return next.sameIntensityContinuation < current.sameIntensityContinuation
+  }
+  // After intensity is settled, prefer the morning occupant on the handoff seat.
+  if (next.handoffMorningMiss !== current.handoffMorningMiss) {
+    return next.handoffMorningMiss < current.handoffMorningMiss
   }
 
   if (next.idleOnHard !== current.idleOnHard) {
@@ -2460,25 +2579,52 @@ export function handoffTierViolationCount(
     const lane = laneById.get(laneId)
     if (!lane?.afternoonHandoff || seated.size === 0) continue
     for (const seatedId of seated) {
-      const seatedNight = profiles?.get(seatedId)?.afternoonAfterNight === true
+      const seatedProfile = profiles?.get(seatedId)
+      const seatedNight = seatedProfile?.afternoonAfterNight === true
       const seatedTier = afternoonHandoffTier(
         seatedId,
         laneId,
         morning,
         seatedNight,
       )
+      const seatedBand = afternoonHandoffBand(seatedTier)
+      const seatedIntensity = seatedProfile
+        ? continuationIntensityPenalty(seatedProfile, lane.intensity)
+        : 0
       for (const [wid, w] of workersById) {
         if (seated.has(wid)) continue
         if (!isQualified(w, lane)) continue
+        const challengerProfile = profiles?.get(wid)
         const challengerNight =
-          profiles?.get(wid)?.afternoonAfterNight === true
+          challengerProfile?.afternoonAfterNight === true
         const challengerTier = afternoonHandoffTier(
           wid,
           laneId,
           morning,
           challengerNight,
         )
-        if (challengerTier < seatedTier) {
+        const challengerBand = afternoonHandoffBand(challengerTier)
+        if (challengerBand < seatedBand) {
+          violations += 1
+          break
+        }
+        const challengerIntensity = challengerProfile
+          ? continuationIntensityPenalty(challengerProfile, lane.intensity)
+          : 0
+        // Among morning continuers, a better intensity switch must be allowed
+        // to displace same-lane keep on hard/easy (not counted as a violation).
+        if (
+          challengerBand === seatedBand &&
+          challengerIntensity < seatedIntensity
+        ) {
+          violations += 1
+          break
+        }
+        if (
+          challengerBand === seatedBand &&
+          challengerIntensity === seatedIntensity &&
+          challengerTier < seatedTier
+        ) {
           violations += 1
           break
         }
@@ -3278,8 +3424,9 @@ function greedyAssignPass(
     let pool = qualified
 
     /**
-     * Afternoon handoff lane: split the pool by handoff tier BEFORE soft filters.
-     * 0 after-night → 1 afternoon-only → 2 morning same-lane → 3 other morning.
+     * Afternoon handoff lane: split the pool by handoff band BEFORE soft filters.
+     * 0 after-night → 1 afternoon-only → morning continuers (intensity switch
+     * before same-lane keep on hard/easy).
      */
     let handoffFallback = false
     const morning = morningCtx && morningCtx.found ? morningCtx : null
@@ -3288,28 +3435,45 @@ function greedyAssignPass(
       isAfternoonShift(currentShiftType) &&
       morning
     ) {
+      const tierOf = (w: Worker) =>
+        afternoonHandoffTier(
+          w.id,
+          lane.id,
+          morning,
+          profiles.get(w.id)?.afternoonAfterNight === true,
+        )
       const byTier = [0, 1, 2, 3].map((tier) =>
-        pool.filter(
-          (w) =>
-            afternoonHandoffTier(
-              w.id,
-              lane.id,
-              morning,
-              profiles.get(w.id)?.afternoonAfterNight === true,
-            ) === tier,
-        ),
+        pool.filter((w) => tierOf(w) === tier),
       )
       const chosen: Worker[] = []
-      let tierIndex = 0
-      while (
-        tierIndex < byTier.length &&
-        chosen.length < lane.staffingStandard
-      ) {
-        chosen.push(...(byTier[tierIndex] ?? []))
-        tierIndex += 1
+      let usedMorning = false
+      if (chosen.length < lane.staffingStandard && (byTier[0]?.length ?? 0) > 0) {
+        chosen.push(...(byTier[0] ?? []))
       }
-      if (tierIndex > 2) {
-        // Fell into morning tiers — keep same-lane morning before other morning.
+      if (chosen.length < lane.staffingStandard && (byTier[1]?.length ?? 0) > 0) {
+        chosen.push(...(byTier[1] ?? []))
+      }
+      if (chosen.length < lane.staffingStandard) {
+        const morningMerged = [...(byTier[2] ?? []), ...(byTier[3] ?? [])].sort(
+          (a, b) => {
+            const ca = continuationIntensityPenalty(
+              profiles.get(a.id)!,
+              lane.intensity,
+            )
+            const cb = continuationIntensityPenalty(
+              profiles.get(b.id)!,
+              lane.intensity,
+            )
+            if (ca !== cb) return ca - cb
+            return tierOf(a) - tierOf(b)
+          },
+        )
+        if (morningMerged.length > 0) {
+          chosen.push(...morningMerged)
+          usedMorning = true
+        }
+      }
+      if (usedMorning) {
         pool = chosen
         handoffFallback = true
       } else {
@@ -3661,6 +3825,14 @@ function assignWorkersGlobally(
         lane.afternoonHandoff && afternoonShift
           ? afternoonHandoffTier(worker.id, lane.id, morning, night)
           : 0
+      const handoffBand = afternoonHandoffBand(tier)
+      // Same-lane vs other morning inside the morning band. Must stay larger
+      // than last-occupant + recent-visit costs so medium handoff continuity
+      // still holds, yet smaller than a full intensity-switch cost (below).
+      const morningLaneRefine =
+        lane.afternoonHandoff && afternoonShift && tier >= 2
+          ? (tier - 2) * Math.floor(handoffPenalty / 2)
+          : 0
       const nightAwayCost =
         hasHandoffLane &&
         night &&
@@ -3681,11 +3853,14 @@ function assignWorkersGlobally(
       const recentReturnCost = isShortReturnToLane(profile, lane.id)
         ? Math.floor(repeatPenalty / 2)
         : 0
+      // Intensity switch (hard↛hard / easy↛easy) must beat same-lane refine.
       const intensitySwitchCost = afternoonShift
-        ? continuationIntensityPenalty(profile, lane.intensity) * 4
+        ? continuationIntensityPenalty(profile, lane.intensity) *
+          Math.max(4, handoffPenalty)
         : 0
       const cost =
-        tier * handoffPenalty +
+        handoffBand * handoffPenalty +
+        morningLaneRefine +
         (lane.intensity === 'hard' && recoveringIds.has(worker.id)
           ? recoveryPenalty
           : 0) +

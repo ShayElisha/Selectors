@@ -1,6 +1,7 @@
 import {
   LOAD_BALANCE_FLOOR,
   computeWorkerLaneStats,
+  workerCompletedShift,
 } from '../algorithm'
 import { shiftPlacements } from './shiftPlacements'
 import type { Lane, ShiftSchedule, ShiftType, Worker } from '../types'
@@ -215,7 +216,10 @@ function collectHardAfterNight(
       }
     }
     if (!placed) continue
-    if (shift.shiftType === 'night') nightDates.push(shift.date)
+    // Only finished nights count toward “hard after night” the next day.
+    if (shift.shiftType === 'night' && workerCompletedShift(workerId, shift)) {
+      nightDates.push(shift.date)
+    }
     if (hardLaneId && !hardOnDate.has(shift.date)) {
       hardOnDate.set(shift.date, {
         laneId: hardLaneId,

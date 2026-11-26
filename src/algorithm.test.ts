@@ -21,6 +21,7 @@ import {
   runAssignmentAlgorithmWithProgress,
   runMultiPassOptimization,
   sortCandidatesForLane,
+  workerCompletedShift,
   type AssignmentProgress,
   type EvaluateBoardContext,
 } from './algorithm'
@@ -179,6 +180,76 @@ describe('assignment algorithm — hard constraints & soft objectives', () => {
     const easyAsg = result.assignments.find((a) => a.laneId === 'easy')
     expect(hardAsg?.workerIds.includes('r')).toBe(false)
     expect(easyAsg?.workerIds.includes('r')).toBe(true)
+  })
+
+  it('does not treat unfinished night workers as after-night the next day', () => {
+    const leftEarly = shift(
+      'n-early',
+      '2026-03-09',
+      'night',
+      [{ laneId: 'easy', workerIds: ['a'] }],
+      ['a'],
+      ['easy'],
+    )
+    leftEarly.earlyLeaveAt = { a: 23 * 60 }
+
+    const dropped = shift(
+      'n-drop',
+      '2026-03-09',
+      'night',
+      [{ laneId: 'easy', workerIds: ['b'] }],
+      ['b'],
+      ['easy'],
+    )
+    dropped.shiftDrops = [
+      { workerId: 'b', kind: 'leave', minutes: 23 * 60, reason: 'ירידה' },
+    ]
+
+    const shortWindow = shift(
+      'n-short',
+      '2026-03-09',
+      'night',
+      [{ laneId: 'easy', workerIds: ['c'] }],
+      ['c'],
+      ['easy'],
+    )
+    shortWindow.workerWindows = { c: '2100-0000' }
+    shortWindow.workerWindowPresets = [
+      {
+        id: '2100-0000',
+        label: 'עד חצות',
+        start: 21 * 60,
+        end: 24 * 60,
+        order: 0,
+      },
+    ]
+
+    const finished = shift(
+      'n-full',
+      '2026-03-09',
+      'night',
+      [{ laneId: 'easy', workerIds: ['d'] }],
+      ['d'],
+      ['easy'],
+    )
+
+    expect(workerCompletedShift('a', leftEarly)).toBe(false)
+    expect(workerCompletedShift('b', dropped)).toBe(false)
+    expect(workerCompletedShift('c', shortWindow)).toBe(false)
+    expect(workerCompletedShift('d', finished)).toBe(true)
+
+    expect(
+      needsAfternoonNightRecovery('a', [leftEarly], '2026-03-10', 'afternoon'),
+    ).toBe(false)
+    expect(
+      needsAfternoonNightRecovery('b', [dropped], '2026-03-10', 'afternoon'),
+    ).toBe(false)
+    expect(
+      needsAfternoonNightRecovery('c', [shortWindow], '2026-03-10', 'afternoon'),
+    ).toBe(false)
+    expect(
+      needsAfternoonNightRecovery('d', [finished], '2026-03-10', 'afternoon'),
+    ).toBe(true)
   })
 
   it('counts night placements in lane rotation', () => {
@@ -424,6 +495,88 @@ describe('assignment algorithm — hard constraints & soft objectives', () => {
     )
 
     expect(result.assignments[0]?.workerIds[0]).toBe('c')
+  })
+
+  it('morning→afternoon: does not keep hard→hard for long-shift continuers', () => {
+    const hardHandoff = lane('hard-handoff', 'קשה החלפה', {
+      intensity: 'hard',
+      afternoonHandoff: true,
+      requiredCertifications: ['forklift'],
+    })
+    const wasHard = worker('h', 'WasHard', ['forklift'])
+    const wasEasy = worker('e', 'WasEasy', ['forklift'])
+    const history = [
+      shift(
+        'm1',
+        '2026-03-10',
+        'morning',
+        [
+          { laneId: 'hard-handoff', workerIds: ['h'] },
+          { laneId: 'easy', workerIds: ['e'] },
+        ],
+        ['h', 'e'],
+        ['hard-handoff', 'easy'],
+      ),
+    ]
+
+    const result = runAssignmentAlgorithm(
+      [hardHandoff, easy],
+      [wasHard, wasEasy],
+      history,
+      [hardHandoff, easy],
+      { date: '2026-03-10', shiftType: 'afternoonA', rngSeed: 77 },
+    )
+
+    const hardIds =
+      result.assignments.find((a) => a.laneId === 'hard-handoff')?.workerIds ??
+      []
+    const easyIds =
+      result.assignments.find((a) => a.laneId === 'easy')?.workerIds ?? []
+    expect(hardIds[0]).toBe('e')
+    expect(easyIds[0]).toBe('h')
+  })
+
+  it('morning→afternoon: does not keep easy→easy for long-shift continuers', () => {
+    const easyHandoff = lane('easy-handoff', 'קלה החלפה', {
+      intensity: 'easy',
+      afternoonHandoff: true,
+    })
+    const hardOpen = lane('hard-open', 'קשה', {
+      intensity: 'hard',
+      requiredCertifications: ['forklift'],
+    })
+    // Both certified so the algorithm can actually swap intensities.
+    const wasEasy = worker('e', 'WasEasy', ['forklift'])
+    const wasHard = worker('h', 'WasHard', ['forklift'])
+    const history = [
+      shift(
+        'm1',
+        '2026-03-10',
+        'morning',
+        [
+          { laneId: 'easy-handoff', workerIds: ['e'] },
+          { laneId: 'hard-open', workerIds: ['h'] },
+        ],
+        ['e', 'h'],
+        ['easy-handoff', 'hard-open'],
+      ),
+    ]
+
+    const result = runAssignmentAlgorithm(
+      [easyHandoff, hardOpen],
+      [wasEasy, wasHard],
+      history,
+      [easyHandoff, hardOpen],
+      { date: '2026-03-10', shiftType: 'afternoonA', rngSeed: 78 },
+    )
+
+    const easyIds =
+      result.assignments.find((a) => a.laneId === 'easy-handoff')?.workerIds ??
+      []
+    const hardIds =
+      result.assignments.find((a) => a.laneId === 'hard-open')?.workerIds ?? []
+    expect(easyIds[0]).toBe('h')
+    expect(hardIds[0]).toBe('e')
   })
 
   it('Test 5 — hard workload balance prefers lower hard-count worker', () => {
@@ -1594,6 +1747,42 @@ describe('afternoon handoff — swap seat stays with the morning occupant', () =
   })
 
   it('keeps the morning occupant on the swap seat when no certified arrival came', () => {
+    // Other morning continuer was also on medium — no hard/easy freeze to fix,
+    // so same-lane handoff continuity should still win.
+    const otherMedium = lane('other-med', 'בינוני אחר', { intensity: 'medium' })
+    const occupant = worker('c', 'Continuer')
+    const otherMorning = worker('x', 'OtherMorning')
+    const history = [
+      shift(
+        'm1',
+        '2026-03-10',
+        'morning',
+        [
+          { laneId: 'customs', workerIds: ['c'] },
+          { laneId: 'other-med', workerIds: ['x'] },
+        ],
+        ['c', 'x'],
+        ['customs', 'other-med'],
+      ),
+    ]
+    const result = runAssignmentAlgorithm(
+      [customs, otherMedium],
+      [occupant, otherMorning],
+      history,
+      [customs, otherMedium],
+      { date: '2026-03-10', shiftType: 'afternoon', rngSeed: 21 },
+    )
+    const customsIds =
+      result.assignments.find((a) => a.laneId === 'customs')?.workerIds ?? []
+    const otherIds =
+      result.assignments.find((a) => a.laneId === 'other-med')?.workerIds ?? []
+    // The optimizer must not pull the other morning worker onto the swap seat.
+    expect(customsIds).toEqual(['c'])
+    expect(otherIds).toEqual(['x'])
+    expect(result.warnings.join(' ')).toContain('ממשיך מבוקר')
+  })
+
+  it('prefers intensity switch over medium handoff keep when the other continuer was on easy', () => {
     const occupant = worker('c', 'Continuer')
     const otherMorning = worker('x', 'OtherMorning')
     const history = [
@@ -1616,14 +1805,13 @@ describe('afternoon handoff — swap seat stays with the morning occupant', () =
       [customs, easy],
       { date: '2026-03-10', shiftType: 'afternoon', rngSeed: 21 },
     )
-    const customsIds =
-      result.assignments.find((a) => a.laneId === 'customs')?.workerIds ?? []
-    const easyIds =
-      result.assignments.find((a) => a.laneId === 'easy')?.workerIds ?? []
-    // The optimizer must not pull the other morning worker onto the swap seat.
-    expect(customsIds).toEqual(['c'])
-    expect(easyIds).toEqual(['x'])
-    expect(result.warnings.join(' ')).toContain('ממשיך מבוקר')
+    // Avoid easy→easy: the morning-easy continuer takes medium handoff.
+    expect(
+      result.assignments.find((a) => a.laneId === 'customs')?.workerIds,
+    ).toEqual(['x'])
+    expect(
+      result.assignments.find((a) => a.laneId === 'easy')?.workerIds,
+    ).toEqual(['c'])
   })
 
   it('still prefers a certified afternoon arrival over the morning occupant', () => {
