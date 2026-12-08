@@ -49,6 +49,7 @@ import {
   listCoverageRules,
   listRosterPeriods,
   archiveRosterPeriod,
+  bulkUpsertAvailability,
   listRosterHistory,
   listRosterPoolWorkers,
   listRosterRoles,
@@ -1303,6 +1304,15 @@ app.post('/api/roster/availability', async (req, res) => {
   try {
     const { scope } = await scopeForRequest(req)
     res.status(201).json(await upsertAvailability(scope, req.body || {}))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/availability/bulk', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.status(201).json(await bulkUpsertAvailability(scope, req.body || {}))
   } catch (err) {
     sendError(res, err)
   }

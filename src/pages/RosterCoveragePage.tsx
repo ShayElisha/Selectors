@@ -12,10 +12,9 @@ import { useApp } from '../context/AppContext'
 import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
 import { defaultShiftModels, resolveShiftModels } from '../lib/shiftModels'
 import {
-  ROSTER_DEPARTMENTS,
   normalizeRosterDepartment,
+  enabledRosterDepartments,
   rosterDepartmentLabel,
-  type RosterDepartment as Dept,
 } from '../lib/rosterDepartments'
 import { notify } from '../lib/notify'
 
@@ -31,12 +30,6 @@ const WEEKDAYS = [
 
 type ScopeMode = 'weekdays' | 'range'
 
-function enabledDepartments(modules: Record<string, boolean> | undefined): Dept[] {
-  return ROSTER_DEPARTMENTS.filter((id) => {
-    if (id === 'rostering') return true
-    return Boolean(modules?.[id])
-  })
-}
 
 function formatRuleScope(item: RosterCoverageRule): string {
   if (item.date) return item.date
@@ -65,7 +58,7 @@ function formatRuleScope(item: RosterCoverageRule): string {
 export function RosterCoveragePage() {
   const { data, module, user } = useApp()
   const departments = useMemo(
-    () => enabledDepartments(user?.modules),
+    () => enabledRosterDepartments(user?.modules),
     [user?.modules],
   )
   const [department, setDepartment] = useState<RosterDepartment>('rostering')

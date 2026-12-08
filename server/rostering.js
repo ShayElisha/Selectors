@@ -582,6 +582,101 @@ export async function upsertAvailability(scope, body) {
   }
 }
 
+function listDatesInRange(fromDate, toDate, weekdays) {
+  const out = []
+  const cur = new Date(`${fromDate}T12:00:00`)
+  const end = new Date(`${toDate}T12:00:00`)
+  if (Number.isNaN(cur.getTime()) || Number.isNaN(end.getTime()) || cur > end) {
+    return out
+  }
+  const dayFilter =
+    Array.isArray(weekdays) && weekdays.length > 0 && weekdays.length < 7
+      ? new Set(weekdays.map(Number))
+      : null
+  while (cur <= end) {
+    const day = cur.getDay()
+    if (!dayFilter || dayFilter.has(day)) {
+      const y = cur.getFullYear()
+      const m = String(cur.getMonth() + 1).padStart(2, '0')
+      const d = String(cur.getDate()).padStart(2, '0')
+      out.push(`${y}-${m}-${d}`)
+    }
+    cur.setDate(cur.getDate() + 1)
+  }
+  return out
+}
+
+/**
+ * Manual constraints for one worker across a day or date range.
+ * Body: { workerId, kind, note?, shiftModelId?, date? } OR
+ *       { workerId, kind, dateFrom, dateTo, weekdays?, shiftModelId?, note? }
+ */
+export async function bulkUpsertAvailability(scope, body) {
+  assertRosteringScope(scope)
+  try {
+    const workerId = String(body?.workerId || '').trim()
+    const kind = String(body?.kind || '').trim()
+    if (!workerId) throw httpError('חסר עובד לאילוץ')
+    if (!['off', 'prefer_off', 'prefer_on', 'must_work'].includes(kind)) {
+      throw httpError('סוג אילוץ לא תקין')
+    }
+    const shiftModelId = body?.shiftModelId
+      ? String(body.shiftModelId)
+      : null
+    const note = String(body?.note || '').trim() || undefined
+    const single = normalizeIsoDate(body?.date, 'תאריך אילוץ')
+    const dateFrom = normalizeIsoDate(body?.dateFrom, 'מתאריך אילוץ')
+    const dateTo = normalizeIsoDate(body?.dateTo, 'עד תאריך אילוץ')
+    let dates = []
+    if (single) {
+      dates = [single]
+    } else if (dateFrom && dateTo) {
+      if (dateFrom > dateTo) throw httpError('טווח התאריכים לאילוץ לא תקין')
+      dates = listDatesInRange(dateFrom, dateTo, normalizeWeekdays(body))
+      if (dates.length === 0) {
+        throw httpError('לא נמצאו ימים בטווח לפי הסינון שנבחר')
+      }
+      if (dates.length > 93) {
+        throw httpError('טווח האילוץ ארוך מדי (מקסימום ~3 חודשים)')
+      }
+    } else {
+      throw httpError('נא לבחור תאריך או טווח תאריכים')
+    }
+
+    const items = dates.map((date) =>
+      normalizeAvailability({
+        workerId,
+        date,
+        kind,
+        shiftModelId,
+        note,
+      }),
+    )
+    const db = await getDb('rostering')
+    const col = db.collection(COLLECTIONS.availability)
+    // Replace matching worker/date/(shift) rows to avoid duplicates.
+    for (const row of items) {
+      const match = {
+        ...scopeFilter(scope),
+        workerId: row.workerId,
+        date: row.date,
+        shiftModelId: row.shiftModelId ?? null,
+      }
+      await col.deleteMany(match)
+      await col.replaceOne(
+        { _id: `${scope.orgId}:rostering:${row.id}` },
+        stamp(row, scope),
+        { upsert: true },
+      )
+    }
+    const revision = await bumpRevision(scope)
+    return { revision, items, count: items.length }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
 export async function deleteAvailability(scope, id) {
   assertRosteringScope(scope)
   try {

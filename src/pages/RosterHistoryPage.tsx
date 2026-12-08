@@ -9,10 +9,9 @@ import {
 import { useApp } from '../context/AppContext'
 import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
 import {
-  ROSTER_DEPARTMENTS,
   normalizeRosterDepartment,
+  enabledRosterDepartments,
   rosterDepartmentLabel,
-  type RosterDepartment as Dept,
 } from '../lib/rosterDepartments'
 import { notify } from '../lib/notify'
 
@@ -22,17 +21,11 @@ const STATUS_LABEL: Record<string, string> = {
   archived: 'בארכיון',
 }
 
-function enabledDepartments(modules: Record<string, boolean> | undefined): Dept[] {
-  return ROSTER_DEPARTMENTS.filter((id) => {
-    if (id === 'rostering') return true
-    return Boolean(modules?.[id])
-  })
-}
 
 export function RosterHistoryPage() {
   const { user } = useApp()
   const departments = useMemo(
-    () => enabledDepartments(user?.modules),
+    () => enabledRosterDepartments(user?.modules),
     [user?.modules],
   )
   const [filter, setFilter] = useState<'all' | RosterDepartment>('all')

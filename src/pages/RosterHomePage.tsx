@@ -10,19 +10,12 @@ import {
 import { useApp } from '../context/AppContext'
 import { FieldLabel, SectionCard, EmptyState } from '../components/ui'
 import {
-  ROSTER_DEPARTMENTS,
   normalizeRosterDepartment,
+  enabledRosterDepartments,
   rosterDepartmentLabel,
-  type RosterDepartment as Dept,
 } from '../lib/rosterDepartments'
 import { notify } from '../lib/notify'
 
-function enabledDepartments(modules: Record<string, boolean> | undefined): Dept[] {
-  return ROSTER_DEPARTMENTS.filter((id) => {
-    if (id === 'rostering') return true
-    return Boolean(modules?.[id])
-  })
-}
 
 function todayISO() {
   const d = new Date()
@@ -46,7 +39,7 @@ const STATUS_LABEL: Record<RosterPeriod['status'], string> = {
 export function RosterHomePage() {
   const { user } = useApp()
   const departments = useMemo(
-    () => enabledDepartments(user?.modules),
+    () => enabledRosterDepartments(user?.modules),
     [user?.modules],
   )
   const [items, setItems] = useState<RosterPeriod[]>([])
@@ -140,6 +133,9 @@ export function RosterHomePage() {
           </Link>
           <Link to="/roster/roles" className="ui-btn ui-btn-ghost">
             תפקידים
+          </Link>
+          <Link to="/roster/availability" className="ui-btn ui-btn-ghost">
+            אילוצי עובד
           </Link>
           <Link to="/roster/history" className="ui-btn ui-btn-ghost">
             היסטוריה

@@ -107,7 +107,7 @@ const ROSTER_MANAGE: NavItem[] = [
   { id: 'rosterPeriods', label: 'תקופות סידור', icon: CalendarRange },
   { id: 'rosterCoverage', label: 'דרישות משמרת', icon: LayoutGrid },
   { id: 'rosterRoles', label: 'תפקידים', icon: BadgeCheck },
-  { id: 'rosterAvailability', label: 'זמינות', icon: CalendarX2 },
+  { id: 'rosterAvailability', label: 'אילוצי עובד', icon: CalendarX2 },
 ]
 
 const SETTINGS_NAV: NavItem = {

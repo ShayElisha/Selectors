@@ -1462,6 +1462,26 @@ export function upsertRosterAvailabilityRemote(
   })
 }
 
+export function bulkUpsertRosterAvailabilityRemote(body: {
+  workerId: string
+  kind: RosterAvailability['kind']
+  date?: string
+  dateFrom?: string
+  dateTo?: string
+  weekdays?: number[]
+  shiftModelId?: string | null
+  note?: string
+}): Promise<{
+  revision: number
+  items: RosterAvailability[]
+  count: number
+}> {
+  return request('/api/roster/availability/bulk', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
 export function deleteRosterAvailabilityRemote(
   id: string,
 ): Promise<{ revision: number; ok: boolean }> {
