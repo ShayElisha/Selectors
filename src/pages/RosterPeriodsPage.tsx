@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  deleteRosterPeriodRemote,
   fetchRosterPeriodsRemote,
   upsertRosterPeriodRemote,
   type RosterDepartment,
@@ -23,6 +24,9 @@ const STATUS_LABEL: Record<RosterPeriod['status'], string> = {
   archived: 'בארכיון',
 }
 
+function rangesOverlap(aFrom: string, aTo: string, bFrom: string, bTo: string) {
+  return aFrom <= bTo && bFrom <= aTo
+}
 
 export function RosterPeriodsPage() {
   const { user } = useApp()
@@ -64,9 +68,39 @@ export function RosterPeriodsPage() {
     )
   }, [items, filterDept])
 
+  const openDraft = useMemo(
+    () =>
+      items.find(
+        (p) =>
+          normalizeRosterDepartment(p.department) === department &&
+          (p.status === 'draft' || p.status === 'computing'),
+      ) || null,
+    [items, department],
+  )
+
   const create = async () => {
     if (!fromDate || !toDate) {
       notify.error('נא לבחור טווח תאריכים')
+      return
+    }
+    if (fromDate > toDate) {
+      notify.error('תאריך ההתחלה אחרי תאריך הסיום')
+      return
+    }
+    if (openDraft) {
+      notify.error('כבר יש טיוטה למחלקה — בטלו אותה או המשיכו ממנה')
+      return
+    }
+    const overlap = items.find(
+      (p) =>
+        normalizeRosterDepartment(p.department) === department &&
+        ['draft', 'computing', 'ready', 'published'].includes(p.status) &&
+        rangesOverlap(fromDate, toDate, p.fromDate, p.toDate),
+    )
+    if (overlap) {
+      notify.error(
+        `כבר קיים סידור למחלקה בטווח חופף (${overlap.fromDate}–${overlap.toDate})`,
+      )
       return
     }
     setBusy(true)
@@ -90,11 +124,31 @@ export function RosterPeriodsPage() {
     }
   }
 
+  const cancelDraft = async (period: RosterPeriod) => {
+    if (
+      !confirm(
+        `לבטל את הטיוטה «${period.name}»? השיבוצים שלה יימחקו.`,
+      )
+    ) {
+      return
+    }
+    setBusy(true)
+    try {
+      await deleteRosterPeriodRemote(period.id)
+      notify.success('הטיוטה בוטלה')
+      await reload()
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : 'ביטול נכשל')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="space-y-4">
       <SectionCard
         title="תקופת סידור חדשה"
-        subtitle="בחרו מחלקה וטווח ימים — האלגוריתם ישבץ רק את עובדי המחלקה"
+        subtitle="בחרו מחלקה וטווח ימים — לא ניתן לפתוח כמה טיוטות או טווחים חופפים לאותה מחלקה"
       >
         <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto_auto_auto] sm:items-end">
           <div>
@@ -144,15 +198,31 @@ export function RosterPeriodsPage() {
               onChange={(e) => setToDate(e.target.value)}
             />
           </div>
-          <button
-            type="button"
-            className="ui-btn ui-btn-primary"
-            disabled={busy}
-            onClick={() => void create()}
-          >
-            יצירה
-          </button>
+          {openDraft ? (
+            <Link
+              to={`/roster/periods/${openDraft.id}`}
+              className="ui-btn ui-btn-primary"
+            >
+              המשך טיוטה
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="ui-btn ui-btn-primary"
+              disabled={busy}
+              onClick={() => void create()}
+            >
+              יצירה
+            </button>
+          )}
         </div>
+        {openDraft ? (
+          <p className="mt-3 text-[12px] text-ink-soft">
+            יש טיוטה פתוחה ל{rosterDepartmentLabel(department)} (
+            {openDraft.fromDate}–{openDraft.toDate}). בטלו אותה לפני יצירת
+            חדשה.
+          </p>
+        ) : null}
       </SectionCard>
 
       <SectionCard title="כל התקופות">
@@ -184,7 +254,7 @@ export function RosterPeriodsPage() {
             {visible.map((period) => (
               <li
                 key={period.id}
-                className="flex items-center justify-between gap-3 py-3"
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
               >
                 <div>
                   <Link
@@ -199,9 +269,23 @@ export function RosterPeriodsPage() {
                     {period.fromDate} – {period.toDate}
                   </div>
                 </div>
-                <span className="text-[12px] text-ink-soft">
-                  {STATUS_LABEL[period.status]}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[12px] text-ink-soft">
+                    {STATUS_LABEL[period.status]}
+                  </span>
+                  {period.status === 'draft' ||
+                  period.status === 'computing' ||
+                  period.status === 'ready' ? (
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn-ghost"
+                      disabled={busy}
+                      onClick={() => void cancelDraft(period)}
+                    >
+                      ביטול טיוטה
+                    </button>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>

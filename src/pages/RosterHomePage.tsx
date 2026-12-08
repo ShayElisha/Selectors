@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CalendarRange, Plus, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import {
+  deleteRosterPeriodRemote,
   fetchRosterPeriodsRemote,
   upsertRosterPeriodRemote,
   type RosterDepartment,
@@ -16,7 +17,6 @@ import {
 } from '../lib/rosterDepartments'
 import { notify } from '../lib/notify'
 
-
 function todayISO() {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -26,6 +26,10 @@ function addDaysISO(iso: string, days: number) {
   const d = new Date(`${iso}T12:00:00`)
   d.setDate(d.getDate() + days)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function rangesOverlap(aFrom: string, aTo: string, bFrom: string, bTo: string) {
+  return aFrom <= bTo && bFrom <= aTo
 }
 
 const STATUS_LABEL: Record<RosterPeriod['status'], string> = {
@@ -69,11 +73,37 @@ export function RosterHomePage() {
     void reload()
   }, [])
 
+  const openDraft = useMemo(
+    () =>
+      items.find(
+        (p) =>
+          normalizeRosterDepartment(p.department) === department &&
+          (p.status === 'draft' || p.status === 'computing'),
+      ) || null,
+    [items, department],
+  )
+
   const createWeek = async () => {
+    if (openDraft) {
+      window.location.assign(`/roster/periods/${openDraft.id}`)
+      return
+    }
     setCreating(true)
     try {
       const fromDate = todayISO()
       const toDate = addDaysISO(fromDate, 6)
+      const overlap = items.find(
+        (p) =>
+          normalizeRosterDepartment(p.department) === department &&
+          ['draft', 'computing', 'ready', 'published'].includes(p.status) &&
+          rangesOverlap(fromDate, toDate, p.fromDate, p.toDate),
+      )
+      if (overlap) {
+        notify.error(
+          `כבר קיים סידור למחלקה בטווח חופף (${overlap.fromDate}–${overlap.toDate})`,
+        )
+        return
+      }
       const label = rosterDepartmentLabel(department)
       const { period } = await upsertRosterPeriodRemote({
         name: `${label} · שבוע ${fromDate}`,
@@ -91,14 +121,28 @@ export function RosterHomePage() {
     }
   }
 
+  const cancelDraft = async (period: RosterPeriod) => {
+    if (!confirm(`לבטל את הטיוטה «${period.name}»?`)) return
+    setCreating(true)
+    try {
+      await deleteRosterPeriodRemote(period.id)
+      notify.success('הטיוטה בוטלה')
+      await reload()
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : 'ביטול נכשל')
+    } finally {
+      setCreating(false)
+    }
+  }
+
   return (
     <div className="space-y-4">
       <SectionCard
         title="סידור משמרות"
-        subtitle="סידור נפרד לכל מחלקה — דרישות משמרת, אלגוריתם ופרסום"
+        subtitle="בחרו מחלקה ליצירת סידור — טיוטה אחת בלבד לכל מחלקה, בלי טווחים חופפים"
       >
         <div className="mb-3 max-w-xs">
-          <FieldLabel htmlFor="home-dept">מחלקה לשבוע חדש</FieldLabel>
+          <FieldLabel htmlFor="home-dept">מחלקה לסידור</FieldLabel>
           <select
             id="home-dept"
             className="ui-field"
@@ -122,8 +166,20 @@ export function RosterHomePage() {
             onClick={() => void createWeek()}
           >
             <Plus className="size-4" aria-hidden />
-            שבוע חדש · {rosterDepartmentLabel(department)}
+            {openDraft
+              ? `המשך טיוטה · ${rosterDepartmentLabel(department)}`
+              : `שבוע חדש · ${rosterDepartmentLabel(department)}`}
           </button>
+          {openDraft ? (
+            <button
+              type="button"
+              className="ui-btn ui-btn-ghost"
+              disabled={creating}
+              onClick={() => void cancelDraft(openDraft)}
+            >
+              ביטול טיוטה
+            </button>
+          ) : null}
           <Link to="/roster/week" className="ui-btn ui-btn-ghost gap-2">
             <CalendarRange className="size-4" aria-hidden />
             לוח שבועי
@@ -156,6 +212,12 @@ export function RosterHomePage() {
             תקופות
           </Link>
         </div>
+        {openDraft ? (
+          <p className="mt-3 text-[12px] text-ink-soft">
+            טיוטה פתוחה: {openDraft.name} ({openDraft.fromDate}–
+            {openDraft.toDate})
+          </p>
+        ) : null}
       </SectionCard>
 
       <SectionCard title="תקופות אחרונות">
@@ -169,29 +231,44 @@ export function RosterHomePage() {
         ) : (
           <ul className="space-y-2">
             {items.slice(0, 8).map((period) => (
-              <li key={period.id}>
+              <li
+                key={period.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/70 bg-card px-3 py-3"
+              >
                 <Link
                   to={`/roster/periods/${period.id}`}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-line/70 bg-card px-3 py-3 transition hover:border-brand/40"
+                  className="min-w-0 flex-1 transition hover:text-brand"
                 >
-                  <div>
-                    <div className="font-medium text-ink">{period.name}</div>
-                    <div className="text-[12px] text-ink-soft">
-                      {rosterDepartmentLabel(period.department)}
-                      {' · '}
-                      {period.fromDate} – {period.toDate}
-                      {period.lastReport
-                        ? ` · כיסוי ${period.lastReport.coveragePct}%`
-                        : ''}
-                    </div>
+                  <div className="font-medium text-ink">{period.name}</div>
+                  <div className="text-[12px] text-ink-soft">
+                    {rosterDepartmentLabel(period.department)}
+                    {' · '}
+                    {period.fromDate} – {period.toDate}
+                    {period.lastReport
+                      ? ` · כיסוי ${period.lastReport.coveragePct}%`
+                      : ''}
                   </div>
+                </Link>
+                <div className="flex items-center gap-2">
                   <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink-soft">
                     {period.status === 'ready' ? (
                       <Sparkles className="size-3" aria-hidden />
                     ) : null}
                     {STATUS_LABEL[period.status]}
                   </span>
-                </Link>
+                  {period.status === 'draft' ||
+                  period.status === 'computing' ||
+                  period.status === 'ready' ? (
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn-ghost"
+                      disabled={creating}
+                      onClick={() => void cancelDraft(period)}
+                    >
+                      ביטול
+                    </button>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>

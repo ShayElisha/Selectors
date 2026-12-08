@@ -50,6 +50,7 @@ import {
   listRosterPeriods,
   archiveRosterPeriod,
   bulkUpsertAvailability,
+  deleteRosterPeriod,
   listRosterHistory,
   listRosterPoolWorkers,
   listRosterRoles,
@@ -1375,6 +1376,15 @@ app.post('/api/roster/periods/:id/archive', async (req, res) => {
   try {
     const { actor, scope } = await scopeForRequest(req)
     res.json(await archiveRosterPeriod(scope, req.params.id, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.delete('/api/roster/periods/:id', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await deleteRosterPeriod(scope, req.params.id))
   } catch (err) {
     sendError(res, err)
   }

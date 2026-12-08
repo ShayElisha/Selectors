@@ -1579,6 +1579,14 @@ export function archiveRosterPeriodRemote(
   })
 }
 
+export function deleteRosterPeriodRemote(
+  id: string,
+): Promise<{ revision: number; ok: boolean; id: string }> {
+  return request(`/api/roster/periods/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
 export function fetchRosterSwapsRemote(): Promise<{
   revision: number
   items: RosterSwapRequest[]

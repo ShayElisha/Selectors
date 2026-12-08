@@ -387,6 +387,59 @@ export async function listRosterPeriods(scope) {
   }
 }
 
+function rangesOverlap(aFrom, aTo, bFrom, bTo) {
+  return aFrom <= bTo && bFrom <= aTo
+}
+
+async function assertPeriodConstraints(scope, period, isNew) {
+  const db = await getDb('rostering')
+  const department = normalizeDepartment(period.department)
+  const others = await db
+    .collection(COLLECTIONS.periods)
+    .find({
+      ...scopeFilter(scope),
+      status: { $in: ['draft', 'computing', 'ready', 'published'] },
+      _id: { $ne: `${scope.orgId}:rostering:${period.id}` },
+      $or: [
+        { department },
+        ...(department === 'rostering'
+          ? [{ department: { $exists: false } }, { department: null }]
+          : []),
+      ],
+    })
+    .toArray()
+
+  if (isNew || period.status === 'draft' || period.status === 'computing') {
+    const openDraft = others.find(
+      (row) => row.status === 'draft' || row.status === 'computing',
+    )
+    if (openDraft && isNew) {
+      const err = httpError(
+        `כבר קיימת טיוטה למחלקת ${departmentLabel(department)} (${openDraft.fromDate}–${openDraft.toDate}). בטלו אותה או המשיכו ממנה.`,
+        409,
+      )
+      err.existingPeriodId = openDraft.id
+      throw err
+    }
+  }
+
+  for (const row of others) {
+    if (
+      rangesOverlap(
+        period.fromDate,
+        period.toDate,
+        row.fromDate,
+        row.toDate,
+      )
+    ) {
+      throw httpError(
+        `כבר קיים סידור למחלקת ${departmentLabel(department)} בטווח חופף (${row.fromDate}–${row.toDate}, ${row.name})`,
+        409,
+      )
+    }
+  }
+}
+
 export async function upsertRosterPeriod(scope, body, actor) {
   assertRosteringScope(scope)
   try {
@@ -402,6 +455,7 @@ export async function upsertRosterPeriod(scope, body, actor) {
       ...body,
       department: body?.department ?? existing?.department,
     })
+    await assertPeriodConstraints(scope, period, !existing)
     period.updatedBy = actor?.fullName || actor?.id || 'מנהל'
     await db
       .collection(COLLECTIONS.periods)
@@ -412,6 +466,35 @@ export async function upsertRosterPeriod(scope, body, actor) {
       )
     const revision = await bumpRevision(scope)
     return { revision, period }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+/** Cancel/delete a draft (or stuck computing) period and its assignments. */
+export async function deleteRosterPeriod(scope, periodId) {
+  assertRosteringScope(scope)
+  try {
+    const db = await getDb('rostering')
+    const period = await db.collection(COLLECTIONS.periods).findOne({
+      _id: `${scope.orgId}:rostering:${periodId}`,
+      ...scopeFilter(scope),
+    })
+    if (!period) throw httpError('תקופת הסידור לא נמצאה', 404)
+    if (!['draft', 'computing', 'ready'].includes(period.status)) {
+      throw httpError(
+        'ניתן לבטל רק טיוטה / מוכן — לסידור שפורסם השתמשו בארכיון',
+        409,
+      )
+    }
+    await db.collection(COLLECTIONS.assignments).deleteMany({
+      ...scopeFilter(scope),
+      periodId: String(periodId),
+    })
+    await db.collection(COLLECTIONS.periods).deleteOne({ _id: period._id })
+    const revision = await bumpRevision(scope)
+    return { revision, ok: true, id: String(periodId) }
   } catch (err) {
     if (err.status) throw err
     throw mapDbError(err, 'rostering')
@@ -449,8 +532,11 @@ export async function saveRosterAssignments(scope, periodId, body) {
       .collection(COLLECTIONS.periods)
       .findOne({ _id: `${scope.orgId}:rostering:${periodId}` })
     if (!period) throw httpError('תקופת הסידור לא נמצאה', 404)
-    if (period.status === 'published') {
-      throw httpError('לא ניתן לערוך סידור שפורסם — צרו טיוטה חדשה', 409)
+    if (period.status === 'archived') {
+      throw httpError('לא ניתן לערוך סידור בארכיון', 409)
+    }
+    if (period.status === 'computing') {
+      throw httpError('הסידור בתהליך חישוב — נסו שוב בעוד רגע', 409)
     }
     const items = Array.isArray(body?.assignments) ? body.assignments : []
     const normalized = items.map((row) =>
@@ -467,11 +553,14 @@ export async function saveRosterAssignments(scope, periodId, body) {
         { ordered: false },
       )
     }
+    // Keep published status when editing a live roster; otherwise mark ready.
+    const nextStatus =
+      period.status === 'published' ? 'published' : 'ready'
     await db.collection(COLLECTIONS.periods).updateOne(
       { _id: period._id },
       {
         $set: {
-          status: 'ready',
+          status: nextStatus,
           updatedAt: new Date().toISOString(),
         },
       },
@@ -479,7 +568,7 @@ export async function saveRosterAssignments(scope, periodId, body) {
     const revision = await bumpRevision(scope)
     return {
       revision,
-      period: strip({ ...period, status: 'ready' }),
+      period: strip({ ...period, status: nextStatus }),
       assignments: normalized,
     }
   } catch (err) {
