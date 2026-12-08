@@ -9,7 +9,7 @@ export type ShiftType =
 /** Per-lane / per-shift staffing תקן (max participants). */
 export type StaffingStandard = 1 | 2 | 3 | 4 | 5
 
-export type StaffKind = 'inspector' | 'selector' | 'security'
+export type StaffKind = 'inspector' | 'selector' | 'security' | 'roster'
 
 export interface Worker {
   id: string
@@ -125,7 +125,7 @@ export interface UnfreezePrompt {
 }
 
 /** Which staff module a shift board belongs to. */
-export type ShiftAudience = 'inspector' | 'selector' | 'security'
+export type ShiftAudience = 'inspector' | 'selector' | 'security' | 'roster'
 
 /** How a section places people: rotating rounds, or one post for the whole shift. */
 export type AssignmentMode = 'rounds' | 'single'
@@ -522,3 +522,6 @@ export type View =
   | 'pay'
   | 'equipment'
   | 'reports'
+  | 'rosterPeriods'
+  | 'rosterCoverage'
+  | 'rosterAvailability'

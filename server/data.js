@@ -38,6 +38,7 @@ function publicModules(modules) {
     selectors: Boolean(modules?.selectors),
     inspectors: Boolean(modules?.inspectors),
     security: Boolean(modules?.security),
+    rostering: Boolean(modules?.rostering),
   };
 }
 
@@ -108,7 +109,8 @@ function normalizeWorker(w, fallbackKind = "selector") {
   const staffKind =
     opened.staffKind === "inspector" ||
     opened.staffKind === "selector" ||
-    opened.staffKind === "security"
+    opened.staffKind === "security" ||
+    opened.staffKind === "roster"
       ? opened.staffKind
       : fallbackKind;
   const isOrgManager = Boolean(opened.isOrgManager);
@@ -298,7 +300,9 @@ function normalizeCustomsBrokersList(list) {
 
 export function normalizeData(raw, fallbackKind = "selector") {
   const kind =
-    fallbackKind === "inspector" || fallbackKind === "security"
+    fallbackKind === "inspector" ||
+    fallbackKind === "security" ||
+    fallbackKind === "roster"
       ? fallbackKind
       : "selector";
   const briefingSections = Array.isArray(raw?.briefingSections)
@@ -742,7 +746,8 @@ async function syncManagerAccess(workers, orgId, prevWorkers = []) {
       staffKind:
         worker.staffKind === "inspector" ||
         worker.staffKind === "selector" ||
-        worker.staffKind === "security"
+        worker.staffKind === "security" ||
+        worker.staffKind === "roster"
           ? worker.staffKind
           : "selector",
       ...(typeof isOrgManager === "boolean" ? { isOrgManager } : {}),
@@ -1036,7 +1041,9 @@ async function assembleState(
       ? "inspector"
       : scope?.module === "security"
         ? "security"
-        : "selector",
+        : scope?.module === "rostering"
+          ? "roster"
+          : "selector",
   );
 }
 
@@ -1332,6 +1339,7 @@ function emptyState() {
 function targetForScope(scope) {
   if (scope?.module === "inspectors") return "inspectors";
   if (scope?.module === "security") return "security";
+  if (scope?.module === "rostering") return "rostering";
   return "selectors";
 }
 
@@ -1811,7 +1819,9 @@ export async function writeState(data, options = {}) {
       ? "inspector"
       : scope.module === "security"
         ? "security"
-        : "selector",
+        : scope.module === "rostering"
+          ? "roster"
+          : "selector",
   );
   let workers = mergeWorkerSecrets(normalized.workers, prev?.workers);
   assertOrgManagerEdits(workers, prev?.workers, options.actor);
@@ -2007,7 +2017,9 @@ export async function upsertWorkerRecord(body, actor, options = {}) {
       ? "inspector"
       : scope.module === "security"
         ? "security"
-        : "selector";
+        : scope.module === "rostering"
+          ? "roster"
+          : "selector";
   const incomingId = String(body?.id || "").trim() || randomUUID();
 
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -2140,7 +2152,9 @@ export async function appendIncident(incident, options = {}) {
       ? "inspector"
       : scope.module === "security"
         ? "security"
-        : "selector";
+        : scope.module === "rostering"
+          ? "roster"
+          : "selector";
   const row = normalizeData({ incidents: [incident] }, kind).incidents?.[0];
   if (!row) {
     const err = new Error("דיווח לא תקין");
@@ -2305,7 +2319,8 @@ export async function resendManagerTempPassword(workerId, actor, options = {}) {
     staffKind:
       target.staffKind === "inspector" ||
       target.staffKind === "selector" ||
-      target.staffKind === "security"
+      target.staffKind === "security" ||
+      target.staffKind === "roster"
         ? target.staffKind
         : "selector",
     ...(typeof isOrgManager === "boolean" ? { isOrgManager } : {}),
@@ -2745,7 +2760,7 @@ export async function upsertShift(id, body, actor, options = {}) {
   return saved;
 }
 
-const GUEST_MODULE_ORDER = ["selectors", "inspectors", "security"];
+const GUEST_MODULE_ORDER = ["selectors", "inspectors", "security", "rostering"];
 
 function workerIdsOnSchedule(schedule) {
   const ids = new Set();
@@ -3001,13 +3016,16 @@ export async function listGuestWorkers(scope) {
         staffKind:
           worker.staffKind === "inspector" ||
           worker.staffKind === "selector" ||
-          worker.staffKind === "security"
+          worker.staffKind === "security" ||
+          worker.staffKind === "roster"
             ? worker.staffKind
             : mod === "inspectors"
               ? "inspector"
               : mod === "security"
                 ? "security"
-                : "selector",
+                : mod === "rostering"
+                  ? "roster"
+                  : "selector",
         sourceModule: mod,
         certifications: Array.isArray(worker.certifications)
           ? worker.certifications.filter(Boolean)

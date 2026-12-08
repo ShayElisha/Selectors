@@ -23,6 +23,9 @@ export const VIEW_PATH: Record<View, string> = {
   pay: '/pay',
   equipment: '/equipment',
   reports: '/reports',
+  rosterPeriods: '/roster/periods',
+  rosterCoverage: '/roster/coverage',
+  rosterAvailability: '/roster/availability',
 }
 
 export function isAppPath(pathname: string): boolean {
@@ -32,7 +35,8 @@ export function isAppPath(pathname: string): boolean {
   if (
     path.startsWith('/shift/') ||
     path.startsWith('/history/') ||
-    path.startsWith('/workers/')
+    path.startsWith('/workers/') ||
+    path.startsWith('/roster/')
   ) {
     return true
   }
@@ -62,6 +66,11 @@ export function viewFromPath(pathname: string): View {
   if (path === '/pay') return 'pay'
   if (path === '/equipment') return 'equipment'
   if (path === '/reports') return 'reports'
+  if (path === '/roster/periods' || path.startsWith('/roster/periods/')) {
+    return 'rosterPeriods'
+  }
+  if (path === '/roster/coverage') return 'rosterCoverage'
+  if (path === '/roster/availability') return 'rosterAvailability'
   if (path === '/history-matrix') return 'history'
   if (path === '/history' || path.startsWith('/history/')) return 'history'
   return 'home'

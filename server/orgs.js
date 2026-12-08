@@ -85,7 +85,12 @@ async function bumpAccountTokenVersion(accountId) {
 }
 
 function emptyModules() {
-  return { selectors: false, inspectors: false, security: false }
+  return {
+    selectors: false,
+    inspectors: false,
+    security: false,
+    rostering: false,
+  }
 }
 
 function publicModules(modules) {
@@ -93,6 +98,7 @@ function publicModules(modules) {
     selectors: Boolean(modules?.selectors),
     inspectors: Boolean(modules?.inspectors),
     security: Boolean(modules?.security),
+    rostering: Boolean(modules?.rostering),
   }
 }
 
@@ -100,6 +106,7 @@ function defaultModule(modules) {
   if (modules?.selectors) return 'selectors'
   if (modules?.inspectors) return 'inspectors'
   if (modules?.security) return 'security'
+  if (modules?.rostering) return 'rostering'
   return null
 }
 
@@ -135,7 +142,12 @@ async function findAccountByPhone(phone) {
 }
 
 function normalizeStaffKind(value) {
-  if (value === 'inspector' || value === 'selector' || value === 'security') {
+  if (
+    value === 'inspector' ||
+    value === 'selector' ||
+    value === 'security' ||
+    value === 'roster'
+  ) {
     return value
   }
   return 'selector'
@@ -149,12 +161,35 @@ function modulesForAccount(account, org) {
   const enabled = publicModules(org.modules)
   if (account?.isOrgManager) return enabled
   if (account?.staffKind === 'inspector') {
-    return { selectors: false, inspectors: enabled.inspectors, security: false }
+    return {
+      selectors: false,
+      inspectors: enabled.inspectors,
+      security: false,
+      rostering: false,
+    }
   }
   if (account?.staffKind === 'security') {
-    return { selectors: false, inspectors: false, security: enabled.security }
+    return {
+      selectors: false,
+      inspectors: false,
+      security: enabled.security,
+      rostering: false,
+    }
   }
-  return { selectors: enabled.selectors, inspectors: false, security: false }
+  if (account?.staffKind === 'roster') {
+    return {
+      selectors: false,
+      inspectors: false,
+      security: false,
+      rostering: enabled.rostering,
+    }
+  }
+  return {
+    selectors: enabled.selectors,
+    inspectors: false,
+    security: false,
+    rostering: false,
+  }
 }
 
 /** True when any module DB still marks this phone as מנהל ארגון. */
@@ -329,7 +364,12 @@ function orgGate(org, modules = publicModules(org?.modules)) {
       message: 'הארגון ממתין לאישור סופר אדמין. אחרי האישור אפשר להיכנס.',
     }
   }
-  if (!modules.selectors && !modules.inspectors && !modules.security) {
+  if (
+    !modules.selectors &&
+    !modules.inspectors &&
+    !modules.security &&
+    !modules.rostering
+  ) {
     return {
       next: 'no_modules',
       message:
@@ -552,6 +592,7 @@ export async function reviewOrganization(id, patch) {
       selectors: Boolean(patch.modules.selectors),
       inspectors: Boolean(patch.modules.inspectors),
       security: Boolean(patch.modules.security),
+      rostering: Boolean(patch.modules.rostering),
     }
   }
   const managerEmailPatch =
@@ -580,7 +621,8 @@ export async function reviewOrganization(id, patch) {
     const opened =
       (next.modules.selectors && !org.modules?.selectors) ||
       (next.modules.inspectors && !org.modules?.inspectors) ||
-      (next.modules.security && !org.modules?.security)
+      (next.modules.security && !org.modules?.security) ||
+      (next.modules.rostering && !org.modules?.rostering)
     if (opened) await notifyModulesOpened(saved)
   }
   const rows = await listOrganizations()
@@ -769,6 +811,7 @@ async function hardDeleteOrganization(id) {
   const targets = ['selectors']
   if (process.env.MONGODB_URI_INSPECTORS?.trim()) targets.push('inspectors')
   if (process.env.MONGODB_URI_SECURITY?.trim()) targets.push('security')
+  if (process.env.MONGODB_URI_ROSTERING?.trim()) targets.push('rostering')
   for (const target of targets) {
     const db = await getDb(target)
     for (const name of OPERATIONAL_COLLECTIONS) {
@@ -1194,7 +1237,12 @@ export async function createLegacyOrganization(workers) {
     name: 'הארגון הקיים',
     status: 'approved',
     legacy: true,
-    modules: { selectors: true, inspectors: true, security: false },
+    modules: {
+      selectors: true,
+      inspectors: true,
+      security: false,
+      rostering: false,
+    },
     createdAt: now,
     updatedAt: now,
   })
@@ -1229,6 +1277,7 @@ export function publicAssignmentModes(org) {
     selectors: raw.selectors === 'single' ? 'single' : 'rounds',
     inspectors: raw.inspectors === 'rounds' ? 'rounds' : 'single',
     security: raw.security === 'single' ? 'single' : 'rounds',
+    rostering: raw.rostering === 'rounds' ? 'rounds' : 'single',
   }
 }
 
@@ -1246,6 +1295,7 @@ export function publicRoundMinutes(org) {
     selectors: pick(raw.selectors),
     inspectors: pick(raw.inspectors),
     security: pick(raw.security),
+    rostering: pick(raw.rostering),
   }
 }
 
@@ -1258,6 +1308,7 @@ export function publicStaggerRounds(org) {
     selectors: raw.selectors === true,
     inspectors: raw.inspectors === true,
     security: raw.security === true,
+    rostering: raw.rostering === true,
   }
 }
 
@@ -1428,10 +1479,16 @@ export async function updateOrgAssignmentSettings(orgId, patch, actor) {
     }
     next.security = modes.security
   }
+  if (modes?.rostering != null) {
+    if (modes.rostering !== 'rounds' && modes.rostering !== 'single') {
+      throw httpError('אופן שיבוץ לא תקין לסידור עבודה', 400)
+    }
+    next.rostering = modes.rostering
+  }
   const minutes = publicRoundMinutes(org)
   const minutePatch = patch?.roundMinutes
   if (minutePatch && typeof minutePatch === 'object') {
-    for (const key of ['selectors', 'inspectors', 'security']) {
+    for (const key of ['selectors', 'inspectors', 'security', 'rostering']) {
       if (ROUND_CHOICES.includes(Number(minutePatch[key]))) {
         minutes[key] = Number(minutePatch[key])
       }
@@ -1440,7 +1497,7 @@ export async function updateOrgAssignmentSettings(orgId, patch, actor) {
   const stagger = publicStaggerRounds(org)
   const staggerPatch = patch?.staggerRounds
   if (staggerPatch && typeof staggerPatch === 'object') {
-    for (const key of ['selectors', 'inspectors', 'security']) {
+    for (const key of ['selectors', 'inspectors', 'security', 'rostering']) {
       if (typeof staggerPatch[key] === 'boolean') stagger[key] = staggerPatch[key]
     }
   }
@@ -1454,17 +1511,20 @@ export async function updateOrgAssignmentSettings(orgId, patch, actor) {
   const sameModes =
     next.selectors === current.selectors &&
     next.inspectors === current.inspectors &&
-    next.security === current.security
+    next.security === current.security &&
+    next.rostering === current.rostering
   const previousMinutes = publicRoundMinutes(org)
   const sameMinutes =
     minutes.selectors === previousMinutes.selectors &&
     minutes.inspectors === previousMinutes.inspectors &&
-    minutes.security === previousMinutes.security
+    minutes.security === previousMinutes.security &&
+    minutes.rostering === previousMinutes.rostering
   const previousStagger = publicStaggerRounds(org)
   const sameStagger =
     stagger.selectors === previousStagger.selectors &&
     stagger.inspectors === previousStagger.inspectors &&
-    stagger.security === previousStagger.security
+    stagger.security === previousStagger.security &&
+    stagger.rostering === previousStagger.rostering
   const sameRoundHours =
     roundHours.enabled === previousRoundHours.enabled &&
     JSON.stringify(roundHours.byShift) === JSON.stringify(previousRoundHours.byShift)

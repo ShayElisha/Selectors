@@ -58,7 +58,18 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { CancellationsPage } from './pages/CancellationsPage'
 import { ShiftHandoffPage } from './pages/ShiftHandoffPage'
 import { StationMapPage } from './pages/StationMapPage'
+import { RosterHomePage } from './pages/RosterHomePage'
+import { RosterPeriodsPage } from './pages/RosterPeriodsPage'
+import { RosterBoardPage } from './pages/RosterBoardPage'
+import { RosterCoveragePage } from './pages/RosterCoveragePage'
+import { RosterAvailabilityPage } from './pages/RosterAvailabilityPage'
 import { isAppPath } from './routes'
+
+function HomeRouter() {
+  const { module } = useApp()
+  if (module === 'rostering') return <RosterHomePage />
+  return <HomePage />
+}
 
 function ProtectedWorkerShell() {
   const { user } = useApp()
@@ -128,7 +139,7 @@ function ProtectedShell() {
   return (
     <Shell>
       <Routes>
-        <Route index element={<HomePage />} />
+        <Route index element={<HomeRouter />} />
         <Route path="shift" element={<ShiftPage />} />
         <Route path="shift/:shiftId" element={<ShiftPage />} />
         <Route path="workers/:workerId" element={<WorkerProfilePage />} />
@@ -154,6 +165,10 @@ function ProtectedShell() {
         <Route path="handoff" element={<ShiftHandoffPage />} />
         <Route path="open-shifts" element={<OpenShiftsPage />} />
         <Route path="station-map" element={<StationMapPage />} />
+        <Route path="roster/periods" element={<RosterPeriodsPage />} />
+        <Route path="roster/periods/:periodId" element={<RosterBoardPage />} />
+        <Route path="roster/coverage" element={<RosterCoveragePage />} />
+        <Route path="roster/availability" element={<RosterAvailabilityPage />} />
         <Route path="history-matrix" element={<Navigate to="/history" replace />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

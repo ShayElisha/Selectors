@@ -31,14 +31,15 @@ const STATUS_LABEL = {
 } as const
 
 type StatusFilter = 'all' | 'pending' | 'approved' | 'rejected' | 'suspended' | 'no_module'
-type ModuleFilter = 'all' | 'selectors' | 'inspectors' | 'security' | 'none'
+type ModuleFilter = 'all' | 'selectors' | 'inspectors' | 'security' | 'rostering' | 'none'
 
 function noModule(org: OrganizationSummary) {
   return (
     org.status === 'approved' &&
     !org.modules.selectors &&
     !org.modules.inspectors &&
-    !org.modules.security
+    !org.modules.security &&
+    !org.modules.rostering
   )
 }
 
@@ -132,6 +133,7 @@ function OrgTable({
                             selectors: e.target.checked,
                             inspectors: org.modules.inspectors,
                             security: org.modules.security,
+                            rostering: Boolean(org.modules.rostering),
                           },
                         })
                       }
@@ -149,6 +151,7 @@ function OrgTable({
                             selectors: org.modules.selectors,
                             inspectors: e.target.checked,
                             security: org.modules.security,
+                            rostering: Boolean(org.modules.rostering),
                           },
                         })
                       }
@@ -166,11 +169,30 @@ function OrgTable({
                             selectors: org.modules.selectors,
                             inspectors: org.modules.inspectors,
                             security: e.target.checked,
+                            rostering: Boolean(org.modules.rostering),
                           },
                         })
                       }
                     />
                     מאבטחים
+                  </label>
+                  <label className="mt-2 flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(org.modules.rostering)}
+                      disabled={busy || org.status !== 'approved'}
+                      onChange={(e) =>
+                        void onPatch(org, {
+                          modules: {
+                            selectors: org.modules.selectors,
+                            inspectors: org.modules.inspectors,
+                            security: org.modules.security,
+                            rostering: e.target.checked,
+                          },
+                        })
+                      }
+                    />
+                    סידור עבודה
                   </label>
                 </td>
                 <td className="px-3 py-3">
@@ -278,6 +300,7 @@ function moduleLabel(org: OrganizationSummary): string {
     org.modules.selectors ? 'סלקטורים' : '',
     org.modules.inspectors ? 'בודקים' : '',
     org.modules.security ? 'מאבטחים' : '',
+    org.modules.rostering ? 'סידור עבודה' : '',
   ].filter(Boolean)
   return labels.length > 0 ? labels.join(' · ') : 'אין'
 }
@@ -331,6 +354,7 @@ export function SuperAdminPage() {
     selectors: true,
     inspectors: false,
     security: false,
+    rostering: false,
   })
   const [deleteTarget, setDeleteTarget] = useState<OrganizationSummary | null>(null)
   const [deleteTyped, setDeleteTyped] = useState('')
@@ -436,7 +460,8 @@ export function SuperAdminPage() {
           sum +
           Number(org.modules.selectors) +
           Number(org.modules.inspectors) +
-          Number(org.modules.security),
+          Number(org.modules.security) +
+          Number(org.modules.rostering),
         0,
       ),
     }
@@ -454,9 +479,10 @@ export function SuperAdminPage() {
       if (moduleFilter === 'selectors' && !org.modules.selectors) return false
       if (moduleFilter === 'inspectors' && !org.modules.inspectors) return false
       if (moduleFilter === 'security' && !org.modules.security) return false
+      if (moduleFilter === 'rostering' && !org.modules.rostering) return false
       if (
         moduleFilter === 'none' &&
-        (org.modules.selectors || org.modules.inspectors || org.modules.security)
+        (org.modules.selectors || org.modules.inspectors || org.modules.security || org.modules.rostering)
       )
         return false
       return true
@@ -627,7 +653,8 @@ export function SuperAdminPage() {
     if (
       !approveModules.selectors &&
       !approveModules.inspectors &&
-      !approveModules.security
+      !approveModules.security &&
+      !approveModules.rostering
     ) {
       notify.error('בחרו לפחות מודול אחד')
       return
@@ -886,6 +913,7 @@ export function SuperAdminPage() {
           <option value="selectors">סלקטורים</option>
           <option value="inspectors">בודקים</option>
           <option value="security">מאבטחים</option>
+          <option value="rostering">סידור עבודה</option>
           <option value="none">בלי מודול</option>
         </select>
       </div>
@@ -967,7 +995,7 @@ export function SuperAdminPage() {
               onEditManagerEmail={openManagerEmailEditor}
               onPatch={patch}
               onApprove={(org) => {
-                setApproveModules({ selectors: true, inspectors: false, security: false })
+                setApproveModules({ selectors: true, inspectors: false, security: false, rostering: false })
                 setApprove(org)
               }}
               onSuspend={(org) => void patch(org, { status: 'suspended' })}
@@ -993,7 +1021,7 @@ export function SuperAdminPage() {
               onEditManagerEmail={openManagerEmailEditor}
               onPatch={patch}
               onApprove={(org) => {
-                setApproveModules({ selectors: true, inspectors: false, security: false })
+                setApproveModules({ selectors: true, inspectors: false, security: false, rostering: false })
                 setApprove(org)
               }}
               onSuspend={(org) => void patch(org, { status: 'suspended' })}
@@ -1240,6 +1268,14 @@ export function SuperAdminPage() {
                 onChange={(e) => setApproveModules((m) => ({ ...m, security: e.target.checked }))}
               />
               מאבטחים
+            </label>
+            <label className="mt-2 flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={approveModules.rostering}
+                onChange={(e) => setApproveModules((m) => ({ ...m, rostering: e.target.checked }))}
+              />
+              סידור עבודה
             </label>
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" className="ui-btn ui-btn-ghost" onClick={() => setApprove(null)}>ביטול</button>

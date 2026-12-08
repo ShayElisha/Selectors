@@ -39,10 +39,12 @@ function store() {
  * Selectors and org accounts use MONGODB_URI.
  * Inspectors → MONGODB_URI_INSPECTORS.
  * Security (מאבטחים) → MONGODB_URI_SECURITY.
+ * Rostering (סידור עבודה) → MONGODB_URI_ROSTERING.
  */
 export function mongoTarget(moduleName) {
   if (moduleName === 'inspectors') return 'inspectors'
   if (moduleName === 'security') return 'security'
+  if (moduleName === 'rostering') return 'rostering'
   return 'selectors'
 }
 
@@ -57,6 +59,11 @@ function uriFor(target) {
     if (!uri) throw new Error('Missing MONGODB_URI_SECURITY')
     return uri
   }
+  if (target === 'rostering') {
+    const uri = process.env.MONGODB_URI_ROSTERING?.trim()
+    if (!uri) throw new Error('Missing MONGODB_URI_ROSTERING')
+    return uri
+  }
   const uri = process.env.MONGODB_URI?.trim()
   if (!uri) throw new Error('Missing MONGODB_URI')
   return uri
@@ -66,6 +73,7 @@ export function operationalDbTargets() {
   const targets = ['selectors']
   if (process.env.MONGODB_URI_INSPECTORS?.trim()) targets.push('inspectors')
   if (process.env.MONGODB_URI_SECURITY?.trim()) targets.push('security')
+  if (process.env.MONGODB_URI_ROSTERING?.trim()) targets.push('rostering')
   return targets
 }
 
@@ -78,12 +86,14 @@ export function isDbTlsError(detail) {
 function targetLabel(target) {
   if (target === 'security') return 'מאבטחים'
   if (target === 'inspectors') return 'בודקים'
+  if (target === 'rostering') return 'סידור עבודה'
   return 'סלקטורים'
 }
 
 function envHint(target) {
   if (target === 'security') return 'MONGODB_URI_SECURITY'
   if (target === 'inspectors') return 'MONGODB_URI_INSPECTORS'
+  if (target === 'rostering') return 'MONGODB_URI_ROSTERING'
   return 'MONGODB_URI'
 }
 

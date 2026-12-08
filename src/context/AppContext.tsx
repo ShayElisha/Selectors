@@ -389,7 +389,14 @@ function activeModule(user: SessionUser | null | undefined): AppModule {
 }
 
 function parseShiftAudience(value: unknown): ShiftAudience {
-  if (value === 'selector' || value === 'security' || value === 'inspector') return value
+  if (
+    value === 'selector' ||
+    value === 'security' ||
+    value === 'inspector' ||
+    value === 'roster'
+  ) {
+    return value
+  }
   return 'inspector'
 }
 
@@ -491,10 +498,30 @@ interface AppContextValue {
   setModule: (module: AppModule) => void
   assignmentModes: AssignmentModes
   saveAssignmentModes: (modes: AssignmentModes) => Promise<void>
-  roundMinutes: { selectors: number; inspectors: number; security: number }
-  saveRoundMinutes: (minutes: { selectors: number; inspectors: number; security: number }) => Promise<void>
-  staggerRounds: { selectors: boolean; inspectors: boolean; security: boolean }
-  saveStaggerRounds: (stagger: { selectors: boolean; inspectors: boolean; security: boolean }) => Promise<void>
+  roundMinutes: {
+    selectors: number
+    inspectors: number
+    security: number
+    rostering: number
+  }
+  saveRoundMinutes: (minutes: {
+    selectors: number
+    inspectors: number
+    security: number
+    rostering: number
+  }) => Promise<void>
+  staggerRounds: {
+    selectors: boolean
+    inspectors: boolean
+    security: boolean
+    rostering: boolean
+  }
+  saveStaggerRounds: (stagger: {
+    selectors: boolean
+    inspectors: boolean
+    security: boolean
+    rostering: boolean
+  }) => Promise<void>
   selectorRoundHours: SelectorRoundHoursSettings
   saveSelectorRoundHours: (hours: SelectorRoundHoursSettings) => Promise<void>
   orgProfile: {
@@ -1122,11 +1149,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     selectors: 120,
     inspectors: 120,
     security: 120,
+    rostering: 120,
   })
   const [staggerRoundsSetting, setStaggerRoundsSetting] = useState({
     selectors: false,
     inspectors: false,
     security: false,
+    rostering: false,
   })
   const [selectorRoundHours, setSelectorRoundHours] =
     useState<SelectorRoundHoursSettings>(EMPTY_SELECTOR_ROUND_HOURS)
@@ -1789,6 +1818,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               selectors: Number(settings.roundMinutes.selectors) || 120,
               inspectors: Number(settings.roundMinutes.inspectors) || 120,
               security: Number(settings.roundMinutes.security) || 120,
+              rostering: Number(settings.roundMinutes.rostering) || 120,
             })
           }
           if (settings.staggerRounds) {
@@ -1796,6 +1826,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               selectors: settings.staggerRounds.selectors === true,
               inspectors: settings.staggerRounds.inspectors === true,
               security: settings.staggerRounds.security === true,
+              rostering: settings.staggerRounds.rostering === true,
             })
           }
           if (settings.selectorRoundHours) {
@@ -1815,7 +1846,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [user?.token, user?.role])
 
   const saveRoundMinutes = useCallback(
-    async (minutes: { selectors: number; inspectors: number; security: number }) => {
+    async (minutes: {
+      selectors: number
+      inspectors: number
+      security: number
+      rostering: number
+    }) => {
       const saved = await saveOrgSettings({
         assignmentModes,
         roundMinutes: minutes,
@@ -1825,6 +1861,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           selectors: Number(saved.roundMinutes.selectors) || 120,
           inspectors: Number(saved.roundMinutes.inspectors) || 120,
           security: Number(saved.roundMinutes.security) || 120,
+          rostering: Number(saved.roundMinutes.rostering) || 120,
         })
       }
     },
@@ -1832,7 +1869,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   const saveStaggerRounds = useCallback(
-    async (stagger: { selectors: boolean; inspectors: boolean; security: boolean }) => {
+    async (stagger: {
+      selectors: boolean
+      inspectors: boolean
+      security: boolean
+      rostering: boolean
+    }) => {
       const saved = await saveOrgSettings({
         assignmentModes,
         roundMinutes,
@@ -1843,6 +1885,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           selectors: saved.staggerRounds.selectors === true,
           inspectors: saved.staggerRounds.inspectors === true,
           security: saved.staggerRounds.security === true,
+          rostering: saved.staggerRounds.rostering === true,
         })
       }
     },
@@ -1899,6 +1942,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         selectors: Number(saved.roundMinutes.selectors) || 120,
         inspectors: Number(saved.roundMinutes.inspectors) || 120,
         security: Number(saved.roundMinutes.security) || 120,
+        rostering: Number(saved.roundMinutes.rostering) || 120,
       })
     }
   }, [])

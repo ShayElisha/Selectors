@@ -147,16 +147,21 @@ export function verifySessionToken(token) {
     const module =
       payload.module === 'inspectors' ||
       payload.module === 'selectors' ||
-      payload.module === 'security'
+      payload.module === 'security' ||
+      payload.module === 'rostering'
         ? payload.module
         : null
     const modules = {
       selectors: Boolean(payload.modules?.selectors),
       inspectors: Boolean(payload.modules?.inspectors),
       security: Boolean(payload.modules?.security),
+      rostering: Boolean(payload.modules?.rostering),
     }
     const enabledCount =
-      Number(modules.selectors) + Number(modules.inspectors) + Number(modules.security)
+      Number(modules.selectors) +
+      Number(modules.inspectors) +
+      Number(modules.security) +
+      Number(modules.rostering)
     return {
       id: String(payload.id),
       jti: String(payload.jti || ''),
@@ -174,7 +179,8 @@ export function verifySessionToken(token) {
       staffKind:
         payload.staffKind === 'inspector' ||
         payload.staffKind === 'selector' ||
-        payload.staffKind === 'security'
+        payload.staffKind === 'security' ||
+        payload.staffKind === 'roster'
           ? payload.staffKind
           : null,
       tokenVersion: Number(payload.tokenVersion || 0),

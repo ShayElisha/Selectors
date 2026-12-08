@@ -40,6 +40,19 @@ import {
   seedWorkerWindowsForAllOrgs,
 } from './data.js'
 import { getDb } from './db.js'
+import {
+  deleteAvailability,
+  generateRosterPeriod,
+  getRosterPeriodBundle,
+  listAvailability,
+  listCoverageRules,
+  listRosterPeriods,
+  publishRosterPeriod,
+  saveCoverageRules,
+  saveRosterAssignments,
+  upsertAvailability,
+  upsertRosterPeriod,
+} from './rostering.js'
 import { listSystemErrors, recordClientError, recordServerError } from './systemErrors.js'
 import { isSmtpConfigured, sendTestEmail } from './mail.js'
 import { changeOwnPassword, deleteOrganization, ensureOrgIndexes, extendOrganizationRestore, listOrganizations, loginEmailForIdentity, purgeOrganization, readOrgAssignmentSettings, recordSuccessfulLogin, refreshLoginIdentity, refreshManagerSession, registerOrganization, restoreOrganization, reviewOrganization, updateOrgAssignmentSettings, updateOrgProfile, updateOwnAvatar } from './orgs.js'
@@ -333,6 +346,7 @@ app.get('/api/health', async (_req, res) => {
     await getDb('selectors')
     if (process.env.MONGODB_URI_INSPECTORS?.trim()) await getDb('inspectors')
     if (process.env.MONGODB_URI_SECURITY?.trim()) await getDb('security')
+    if (process.env.MONGODB_URI_ROSTERING?.trim()) await getDb('rostering')
     res.json({
       ok: true,
       db: true,
@@ -1183,6 +1197,113 @@ app.put('/api/worker-window-presets', async (req, res) => {
             : Number(body.expectedRevision),
       }),
     )
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/periods', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await listRosterPeriods(scope))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/periods', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.status(201).json(await upsertRosterPeriod(scope, req.body || {}, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/periods/:id', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await getRosterPeriodBundle(scope, req.params.id))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.put('/api/roster/periods/:id/assignments', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await saveRosterAssignments(scope, req.params.id, req.body || {}))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/periods/:id/generate', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(
+      await generateRosterPeriod(scope, req.params.id, req.body || {}, actor),
+    )
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/periods/:id/publish', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(await publishRosterPeriod(scope, req.params.id, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/coverage', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await listCoverageRules(scope))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.put('/api/roster/coverage', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await saveCoverageRules(scope, req.body || {}))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/availability', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(
+      await listAvailability(scope, {
+        from: req.query.from,
+        to: req.query.to,
+        workerId: req.query.workerId,
+      }),
+    )
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/availability', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.status(201).json(await upsertAvailability(scope, req.body || {}))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.delete('/api/roster/availability/:id', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await deleteAvailability(scope, req.params.id))
   } catch (err) {
     sendError(res, err)
   }

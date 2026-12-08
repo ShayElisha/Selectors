@@ -79,7 +79,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function fetchAppData(
-  module?: 'selectors' | 'inspectors' | 'security',
+  module?: 'selectors' | 'inspectors' | 'security' | 'rostering',
   knownRevision?: number,
 ): Promise<AppData | { unchanged: true; revision: number }> {
   const headers: Record<string, string> = {}
@@ -327,7 +327,12 @@ export interface OrganizationSummary {
   id: string
   name: string
   status: 'pending' | 'approved' | 'rejected' | 'suspended' | 'deleted'
-  modules: { selectors: boolean; inspectors: boolean; security: boolean }
+  modules: {
+    selectors: boolean
+    inspectors: boolean
+    security: boolean
+    rostering: boolean
+  }
   createdAt: string
   approvedAt?: string
   rejectedAt?: string
@@ -395,7 +400,12 @@ export function reviewOrganizationRemote(
   id: string,
   patch: {
     status?: 'pending' | 'approved' | 'rejected' | 'suspended'
-    modules?: { selectors?: boolean; inspectors?: boolean; security?: boolean }
+    modules?: {
+      selectors?: boolean
+      inspectors?: boolean
+      security?: boolean
+      rostering?: boolean
+    }
     /** Super-admin: set/update org manager MFA email */
     managerEmail?: string
   },
@@ -510,14 +520,30 @@ export interface OrgProfile {
 }
 
 export interface OrgAssignmentSettings {
-  modules: { selectors: boolean; inspectors: boolean; security: boolean }
+  modules: {
+    selectors: boolean
+    inspectors: boolean
+    security: boolean
+    rostering: boolean
+  }
   assignmentModes: {
     selectors: 'rounds' | 'single'
     inspectors: 'rounds' | 'single'
     security: 'rounds' | 'single'
+    rostering: 'rounds' | 'single'
   }
-  roundMinutes?: { selectors: number; inspectors: number; security: number }
-  staggerRounds?: { selectors: boolean; inspectors: boolean; security: boolean }
+  roundMinutes?: {
+    selectors: number
+    inspectors: number
+    security: number
+    rostering: number
+  }
+  staggerRounds?: {
+    selectors: boolean
+    inspectors: boolean
+    security: boolean
+    rostering: boolean
+  }
   /** Selectors only: exact round-swap hours per shift model. */
   selectorRoundHours?: {
     enabled: boolean
@@ -608,9 +634,20 @@ export function saveOrgSettings(body: {
     selectors: 'rounds' | 'single'
     inspectors: 'rounds' | 'single'
     security: 'rounds' | 'single'
+    rostering: 'rounds' | 'single'
   }
-  roundMinutes?: { selectors: number; inspectors: number; security: number }
-  staggerRounds?: { selectors: boolean; inspectors: boolean; security: boolean }
+  roundMinutes?: {
+    selectors: number
+    inspectors: number
+    security: number
+    rostering: number
+  }
+  staggerRounds?: {
+    selectors: boolean
+    inspectors: boolean
+    security: boolean
+    rostering: boolean
+  }
   selectorRoundHours?: {
     enabled: boolean
     byShift: Record<string, number[]>
@@ -1235,5 +1272,176 @@ export function reviewWorkerFaultRemote(
   return request(`/api/incidents/${encodeURIComponent(id)}/review`, {
     method: 'POST',
     body: JSON.stringify(body),
+  })
+}
+
+export type RosterPeriodStatus =
+  | 'draft'
+  | 'computing'
+  | 'ready'
+  | 'published'
+  | 'archived'
+
+export interface RosterPeriod {
+  id: string
+  name: string
+  fromDate: string
+  toDate: string
+  status: RosterPeriodStatus
+  publishedAt?: string | null
+  publishedBy?: string | null
+  algorithmParams?: Record<string, unknown> | null
+  lastReport?: RosterReport | null
+  updatedAt?: string
+}
+
+export interface RosterAssignment {
+  id: string
+  periodId: string
+  date: string
+  shiftModelId: string
+  workerId: string
+  roleId?: string
+  source: 'algorithm' | 'manual' | 'locked'
+  locked: boolean
+  scoreNote?: string
+}
+
+export interface RosterCoverageRule {
+  id: string
+  shiftModelId: string
+  requiredCount: number
+  date?: string | null
+  weekday?: number | null
+  requiredRoleIds?: string[]
+}
+
+export interface RosterAvailability {
+  id: string
+  workerId: string
+  date: string
+  kind: 'off' | 'prefer_off' | 'prefer_on' | 'must_work'
+  shiftModelId?: string | null
+  note?: string
+}
+
+export interface RosterReport {
+  required: number
+  filled: number
+  coveragePct: number
+  warnings: { type: string; date?: string; shiftModelId?: string; missing?: number }[]
+  workerLoads: { workerId: string; fullName: string; count: number }[]
+}
+
+export function fetchRosterPeriodsRemote(): Promise<{
+  revision: number
+  items: RosterPeriod[]
+}> {
+  return request('/api/roster/periods')
+}
+
+export function upsertRosterPeriodRemote(
+  body: Partial<RosterPeriod> & { fromDate: string; toDate: string },
+): Promise<{ revision: number; period: RosterPeriod }> {
+  return request('/api/roster/periods', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function fetchRosterPeriodRemote(id: string): Promise<{
+  revision: number
+  period: RosterPeriod
+  assignments: RosterAssignment[]
+}> {
+  return request(`/api/roster/periods/${encodeURIComponent(id)}`)
+}
+
+export function saveRosterAssignmentsRemote(
+  id: string,
+  assignments: RosterAssignment[],
+): Promise<{
+  revision: number
+  period: RosterPeriod
+  assignments: RosterAssignment[]
+}> {
+  return request(`/api/roster/periods/${encodeURIComponent(id)}/assignments`, {
+    method: 'PUT',
+    body: JSON.stringify({ assignments }),
+  })
+}
+
+export function generateRosterPeriodRemote(
+  id: string,
+  body?: { keepLocked?: boolean; params?: Record<string, unknown> },
+): Promise<{
+  revision: number
+  period: RosterPeriod
+  assignments: RosterAssignment[]
+  report: RosterReport
+}> {
+  return request(`/api/roster/periods/${encodeURIComponent(id)}/generate`, {
+    method: 'POST',
+    body: JSON.stringify(body || {}),
+  })
+}
+
+export function publishRosterPeriodRemote(id: string): Promise<{
+  revision: number
+  period: RosterPeriod
+}> {
+  return request(`/api/roster/periods/${encodeURIComponent(id)}/publish`, {
+    method: 'POST',
+    body: '{}',
+  })
+}
+
+export function fetchRosterCoverageRemote(): Promise<{
+  revision: number
+  items: RosterCoverageRule[]
+}> {
+  return request('/api/roster/coverage')
+}
+
+export function saveRosterCoverageRemote(
+  items: RosterCoverageRule[],
+): Promise<{ revision: number; items: RosterCoverageRule[] }> {
+  return request('/api/roster/coverage', {
+    method: 'PUT',
+    body: JSON.stringify({ items }),
+  })
+}
+
+export function fetchRosterAvailabilityRemote(query?: {
+  from?: string
+  to?: string
+  workerId?: string
+}): Promise<{ revision: number; items: RosterAvailability[] }> {
+  const params = new URLSearchParams()
+  if (query?.from) params.set('from', query.from)
+  if (query?.to) params.set('to', query.to)
+  if (query?.workerId) params.set('workerId', query.workerId)
+  const qs = params.toString()
+  return request(`/api/roster/availability${qs ? `?${qs}` : ''}`)
+}
+
+export function upsertRosterAvailabilityRemote(
+  body: Partial<RosterAvailability> & {
+    workerId: string
+    date: string
+    kind: RosterAvailability['kind']
+  },
+): Promise<{ revision: number; item: RosterAvailability }> {
+  return request('/api/roster/availability', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteRosterAvailabilityRemote(
+  id: string,
+): Promise<{ revision: number; ok: boolean }> {
+  return request(`/api/roster/availability/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
   })
 }

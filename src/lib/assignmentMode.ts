@@ -7,6 +7,7 @@ export interface AssignmentModes {
   selectors: AssignmentMode
   inspectors: AssignmentMode
   security: AssignmentMode
+  rostering: AssignmentMode
 }
 
 /** Matches the behavior the app had before this setting existed. */
@@ -14,6 +15,7 @@ export const DEFAULT_ASSIGNMENT_MODES: AssignmentModes = {
   selectors: 'rounds',
   inspectors: 'single',
   security: 'rounds',
+  rostering: 'single',
 }
 
 export function normalizeAssignmentMode(
@@ -30,6 +32,7 @@ export function normalizeAssignmentModes(raw: unknown): AssignmentModes {
     selectors: normalizeAssignmentMode(src.selectors, 'rounds'),
     inspectors: normalizeAssignmentMode(src.inspectors, 'single'),
     security: normalizeAssignmentMode(src.security, 'rounds'),
+    rostering: normalizeAssignmentMode(src.rostering, 'single'),
   }
 }
 
@@ -41,9 +44,13 @@ export function assignmentModeOf(shift: {
   if (shift.assignmentMode === 'rounds' || shift.assignmentMode === 'single') {
     return shift.assignmentMode
   }
-  if (shift.audience === 'selector' || shift.audience === 'security') {
+  if (
+    shift.audience === 'selector' ||
+    shift.audience === 'security'
+  ) {
     return 'rounds'
   }
+  if (shift.audience === 'roster') return 'single'
   if (Array.isArray(shift.rounds) && shift.rounds.length > 0) return 'rounds'
   return 'single'
 }

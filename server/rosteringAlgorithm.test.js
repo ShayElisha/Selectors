@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { generateRoster } from './rosteringAlgorithm.js'
+
+describe('generateRoster', () => {
+  const workers = [
+    { id: 'w1', fullName: 'א', status: 'active', certifications: [] },
+    { id: 'w2', fullName: 'ב', status: 'active', certifications: [] },
+    { id: 'w3', fullName: 'ג', status: 'active', certifications: [] },
+  ]
+  const shiftModels = [
+    { id: 'morning', name: 'בוקר', startMinutes: 360, endMinutes: 870, order: 0 },
+    { id: 'afternoon', name: 'צהריים', startMinutes: 870, endMinutes: 1290, order: 1 },
+  ]
+
+  it('fills required coverage', () => {
+    const result = generateRoster({
+      fromDate: '2026-12-07',
+      toDate: '2026-12-08',
+      workers,
+      shiftModels,
+      coverageRules: [
+        { weekday: 1, shiftModelId: 'morning', requiredCount: 2 },
+        { weekday: 1, shiftModelId: 'afternoon', requiredCount: 1 },
+        { weekday: 2, shiftModelId: 'morning', requiredCount: 1 },
+      ],
+      availability: [],
+      lockedAssignments: [],
+    })
+    expect(result.report.filled).toBeGreaterThan(0)
+    expect(result.assignments.length).toBe(result.report.filled)
+    // one worker cannot appear twice on the same day
+    const byDay = new Map()
+    for (const row of result.assignments) {
+      const key = `${row.date}:${row.workerId}`
+      expect(byDay.has(key)).toBe(false)
+      byDay.set(key, true)
+    }
+  })
+
+  it('keeps locked assignments', () => {
+    const locked = [
+      {
+        id: 'lock-1',
+        date: '2026-12-07',
+        shiftModelId: 'morning',
+        workerId: 'w1',
+        locked: true,
+        source: 'locked',
+      },
+    ]
+    const result = generateRoster({
+      fromDate: '2026-12-07',
+      toDate: '2026-12-07',
+      workers,
+      shiftModels,
+      coverageRules: [
+        { weekday: 1, shiftModelId: 'morning', requiredCount: 2 },
+      ],
+      availability: [{ workerId: 'w1', date: '2026-12-07', kind: 'off' }],
+      lockedAssignments: locked,
+    })
+    expect(
+      result.assignments.some(
+        (row) => row.workerId === 'w1' && row.shiftModelId === 'morning',
+      ),
+    ).toBe(true)
+  })
+})

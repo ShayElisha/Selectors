@@ -4,8 +4,8 @@ import type { ShiftModel } from '../types'
 export type { ShiftModel }
 
 export function defaultShiftModels(module: AppModule): ShiftModel[] {
-  // Inspectors: 3 windows. Selectors and security (מאבטחים): 4 windows.
-  if (module === 'inspectors') {
+  // Inspectors: 3 windows. Rostering / selectors / security: 3–4 windows.
+  if (module === 'inspectors' || module === 'rostering') {
     return [
       { id: 'morning', name: 'בוקר', startMinutes: 6 * 60, endMinutes: 14 * 60 + 30, order: 0 },
       { id: 'afternoon', name: 'צהריים', startMinutes: 14 * 60 + 30, endMinutes: 21 * 60 + 30, order: 1 },

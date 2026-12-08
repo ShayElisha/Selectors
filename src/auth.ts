@@ -21,20 +21,27 @@ let memoryDraftJson: string | null = null
 let memoryDraftClean = false
 let memoryShiftStep: string | null = null
 
-export type AppModule = 'selectors' | 'inspectors' | 'security'
+export type AppModule = 'selectors' | 'inspectors' | 'security' | 'rostering'
 
 export interface OrgModules {
   selectors: boolean
   inspectors: boolean
   security: boolean
+  rostering: boolean
 }
 
-export const APP_MODULES: AppModule[] = ['selectors', 'inspectors', 'security']
+export const APP_MODULES: AppModule[] = [
+  'selectors',
+  'inspectors',
+  'security',
+  'rostering',
+]
 
 export const MODULE_LABELS: Record<AppModule, string> = {
   selectors: 'סלקטורים',
   inspectors: 'בודקים',
   security: 'מאבטחים',
+  rostering: 'סידור עבודה',
 }
 
 /** Dedicated employee-portal title per department. */
@@ -42,6 +49,7 @@ export const MODULE_PORTAL_LABELS: Record<AppModule, string> = {
   selectors: 'פורטל סלקטורים',
   inspectors: 'פורטל בודקים',
   security: 'פורטל מאבטחים',
+  rostering: 'פורטל סידור עבודה',
 }
 
 export function moduleForStaffKind(
@@ -49,6 +57,7 @@ export function moduleForStaffKind(
 ): AppModule {
   if (kind === 'inspector') return 'inspectors'
   if (kind === 'security') return 'security'
+  if (kind === 'roster') return 'rostering'
   return 'selectors'
 }
 
@@ -94,6 +103,13 @@ export function peopleLabelsForModule(
       thePlural: 'הסלקטורים',
     }
   }
+  if (module === 'rostering') {
+    return {
+      singular: 'עובד',
+      plural: 'עובדים',
+      thePlural: 'העובדים',
+    }
+  }
   return {
     singular: 'בודק',
     plural: 'בודקים',
@@ -102,7 +118,12 @@ export function peopleLabelsForModule(
 }
 
 export function emptyOrgModules(): OrgModules {
-  return { selectors: false, inspectors: false, security: false }
+  return {
+    selectors: false,
+    inspectors: false,
+    security: false,
+    rostering: false,
+  }
 }
 
 export function normalizeOrgModules(raw: unknown): OrgModules {
@@ -111,27 +132,40 @@ export function normalizeOrgModules(raw: unknown): OrgModules {
     selectors: Boolean(src.selectors),
     inspectors: Boolean(src.inspectors),
     security: Boolean(src.security),
+    rostering: Boolean(src.rostering),
   }
 }
 
 export function isAppModule(value: unknown): value is AppModule {
-  return value === 'selectors' || value === 'inspectors' || value === 'security'
+  return (
+    value === 'selectors' ||
+    value === 'inspectors' ||
+    value === 'security' ||
+    value === 'rostering'
+  )
 }
 
 export function audienceForModule(module: AppModule | null | undefined): ShiftAudience {
   if (module === 'inspectors') return 'inspector'
   if (module === 'security') return 'security'
+  if (module === 'rostering') return 'roster'
   return 'selector'
 }
 
 export function staffKindForModule(module: AppModule | null | undefined): StaffKind {
   if (module === 'inspectors') return 'inspector'
   if (module === 'security') return 'security'
+  if (module === 'rostering') return 'roster'
   return 'selector'
 }
 
 export function isStaffKind(value: unknown): value is StaffKind {
-  return value === 'inspector' || value === 'selector' || value === 'security'
+  return (
+    value === 'inspector' ||
+    value === 'selector' ||
+    value === 'security' ||
+    value === 'roster'
+  )
 }
 
 export function enabledModuleCount(modules: OrgModules): number {
@@ -321,7 +355,12 @@ export function sessionFromWorker(w: Worker, token: string): SessionUser {
     role: 'org_manager',
     orgId: null,
     orgName: null,
-    modules: { selectors: true, inspectors: false, security: false },
+    modules: {
+      selectors: true,
+      inspectors: false,
+      security: false,
+      rostering: false,
+    },
     module: 'selectors',
     isOrgManager: false,
   }

@@ -51,7 +51,12 @@ const manager = (): SessionUser => ({
   role: 'org_manager',
   orgId: 'org-1',
   orgName: 'Org',
-  modules: { selectors: true, inspectors: true, security: false },
+  modules: {
+    selectors: true,
+    inspectors: true,
+    security: false,
+    rostering: false,
+  },
   module: 'inspectors',
   isOrgManager: true,
 })

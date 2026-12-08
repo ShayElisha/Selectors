@@ -7,7 +7,14 @@ function requestedModule(req) {
   const header = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader
   const query = req.query?.module
   const raw = String(header || query || '')
-  if (raw === 'inspectors' || raw === 'selectors' || raw === 'security') return raw
+  if (
+    raw === 'inspectors' ||
+    raw === 'selectors' ||
+    raw === 'security' ||
+    raw === 'rostering'
+  ) {
+    return raw
+  }
   return ''
 }
 
@@ -16,6 +23,7 @@ function publicModules(modules) {
     selectors: Boolean(modules?.selectors),
     inspectors: Boolean(modules?.inspectors),
     security: Boolean(modules?.security),
+    rostering: Boolean(modules?.rostering),
   }
 }
 
@@ -23,6 +31,7 @@ function defaultModule(modules) {
   if (modules?.selectors) return 'selectors'
   if (modules?.inspectors) return 'inspectors'
   if (modules?.security) return 'security'
+  if (modules?.rostering) return 'rostering'
   return ''
 }
 

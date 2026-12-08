@@ -34,6 +34,7 @@ const SECTIONS: { id: keyof AssignmentModes; title: string; people: string }[] =
   { id: 'selectors', title: 'חלקת הסלקטורים', people: 'הסלקטורים' },
   { id: 'inspectors', title: 'חלקת הבודקים', people: 'הבודקים' },
   { id: 'security', title: 'חלקת המאבטחים', people: 'המאבטחים' },
+  // Rostering uses its own schedule engine — not lane assignment modes.
 ]
 
 const CHOICES: { id: AssignmentMode; title: string; text: string }[] = [
@@ -130,7 +131,8 @@ export function OrgSettingsPage() {
       const untouched =
         current.selectors === savedModes.current.selectors &&
         current.inspectors === savedModes.current.inspectors &&
-        current.security === savedModes.current.security
+        current.security === savedModes.current.security &&
+        current.rostering === savedModes.current.rostering
       savedModes.current = assignmentModes
       return untouched ? assignmentModes : current
     })
@@ -142,7 +144,8 @@ export function OrgSettingsPage() {
   const dirty =
     draft.selectors !== assignmentModes.selectors ||
     draft.inspectors !== assignmentModes.inspectors ||
-    draft.security !== assignmentModes.security
+    draft.security !== assignmentModes.security ||
+    draft.rostering !== assignmentModes.rostering
 
   const save = async () => {
     setSaving(true)

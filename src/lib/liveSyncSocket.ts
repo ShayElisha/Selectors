@@ -50,7 +50,7 @@ function ensureSocket(): Socket {
 
 /** Connect (or switch module room) for org live revision pushes. */
 export function startLiveSync(
-  module: 'selectors' | 'inspectors' | 'security',
+  module: 'selectors' | 'inspectors' | 'security' | 'rostering',
   handlers: LiveSyncHandlers,
 ): () => void {
   if (!isLiveSocketAvailable()) {

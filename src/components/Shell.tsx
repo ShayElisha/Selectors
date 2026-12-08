@@ -35,6 +35,7 @@ import {
   Camera,
   Package,
   FileSpreadsheet,
+  CalendarRange,
 } from 'lucide-react'
 import { ManagerBell } from './ManagerBell'
 import { audienceForModule, MODULE_LABELS } from '../auth'
@@ -88,6 +89,14 @@ const MANAGE: NavItem[] = [
   { id: 'certs', label: 'הסמכות', icon: BadgeCheck },
   { id: 'shiftModels', label: 'משמרות', icon: Clock },
   { id: 'workerWindows', label: 'שעות אישיות', icon: Timer },
+]
+
+const ROSTER_MANAGE: NavItem[] = [
+  { id: 'workers', label: 'עובדים', icon: Users },
+  { id: 'shiftModels', label: 'משמרות', icon: Clock },
+  { id: 'rosterPeriods', label: 'תקופות סידור', icon: CalendarRange },
+  { id: 'rosterCoverage', label: 'כיסוי', icon: LayoutGrid },
+  { id: 'rosterAvailability', label: 'זמינות', icon: Timer },
 ]
 
 const SETTINGS_NAV: NavItem = {
@@ -323,6 +332,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }
 
   const manageNav = useMemo(() => {
+    if (module === 'rostering') {
+      return user?.isOrgManager
+        ? [...ROSTER_MANAGE, SETTINGS_NAV]
+        : ROSTER_MANAGE
+    }
     const peopleLabel = MODULE_LABELS[module]
     const items = MANAGE.map((item) =>
       item.id === 'workers' ? { ...item, label: peopleLabel } : item,
@@ -330,17 +344,30 @@ export function Shell({ children }: { children: React.ReactNode }) {
     return user?.isOrgManager ? [...items, SETTINGS_NAV] : items
   }, [module, user?.isOrgManager])
   const reportNav = REPORTS.filter((item) => {
+    if (module === 'rostering') {
+      return item.id === 'audit' || item.id === 'reports'
+    }
     if (item.id === 'customsBrokers' || item.id === 'pay') return module === 'inspectors'
     return true
   })
   const moreViews = useMemo(
-    () => [
-      ...MOBILE_MORE.filter(
-        (id) =>
-          (id !== 'customsBrokers' && id !== 'pay') || module === 'inspectors',
-      ),
-      ...(user?.isOrgManager ? (['settings'] as View[]) : []),
-    ],
+    () => {
+      if (module === 'rostering') {
+        return [
+          ...ROSTER_MANAGE.map((item) => item.id),
+          'reports',
+          'audit',
+          ...(user?.isOrgManager ? (['settings'] as View[]) : []),
+        ]
+      }
+      return [
+        ...MOBILE_MORE.filter(
+          (id) =>
+            (id !== 'customsBrokers' && id !== 'pay') || module === 'inspectors',
+        ),
+        ...(user?.isOrgManager ? (['settings'] as View[]) : []),
+      ]
+    },
     [module, user?.isOrgManager],
   )
   const moreActive = useMemo(() => moreViews.includes(view), [moreViews, view])
@@ -483,7 +510,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 </h1>
                 <p className="mt-1 flex flex-wrap items-center gap-1.5 break-words text-[13px] text-ink-soft sm:text-sm">
                   <span>
-                    {`ניהול ושיבוץ עמדות ${MODULE_LABELS[module]}`}
+                    {module === 'rostering'
+                      ? `סידור עבודה ולוחות משמרות`
+                      : `ניהול ושיבוץ עמדות ${MODULE_LABELS[module]}`}
                     {(orgProfile.name || user?.orgName)
                       ? ` · ${orgProfile.name || user?.orgName}`
                       : ''}
@@ -501,7 +530,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
             {user?.role === 'org_manager' &&
               (user.modules.selectors ||
                 user.modules.inspectors ||
-                user.modules.security) && (
+                user.modules.security ||
+                user.modules.rostering) && (
                 <div
                   className="inline-flex h-8 items-center rounded-full border border-line/80 bg-surface/70 p-0.5 shadow-sm"
                   role="group"
@@ -516,6 +546,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       ['selectors', 'סלקטורים'],
                       ['inspectors', 'בודקים'],
                       ['security', 'מאבטחים'],
+                      ['rostering', 'סידור'],
                     ] as const
                   )
                     .filter(([id]) => user.modules[id])

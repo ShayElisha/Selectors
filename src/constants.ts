@@ -67,7 +67,7 @@ export function findShiftForSlot(
   date: string,
   shiftType: ShiftType,
   excludeId?: string,
-  audience?: 'inspector' | 'selector' | 'security',
+  audience?: 'inspector' | 'selector' | 'security' | 'roster',
 ): { id: string; date: string; shiftType: ShiftType; updatedAt?: string } | null {
   const matches = history.filter(
     (h) =>
