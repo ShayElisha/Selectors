@@ -90,7 +90,10 @@ export function RosterCoveragePage() {
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [selectedShifts, setSelectedShifts] = useState<string[]>([])
-  const [selectedRoles, setSelectedRoles] = useState<string[]>([])
+  /** Selected roles with per-role minimum counts. */
+  const [selectedRoles, setSelectedRoles] = useState<
+    Array<{ name: string; minCount: number }>
+  >([])
   /** Certification names from the selected department's catalog. */
   const [roleNames, setRoleNames] = useState<string[]>([])
   const [managerRoles, setManagerRoles] = useState<string[]>([
@@ -99,6 +102,7 @@ export function RosterCoveragePage() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [requiredCount, setRequiredCount] = useState(2)
   const [preferredCount, setPreferredCount] = useState('')
+  const [minRestHours, setMinRestHours] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -130,7 +134,9 @@ export function RosterCoveragePage() {
         setRoleNames(catalog)
         setManagerRoles(managers)
         const allowed = new Set([...catalog, ...managers])
-        setSelectedRoles((prev) => prev.filter((name) => allowed.has(name)))
+        setSelectedRoles((prev) =>
+          prev.filter((row) => allowed.has(row.name)),
+        )
       } catch {
         if (!cancelled) {
           setPoolModels([])
@@ -200,10 +206,21 @@ export function RosterCoveragePage() {
   }
 
   const toggleRole = (roleName: string) => {
+    setSelectedRoles((prev) => {
+      if (prev.some((r) => r.name === roleName)) {
+        return prev.filter((r) => r.name !== roleName)
+      }
+      return [...prev, { name: roleName, minCount: 1 }]
+    })
+  }
+
+  const setRoleMinCount = (roleName: string, minCount: number) => {
     setSelectedRoles((prev) =>
-      prev.includes(roleName)
-        ? prev.filter((r) => r !== roleName)
-        : [...prev, roleName],
+      prev.map((row) =>
+        row.name === roleName
+          ? { ...row, minCount: Math.max(1, Math.round(minCount) || 1) }
+          : row,
+      ),
     )
   }
 
@@ -212,6 +229,7 @@ export function RosterCoveragePage() {
     setSelectedRoles([])
     setRequiredCount(2)
     setPreferredCount('')
+    setMinRestHours('')
     setNote('')
     setScopeMode('weekdays')
     setWeekdays([0, 1, 2, 3, 4])
@@ -245,10 +263,27 @@ export function RosterCoveragePage() {
       )
     }
     setSelectedShifts([item.shiftModelId])
-    setSelectedRoles([...(item.requiredRoleIds || [])])
+    if (item.requiredRoles?.length) {
+      setSelectedRoles(
+        item.requiredRoles.map((r) => ({
+          name: r.name,
+          minCount: Math.max(1, Number(r.minCount) || 1),
+        })),
+      )
+    } else {
+      setSelectedRoles(
+        (item.requiredRoleIds || []).map((name) => ({
+          name,
+          minCount: 1,
+        })),
+      )
+    }
     setRequiredCount(Math.max(0, Number(item.requiredCount) || 0))
     setPreferredCount(
       item.preferredCount == null ? '' : String(item.preferredCount),
+    )
+    setMinRestHours(
+      item.minRestHours == null ? '' : String(item.minRestHours),
     )
     setNote(item.note || '')
   }
@@ -271,15 +306,25 @@ export function RosterCoveragePage() {
       return
     }
 
+    const roleFloor = selectedRoles.reduce(
+      (sum, row) => sum + Math.max(1, row.minCount || 1),
+      0,
+    )
+    const minWorkers = Math.max(0, requiredCount, roleFloor)
     const preferred =
       preferredCount.trim() === ''
         ? null
-        : Math.max(requiredCount, Number(preferredCount) || requiredCount)
+        : Math.max(minWorkers, Number(preferredCount) || minWorkers)
+    const rest =
+      minRestHours.trim() === ''
+        ? null
+        : Math.max(0, Math.min(48, Number(minRestHours) || 0))
 
     const base = {
       department,
-      requiredCount: Math.max(0, requiredCount),
+      requiredCount: minWorkers,
       preferredCount: preferred,
+      minRestHours: rest,
       date: null as string | null,
       dateFrom: scopeMode === 'range' ? dateFrom : null,
       dateTo: scopeMode === 'range' ? dateTo : null,
@@ -291,7 +336,11 @@ export function RosterCoveragePage() {
             : [],
       weekday: null as number | null,
       note: note.trim() || undefined,
-      requiredRoleIds: [...selectedRoles],
+      requiredRoles: selectedRoles.map((row) => ({
+        name: row.name,
+        minCount: Math.max(1, row.minCount || 1),
+      })),
+      requiredRoleIds: selectedRoles.map((row) => row.name),
     }
 
     if (editingId) {
@@ -508,7 +557,7 @@ export function RosterCoveragePage() {
             <FieldLabel>תפקידי מנהלים</FieldLabel>
             <div className="flex flex-wrap gap-2">
               {managerRoles.map((name) => {
-                const on = selectedRoles.includes(name)
+                const on = selectedRoles.some((r) => r.name === name)
                 return (
                   <button
                     key={`mgr:${name}`}
@@ -537,7 +586,7 @@ export function RosterCoveragePage() {
             ) : (
               <div className="flex flex-wrap gap-2">
                 {certRoleNames.map((name) => {
-                  const on = selectedRoles.includes(name)
+                  const on = selectedRoles.some((r) => r.name === name)
                   return (
                     <button
                       key={name}
@@ -556,9 +605,36 @@ export function RosterCoveragePage() {
               </div>
             )}
           </div>
+          {selectedRoles.length > 0 ? (
+            <div className="space-y-2 rounded-xl border border-line/60 bg-surface/50 p-3">
+              <FieldLabel>מינימום נדרש לכל תפקיד</FieldLabel>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {selectedRoles.map((row) => (
+                  <div
+                    key={row.name}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-line/50 bg-card px-2.5 py-2"
+                  >
+                    <span className="text-sm font-medium text-ink">
+                      {row.name}
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      className="ui-field w-20"
+                      value={row.minCount}
+                      aria-label={`מינימום ל${row.name}`}
+                      onChange={(e) =>
+                        setRoleMinCount(row.name, Number(e.target.value))
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-[auto_auto_1fr_auto] sm:items-end">
+        <div className="grid gap-3 sm:grid-cols-[auto_auto_auto_1fr_auto] sm:items-end">
           <div>
             <FieldLabel htmlFor="cov-count">מינימום עובדים</FieldLabel>
             <input
@@ -580,6 +656,19 @@ export function RosterCoveragePage() {
               value={preferredCount}
               onChange={(e) => setPreferredCount(e.target.value)}
               placeholder="למשל 4"
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="cov-rest">מנוחה מינ׳ (שעות)</FieldLabel>
+            <input
+              id="cov-rest"
+              type="number"
+              min={0}
+              max={48}
+              className="ui-field"
+              value={minRestHours}
+              onChange={(e) => setMinRestHours(e.target.value)}
+              placeholder="ברירת מחדל"
             />
           </div>
           <div>
@@ -641,12 +730,19 @@ export function RosterCoveragePage() {
                     {item.preferredCount != null
                       ? ` · יעד ${item.preferredCount}`
                       : ''}
+                    {item.minRestHours != null
+                      ? ` · מנוחה ${item.minRestHours}ש׳`
+                      : ''}
                   </div>
                   <div className="text-[12px] text-ink-soft">
                     {formatRuleScope(item)}
-                    {item.requiredRoleIds?.length
-                      ? ` · תפקידים: ${item.requiredRoleIds.join(', ')}`
-                      : ''}
+                    {item.requiredRoles?.length
+                      ? ` · תפקידים: ${item.requiredRoles
+                          .map((r) => `${r.name}×${r.minCount}`)
+                          .join(', ')}`
+                      : item.requiredRoleIds?.length
+                        ? ` · תפקידים: ${item.requiredRoleIds.join(', ')}`
+                        : ''}
                     {item.note ? ` · ${item.note}` : ''}
                   </div>
                 </div>

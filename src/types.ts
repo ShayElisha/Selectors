@@ -34,6 +34,12 @@ export interface Worker {
   canLogin?: boolean
   /** Private-to-managers professional notes for the worker profile. */
   managerNotes?: string
+  /** City of residence (for contact / rostering logistics). */
+  city?: string
+  /** Street address. */
+  address?: string
+  /** Apartment / entrance / floor (optional). */
+  apartment?: string
   /** Training pairing: trainee must sit with certified mentor on same lane. */
   trainingRole?: 'trainee' | 'mentor'
 }
@@ -531,3 +537,4 @@ export type View =
   | 'rosterMyShifts'
   | 'rosterHistory'
   | 'rosterRoles'
+  | 'rosterSettings'

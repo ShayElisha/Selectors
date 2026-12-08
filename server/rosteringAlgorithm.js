@@ -96,23 +96,56 @@ function ruleSpecificity(rule) {
   return 100
 }
 
+function normalizeSlotRoles(rule) {
+  const out = []
+  const seen = new Set()
+  if (Array.isArray(rule?.requiredRoles)) {
+    for (const row of rule.requiredRoles) {
+      const name = String(row?.name || row?.roleId || '').trim()
+      if (!name || seen.has(name.toLowerCase())) continue
+      seen.add(name.toLowerCase())
+      out.push({
+        name,
+        minCount: Math.max(1, Math.round(Number(row?.minCount) || 1)),
+      })
+    }
+  }
+  if (out.length === 0 && Array.isArray(rule?.requiredRoleIds)) {
+    for (const id of rule.requiredRoleIds) {
+      const name = String(id || '').trim()
+      if (!name || seen.has(name.toLowerCase())) continue
+      seen.add(name.toLowerCase())
+      out.push({ name, minCount: 1 })
+    }
+  }
+  return out
+}
+
 function requiredForSlot(date, shiftModelId, coverageRules) {
   const matches = (coverageRules || []).filter(
     (r) => r.shiftModelId === shiftModelId && ruleMatchesDate(r, date),
   )
   if (matches.length === 0) {
-    return { requiredCount: 0, requiredRoleIds: [], preferredCount: null }
+    return {
+      requiredCount: 0,
+      requiredRoles: [],
+      requiredRoleIds: [],
+      preferredCount: null,
+      minRestHours: null,
+    }
   }
   matches.sort((a, b) => ruleSpecificity(b) - ruleSpecificity(a))
   const best = matches[0]
+  const requiredRoles = normalizeSlotRoles(best)
+  const minRestRaw = Number(best.minRestHours)
   return {
     requiredCount: Math.max(0, Number(best.requiredCount) || 0),
     preferredCount: Number.isFinite(Number(best.preferredCount))
       ? Math.max(0, Number(best.preferredCount))
       : null,
-    requiredRoleIds: Array.isArray(best.requiredRoleIds)
-      ? best.requiredRoleIds.map(String)
-      : [],
+    minRestHours: Number.isFinite(minRestRaw) ? Math.max(0, minRestRaw) : null,
+    requiredRoles,
+    requiredRoleIds: requiredRoles.map((r) => r.name),
   }
 }
 
@@ -139,19 +172,48 @@ function workerIsAssignableStaff(worker) {
   return !workerIsManager(worker)
 }
 
-function workerHasRoles(worker, requiredRoleIds) {
-  if (!requiredRoleIds.length) return true
-  const certs = new Set(
-    (worker.certifications || []).map((c) => String(c).trim().toLowerCase()),
+function workerMatchesRole(worker, roleName) {
+  if (isManagerRole(roleName)) return workerIsManager(worker)
+  const needle = String(roleName || '')
+    .trim()
+    .toLowerCase()
+  if (!needle) return false
+  return (worker.certifications || []).some(
+    (c) => String(c).trim().toLowerCase() === needle,
   )
-  return requiredRoleIds.every((id) => {
-    if (isManagerRole(id)) return workerIsManager(worker)
-    return certs.has(String(id || '').trim().toLowerCase())
-  })
 }
 
-function slotRequiresManager(requiredRoleIds) {
-  return (requiredRoleIds || []).some((id) => isManagerRole(id))
+function unmetRoleNeeds(filled, requiredRoles, workersById) {
+  const unmet = []
+  const counts = new Map(
+    (requiredRoles || []).map((r) => [r.name.toLowerCase(), 0]),
+  )
+  for (const row of filled || []) {
+    const worker =
+      row._worker ||
+      workersById?.get(row.workerId) || {
+        certifications: row.certifications,
+        isManager: row.isManager,
+        isOrgManager: row.isOrgManager,
+      }
+    for (const role of requiredRoles || []) {
+      if (workerMatchesRole(worker, role.name)) {
+        const key = role.name.toLowerCase()
+        counts.set(key, (counts.get(key) || 0) + 1)
+      }
+    }
+  }
+  for (const role of requiredRoles || []) {
+    const have = counts.get(role.name.toLowerCase()) || 0
+    if (have < role.minCount) {
+      unmet.push({ ...role, missing: role.minCount - have })
+    }
+  }
+  return unmet
+}
+
+function slotRequiresManager(requiredRoles) {
+  return (requiredRoles || []).some((r) => isManagerRole(r?.name || r))
 }
 
 function restOk(prevEndAbs, nextStart, minRestHours) {
@@ -197,6 +259,7 @@ export function generateRoster(input) {
     }
     return workerIsAssignableStaff(w) || workerIsManager(w)
   })
+  const workersById = new Map(workers.map((w) => [w.id, w]))
   const coverageRules = input.coverageRules || []
   const availability = input.availability || []
   const locked = (input.lockedAssignments || []).filter(
@@ -216,10 +279,18 @@ export function generateRoster(input) {
   for (const row of locked) {
     const key = slotKey(row.date, row.shiftModelId)
     if (!bySlot.has(key)) continue
+    const worker = workersById.get(row.workerId)
     bySlot.get(key).push({
       ...row,
       source: 'locked',
       locked: true,
+      ...(worker
+        ? {
+            _worker: worker,
+            workerName: worker.fullName || row.workerName,
+            certifications: worker.certifications || row.certifications,
+          }
+        : {}),
     })
   }
 
@@ -234,6 +305,9 @@ export function generateRoster(input) {
     weekCount.set(key, (weekCount.get(key) || 0) + delta)
   }
 
+  const slotOpen = (slot) =>
+    Math.max(0, (slot.targetCount ?? slot.requiredCount) - slot.filled.length)
+
   const applyPlace = (workerId, slot, assignment) => {
     slot.filled.push(assignment)
     loadCount.set(workerId, (loadCount.get(workerId) || 0) + 1)
@@ -246,7 +320,7 @@ export function generateRoster(input) {
     } else {
       nightStreak.set(workerId, 0)
     }
-    slot.open = Math.max(0, slot.requiredCount - slot.filled.length)
+    slot.open = slotOpen(slot)
   }
 
   const removeUnlocked = (slot, workerId) => {
@@ -259,7 +333,7 @@ export function generateRoster(input) {
     bumpWeek(workerId, slot.date, -1)
     // Rebuild lastEnd / night streak for this worker from remaining assignments.
     rebuildWorkerTimeline(workerId)
-    slot.open = Math.max(0, slot.requiredCount - slot.filled.length)
+    slot.open = slotOpen(slot)
     return removed
   }
 
@@ -308,14 +382,27 @@ export function generateRoster(input) {
       const need = requiredForSlot(date, model.id, coverageRules)
       const key = slotKey(date, model.id)
       const filled = bySlot.get(key) || []
+      // Aim for preferred (max) when set; never below the hard minimum / role mins.
+      const roleFloor = need.requiredRoles.reduce(
+        (sum, r) => sum + (r.minCount || 0),
+        0,
+      )
+      const targetCount = Math.max(
+        need.requiredCount,
+        roleFloor,
+        need.preferredCount != null ? need.preferredCount : need.requiredCount,
+      )
       slots.push({
         date,
         model,
         key,
-        requiredCount: need.requiredCount,
+        requiredCount: Math.max(need.requiredCount, roleFloor),
+        targetCount,
+        minRestHours: need.minRestHours,
+        requiredRoles: need.requiredRoles,
         requiredRoleIds: need.requiredRoleIds,
         filled,
-        open: Math.max(0, need.requiredCount - filled.length),
+        open: Math.max(0, targetCount - filled.length),
       })
     }
   }
@@ -349,12 +436,23 @@ export function generateRoster(input) {
     if (
       workerIsManager(worker) &&
       !workerIsAssignableStaff(worker) &&
-      !slotRequiresManager(slot.requiredRoleIds)
+      !slotRequiresManager(slot.requiredRoles)
     ) {
       return false
     }
-    if (opts.requireRoles && !workerHasRoles(worker, slot.requiredRoleIds)) {
-      return false
+    if (opts.requireRoles && (slot.requiredRoles || []).length > 0) {
+      const unmet = unmetRoleNeeds(
+        slot.filled,
+        slot.requiredRoles,
+        workersById,
+      )
+      // While role quotas remain, only accept workers who help fill them.
+      if (
+        unmet.length > 0 &&
+        !unmet.some((role) => workerMatchesRole(worker, role.name))
+      ) {
+        return false
+      }
     }
     const avail = availabilityBlocks(
       worker.id,
@@ -369,7 +467,14 @@ export function generateRoster(input) {
     const span = shiftSpan(slot.model)
     const dayBase = dates.indexOf(slot.date) * 24 * 60
     const startAbs = dayBase + span.start
-    if (!restOk(lastEndAbs.get(worker.id), startAbs, opts.minRestHours)) {
+    // Slot-level override from coverage; relax phases (opts=0) still win.
+    const restHours =
+      opts.minRestHours === 0
+        ? 0
+        : slot.minRestHours != null
+          ? Number(slot.minRestHours)
+          : opts.minRestHours
+    if (!restOk(lastEndAbs.get(worker.id), startAbs, restHours)) {
       return false
     }
     const isNight = span.overnight || slot.model.id === 'night'
@@ -395,7 +500,10 @@ export function generateRoster(input) {
     if (avail.mustWork) s += preferenceWeight * 4
     if (avail.preferOn) s += preferenceWeight * 2
     if (avail.preferOff) s -= preferenceWeight * 3
-    if (workerHasRoles(worker, slot.requiredRoleIds)) s += 5
+    const unmet = unmetRoleNeeds(slot.filled, slot.requiredRoles, workersById)
+    for (const role of unmet) {
+      if (workerMatchesRole(worker, role.name)) s += 8 + role.missing
+    }
     const weekend = [5, 6].includes(weekdaySun0(slot.date))
     if (weekend) s -= 0.4 * (loadCount.get(worker.id) || 0)
     return s
@@ -439,9 +547,15 @@ export function generateRoster(input) {
       date: slot.date,
       shiftModelId: slot.model.id,
       workerId: pick.worker.id,
+      workerName: pick.worker.fullName || pick.worker.id,
+      certifications: Array.isArray(pick.worker.certifications)
+        ? pick.worker.certifications.map(String).filter(Boolean)
+        : [],
+      isManager: Boolean(pick.worker.isManager || pick.worker.isOrgManager),
       source: 'algorithm',
       locked: false,
       scoreNote: `ציון ${pick.score.toFixed(1)} · עומס ${(loadCount.get(pick.worker.id) || 0) + 1}`,
+      _worker: pick.worker,
     }
     applyPlace(pick.worker.id, slot, assignment)
   }
@@ -472,8 +586,18 @@ export function generateRoster(input) {
         // Find workers who could take this slot if they weren't busy that day.
         for (const worker of workers) {
           if (filledHas(target.filled, worker.id)) continue
-          if (opts.requireRoles && !workerHasRoles(worker, target.requiredRoleIds)) {
-            continue
+          if (opts.requireRoles && (target.requiredRoles || []).length > 0) {
+            const unmet = unmetRoleNeeds(
+              target.filled,
+              target.requiredRoles,
+              workersById,
+            )
+            if (
+              unmet.length > 0 &&
+              !unmet.some((role) => workerMatchesRole(worker, role.name))
+            ) {
+              continue
+            }
           }
           const avail = availabilityBlocks(
             worker.id,
@@ -507,7 +631,8 @@ export function generateRoster(input) {
           if (!donorSlot || !donorRow) continue
           // Don't create a new hole on a slot that is exactly at requirement
           // unless we can refill it immediately.
-          const donorWouldOpen = donorSlot.filled.length - 1 < donorSlot.requiredCount
+          const donorTarget = donorSlot.targetCount ?? donorSlot.requiredCount
+          const donorWouldOpen = donorSlot.filled.length - 1 < donorTarget
 
           removeUnlocked(donorSlot, worker.id)
           if (!canPlace(worker, target, opts)) {
@@ -575,34 +700,62 @@ export function generateRoster(input) {
 
   const warnings = []
   for (const slot of slots) {
-    if (slot.open > 0) {
+    const hardMissing = Math.max(0, slot.requiredCount - slot.filled.length)
+    if (hardMissing > 0) {
       warnings.push({
         type: 'unfilled',
         date: slot.date,
         shiftModelId: slot.model.id,
+        missing: hardMissing,
+      })
+    } else if (slot.open > 0) {
+      warnings.push({
+        type: 'below_preferred',
+        date: slot.date,
+        shiftModelId: slot.model.id,
         missing: slot.open,
+      })
+    }
+    for (const role of unmetRoleNeeds(
+      slot.filled,
+      slot.requiredRoles,
+      workersById,
+    )) {
+      warnings.push({
+        type: 'role_unfilled',
+        date: slot.date,
+        shiftModelId: slot.model.id,
+        role: role.name,
+        missing: role.missing,
       })
     }
   }
 
   const assignments = []
   for (const rows of bySlot.values()) {
-    for (const row of rows) assignments.push(row)
+    for (const row of rows) {
+      const { _worker, ...publicRow } = row
+      assignments.push(publicRow)
+    }
   }
 
   let required = 0
+  let target = 0
   let filled = 0
   for (const slot of slots) {
+    const slotTarget = slot.targetCount ?? slot.requiredCount
     required += slot.requiredCount
-    filled += Math.min(slot.requiredCount, slot.filled.length)
+    target += slotTarget
+    filled += Math.min(slotTarget, slot.filled.length)
   }
 
   return {
     assignments,
     report: {
       required,
+      target,
       filled,
-      coveragePct: required === 0 ? 100 : Math.round((filled / required) * 100),
+      coveragePct: target === 0 ? 100 : Math.round((filled / target) * 100),
       warnings,
       workerLoads: workers.map((w) => ({
         workerId: w.id,

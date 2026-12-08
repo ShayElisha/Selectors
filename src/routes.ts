@@ -32,6 +32,7 @@ export const VIEW_PATH: Record<View, string> = {
   rosterMyShifts: '/roster/my-shifts',
   rosterHistory: '/roster/history',
   rosterRoles: '/roster/roles',
+  rosterSettings: '/roster/settings',
 }
 
 export function isAppPath(pathname: string): boolean {
@@ -83,6 +84,7 @@ export function viewFromPath(pathname: string): View {
   if (path === '/roster/my-shifts') return 'rosterMyShifts'
   if (path === '/roster/history') return 'rosterHistory'
   if (path === '/roster/roles') return 'rosterRoles'
+  if (path === '/roster/settings') return 'rosterSettings'
   if (path === '/history-matrix') return 'history'
   if (path === '/history' || path.startsWith('/history/')) return 'history'
   return 'home'

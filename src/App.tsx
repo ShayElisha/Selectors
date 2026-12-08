@@ -70,6 +70,8 @@ import { RosterHistoryPage } from './pages/RosterHistoryPage'
 import { RosterRolesPage } from './pages/RosterRolesPage'
 import { RosterVacationPage } from './pages/RosterVacationPage'
 import { RosterMyShiftsPage } from './pages/RosterMyShiftsPage'
+import { RosterSettingsPage } from './pages/RosterSettingsPage'
+import { RosterWorkerFilePage } from './pages/RosterWorkerFilePage'
 import { WorkerRosterShiftsPage } from './pages/WorkerRosterShiftsPage'
 import { WorkerRosterConstraintsPage } from './pages/WorkerRosterConstraintsPage'
 import { WorkerRosterVacationPage } from './pages/WorkerRosterVacationPage'
@@ -253,6 +255,11 @@ function ProtectedShell() {
           <Route path="roster/my-shifts" element={<RosterMyShiftsPage />} />
           <Route path="roster/history" element={<RosterHistoryPage />} />
           <Route path="roster/roles" element={<RosterRolesPage />} />
+          <Route path="roster/settings" element={<RosterSettingsPage />} />
+          <Route
+            path="roster/workers/:workerId"
+            element={<RosterWorkerFilePage />}
+          />
           <Route
             path="history-matrix"
             element={<Navigate to="/history" replace />}

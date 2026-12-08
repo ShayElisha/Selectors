@@ -76,6 +76,9 @@ const emptyForm = (staffKind: StaffKind = 'selector'): Omit<Worker, 'id'> => ({
   isOrgManager: false,
   canLogin: false,
   managerNotes: '',
+  city: '',
+  address: '',
+  apartment: '',
   trainingRole: undefined,
 })
 
@@ -550,6 +553,43 @@ function WorkerForm({
               נדרש מייל. סיסמה זמנית תישלח לכתובת שתזין
             </p>
           ) : null}
+        </div>
+
+        <div>
+          <FieldLabel htmlFor="worker-city">עיר</FieldLabel>
+          <input
+            id="worker-city"
+            className="ui-field bg-card"
+            value={form.city || ''}
+            onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+            placeholder="למשל אשדוד"
+            autoComplete="address-level2"
+          />
+        </div>
+        <div>
+          <FieldLabel htmlFor="worker-apartment">דירה / כניסה / קומה</FieldLabel>
+          <input
+            id="worker-apartment"
+            className="ui-field bg-card"
+            value={form.apartment || ''}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, apartment: e.target.value }))
+            }
+            placeholder="אופציונלי"
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <FieldLabel htmlFor="worker-address">כתובת (רחוב ומספר)</FieldLabel>
+          <input
+            id="worker-address"
+            className="ui-field bg-card"
+            value={form.address || ''}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, address: e.target.value }))
+            }
+            placeholder="רחוב ומספר בית"
+            autoComplete="street-address"
+          />
         </div>
 
         <div className="sm:col-span-2">
@@ -1130,6 +1170,9 @@ export function WorkersPage() {
         isOrgManager: Boolean(w.isOrgManager),
         canLogin: Boolean(w.canLogin) && !w.isManager && !w.isOrgManager,
         managerNotes: w.managerNotes || '',
+        city: w.city || '',
+        address: w.address || '',
+        apartment: w.apartment || '',
         trainingRole: undefined,
       }
       if (w.trainingRole === 'trainee' || w.trainingRole === 'mentor') {
@@ -1153,6 +1196,9 @@ export function WorkersPage() {
       fullName: payload.fullName.trim(),
       phone: formatIsraeliMobile(payload.phone),
       email: payload.email?.trim() || '',
+      city: payload.city?.trim() || '',
+      address: payload.address?.trim() || '',
+      apartment: payload.apartment?.trim() || '',
     }
     if (
       payload.trainingRole !== 'trainee' &&

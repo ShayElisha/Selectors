@@ -225,7 +225,14 @@ export function sealWorkerPii(worker) {
     delete next.phoneSealed
     return next
   }
-  for (const field of ['email', 'phone', 'managerNotes']) {
+  for (const field of [
+    'email',
+    'phone',
+    'managerNotes',
+    'city',
+    'address',
+    'apartment',
+  ]) {
     if (next[field]) {
       const clear = isPiiEncrypted(next[field])
         ? decryptPii(next[field])
@@ -249,7 +256,14 @@ export function openWorkerPii(worker) {
     delete next.phoneSealed
     return next
   }
-  for (const field of ['email', 'phone', 'managerNotes']) {
+  for (const field of [
+    'email',
+    'phone',
+    'managerNotes',
+    'city',
+    'address',
+    'apartment',
+  ]) {
     if (isPiiEncrypted(next[field])) next[field] = decryptPii(next[field])
   }
   delete next.emailLookup

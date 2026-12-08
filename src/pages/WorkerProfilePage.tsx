@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowRight, Mail, Phone } from 'lucide-react'
+import { ArrowRight, Mail, MapPin, Phone } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { CertChips, IntensityBadge, Ltr, SectionCard } from '../components/ui'
 import { SHIFT_TYPE_LABELS } from '../constants'
@@ -165,6 +165,21 @@ export function WorkerProfilePage() {
                     {worker.email}
                   </span>
                 </a>
+              ) : (
+                <span className="text-ink-soft">—</span>
+              )}
+            </dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="text-ink-soft">כתובת</dt>
+            <dd className="font-semibold text-ink">
+              {worker.city || worker.address || worker.apartment ? (
+                <span className="inline-flex items-start gap-1.5">
+                  <MapPin className="mt-0.5 size-3.5 shrink-0 text-brand" aria-hidden />
+                  {[worker.address, worker.apartment, worker.city]
+                    .filter(Boolean)
+                    .join(', ')}
+                </span>
               ) : (
                 <span className="text-ink-soft">—</span>
               )}

@@ -59,15 +59,23 @@ import {
   bulkUpsertAvailability,
   bulkUpsertMyAvailability,
   deleteRosterPeriod,
+  exportRosterPeriodCsv,
+  getRosterSettings,
+  getRosterWorker,
+  listRosterAudit,
   listRosterHistory,
   listRosterPoolWorkers,
   listRosterRoles,
   listRosterSwaps,
+  listRosterVersions,
   publishRosterPeriod,
+  restoreRosterVersion,
   saveCoverageRules,
   saveRosterAssignments,
   saveRosterRoles,
+  saveRosterSettings,
   updateRosterSwap,
+  updateRosterWorkerProfile,
   upsertAvailability,
   upsertRosterPeriod,
 } from './rostering.js'
@@ -1328,8 +1336,10 @@ app.get('/api/roster/periods/:id', async (req, res) => {
 
 app.put('/api/roster/periods/:id/assignments', async (req, res) => {
   try {
-    const { scope } = await scopeForRequest(req)
-    res.json(await saveRosterAssignments(scope, req.params.id, req.body || {}))
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(
+      await saveRosterAssignments(scope, req.params.id, req.body || {}, actor),
+    )
   } catch (err) {
     sendError(res, err)
   }
@@ -1350,6 +1360,81 @@ app.post('/api/roster/periods/:id/publish', async (req, res) => {
   try {
     const { actor, scope } = await scopeForRequest(req)
     res.json(await publishRosterPeriod(scope, req.params.id, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/periods/:id/versions', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await listRosterVersions(scope, req.params.id))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/periods/:id/versions/:versionId/restore', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(
+      await restoreRosterVersion(
+        scope,
+        req.params.id,
+        req.params.versionId,
+        actor,
+      ),
+    )
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/periods/:id/export.csv', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    const { csv, period } = await exportRosterPeriodCsv(scope, req.params.id)
+    const safeName = String(period?.name || period?.id || 'roster')
+      .replace(/[^\w\u0590-\u05FF\- ]+/g, '_')
+      .slice(0, 60)
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(`${safeName}.csv`)}`,
+    )
+    res.send(csv)
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/settings', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await getRosterSettings(scope))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.put('/api/roster/settings', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(await saveRosterSettings(scope, req.body || {}, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/audit', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(
+      await listRosterAudit(scope, {
+        periodId: req.query.periodId,
+        limit: req.query.limit,
+      }),
+    )
   } catch (err) {
     sendError(res, err)
   }
@@ -1502,6 +1587,33 @@ app.get('/api/roster/workers', async (req, res) => {
       await listRosterPoolWorkers(scope, {
         department: req.query.department,
       }),
+    )
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/workers/:id', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(
+      await getRosterWorker(scope, req.params.id, req.query.department),
+    )
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.put('/api/roster/workers/:id', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(
+      await updateRosterWorkerProfile(
+        scope,
+        req.params.id,
+        req.body || {},
+        actor,
+      ),
     )
   } catch (err) {
     sendError(res, err)

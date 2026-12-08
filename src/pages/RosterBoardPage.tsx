@@ -1,25 +1,41 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Lock, LockOpen, Pencil, Plus, Trash2, X } from 'lucide-react'
+import {
+  Download,
+  History,
+  Lock,
+  LockOpen,
+  Printer,
+  X,
+} from 'lucide-react'
 import {
   deleteRosterPeriodRemote,
+  downloadRosterPeriodCsvRemote,
   fetchRosterPeriodRemote,
   fetchRosterPoolWorkersRemote,
+  fetchRosterVersionsRemote,
   generateRosterPeriodRemote,
   publishRosterPeriodRemote,
+  restoreRosterVersionRemote,
   saveRosterAssignmentsRemote,
   type RosterAssignment,
   type RosterPeriod,
   type RosterPoolWorker,
   type RosterReport,
+  type RosterVersionMeta,
 } from '../api'
 import { useApp } from '../context/AppContext'
+import {
+  AssignmentChip,
+  EmptyAddSlot,
+} from '../components/AssignmentChip'
 import { EmptyState, FieldLabel, Ltr, SectionCard } from '../components/ui'
 import { defaultShiftModels, resolveShiftModels } from '../lib/shiftModels'
 import {
   normalizeRosterDepartment,
   rosterDepartmentLabel,
 } from '../lib/rosterDepartments'
+import { resolveWorkerName } from '../lib/rosterWorkerDisplay'
 import { notify } from '../lib/notify'
 
 function dateList(fromDate: string, toDate: string): string[] {
@@ -67,6 +83,13 @@ export function RosterBoardPage() {
     shiftModelId: string
   } | null>(null)
   const [addWorkerId, setAddWorkerId] = useState('')
+  const [versions, setVersions] = useState<RosterVersionMeta[]>([])
+  const [showVersions, setShowVersions] = useState(false)
+  const [dragPayload, setDragPayload] = useState<{
+    kind: 'assignment' | 'pool'
+    assignmentId?: string
+    workerId: string
+  } | null>(null)
 
   const department = normalizeRosterDepartment(period?.department)
   const readOnly = period?.status === 'archived'
@@ -87,13 +110,53 @@ export function RosterBoardPage() {
   )
 
   const workersById = useMemo(() => {
-    const map = new Map<string, { fullName: string }>()
-    for (const w of poolWorkers) map.set(w.id, w)
+    const map = new Map<
+      string,
+      { fullName: string; certifications?: string[] }
+    >()
+    for (const w of poolWorkers) {
+      map.set(w.id, {
+        fullName: w.fullName,
+        certifications: w.certifications || [],
+      })
+    }
     for (const w of data.workers) {
-      if (!map.has(w.id)) map.set(w.id, w)
+      if (!map.has(w.id)) {
+        map.set(w.id, {
+          fullName: w.fullName,
+          certifications: w.certifications || [],
+        })
+      }
     }
     return map
   }, [data.workers, poolWorkers])
+
+  const resolveWorker = (row: RosterAssignment) => {
+    const live = workersById.get(row.workerId)
+    const named = resolveWorkerName(row.workerId, {
+      fullName: live?.fullName,
+      workerName: row.workerName,
+    })
+    return {
+      fullName: named.displayName,
+      unresolved: named.unresolved,
+      rawId: named.rawId,
+      certifications:
+        live?.certifications && live.certifications.length > 0
+          ? live.certifications
+          : row.certifications || [],
+    }
+  }
+
+  const reloadVersions = async () => {
+    if (!periodId) return
+    try {
+      const data = await fetchRosterVersionsRemote(periodId)
+      setVersions(data.items)
+    } catch {
+      setVersions([])
+    }
+  }
 
   const reload = async () => {
     if (!periodId) return
@@ -108,6 +171,7 @@ export function RosterBoardPage() {
         setPoolWorkers(pool.items)
         setPoolModels(pool.shiftModels || [])
       }
+      void reloadVersions()
     } catch (e) {
       notify.error(e instanceof Error ? e.message : 'טעינת הלוח נכשלה')
     }
@@ -162,6 +226,7 @@ export function RosterBoardPage() {
       setAssignments(result.assignments)
       setReport(result.report)
       notify.success(`סידור נוצר · כיסוי ${result.report.coveragePct}%`)
+      void reloadVersions()
     } catch (e) {
       notify.error(e instanceof Error ? e.message : 'הרצת האלגוריתם נכשלה')
     } finally {
@@ -176,12 +241,101 @@ export function RosterBoardPage() {
     try {
       const result = await publishRosterPeriodRemote(periodId)
       setPeriod(result.period)
-      notify.success('הסידור פורסם')
+      notify.success(
+        result.notified
+          ? `הסידור פורסם · נשלחו ${result.notified} התראות`
+          : 'הסידור פורסם',
+      )
+      void reloadVersions()
     } catch (e) {
       notify.error(e instanceof Error ? e.message : 'פרסום נכשל')
     } finally {
       setBusy(false)
     }
+  }
+
+  const exportCsv = async () => {
+    if (!periodId || !period) return
+    setBusy(true)
+    try {
+      await downloadRosterPeriodCsvRemote(periodId, period.name)
+      notify.success('הקובץ הורד')
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : 'ייצוא נכשל')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const restoreVersion = async (versionId: string) => {
+    if (!periodId || readOnly) return
+    if (!confirm('לשחזר את הגרסה הזו? השיבוצים הנוכחיים יוחלפו.')) return
+    setBusy(true)
+    try {
+      const result = await restoreRosterVersionRemote(periodId, versionId)
+      setPeriod(result.period)
+      setAssignments(result.assignments)
+      notify.success('הגרסה שוחזרה')
+      void reloadVersions()
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : 'שחזור נכשל')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const placeWorkerOnSlot = async (
+    workerId: string,
+    date: string,
+    shiftModelId: string,
+    movingAssignmentId?: string,
+  ) => {
+    if (readOnly || !periodId) return
+    const slotLocked = assignments.some(
+      (item) =>
+        item.date === date &&
+        item.shiftModelId === shiftModelId &&
+        item.locked,
+    )
+    if (slotLocked) {
+      notify.error('המשמרת נעולה — שחררו נעילה לפני שינוי')
+      return
+    }
+    const withoutMoved = movingAssignmentId
+      ? assignments.filter((item) => item.id !== movingAssignmentId)
+      : assignments
+    if (
+      withoutMoved.some(
+        (item) =>
+          item.date === date &&
+          item.shiftModelId === shiftModelId &&
+          item.workerId === workerId,
+      )
+    ) {
+      notify.error('העובד כבר משובץ במשבצת הזו')
+      return
+    }
+    if (
+      withoutMoved.some(
+        (item) => item.date === date && item.workerId === workerId,
+      )
+    ) {
+      notify.error('העובד כבר משובץ במשמרת אחרת באותו יום')
+      return
+    }
+    const picked = workersById.get(workerId)
+    const row: RosterAssignment = {
+      id: `${date}:${shiftModelId}:${workerId}`,
+      periodId,
+      date,
+      shiftModelId,
+      workerId,
+      workerName: picked?.fullName || workerId,
+      certifications: picked?.certifications || [],
+      source: 'manual',
+      locked: false,
+    }
+    await persist([...withoutMoved, row], 'שיבוץ עודכן בגרירה')
   }
 
   const deleteUnlockedPeriod = async () => {
@@ -204,28 +358,43 @@ export function RosterBoardPage() {
     }
   }
 
-  const toggleLock = async (row: RosterAssignment) => {
+  const toggleSlotLock = async (date: string, shiftModelId: string) => {
     if (readOnly) return
-    const locked = !row.locked
+    const rows = assignments.filter(
+      (item) => item.date === date && item.shiftModelId === shiftModelId,
+    )
+    if (rows.length === 0) {
+      notify.error('אין שיבוצים במשמרת לנעילה')
+      return
+    }
+    const locked = !rows.every((item) => item.locked)
     const next = assignments.map((item) =>
-      item.id === row.id
+      item.date === date && item.shiftModelId === shiftModelId
         ? {
             ...item,
             locked,
-            source: locked ? ('locked' as const) : item.source === 'locked' ? 'manual' : item.source,
+            source: locked
+              ? ('locked' as const)
+              : item.source === 'locked'
+                ? 'manual'
+                : item.source,
           }
         : item,
     )
-    await persist(next, locked ? 'השיבוץ ננעל' : 'הנעילה בוטלה')
+    await persist(
+      next,
+      locked ? 'המשמרת ננעלה' : 'נעילת המשמרת בוטלה',
+    )
   }
 
   const removeAssignment = async (row: RosterAssignment) => {
     if (readOnly) return
     if (row.locked) {
-      notify.error('יש לבטל נעילה לפני מחיקה')
+      notify.error('המשמרת נעולה — שחררו נעילה לפני מחיקה')
       return
     }
-    if (!confirm(`למחוק את השיבוץ של ${workersById.get(row.workerId)?.fullName || row.workerId}?`)) {
+    const name = resolveWorker(row).fullName
+    if (!confirm(`למחוק את השיבוץ של ${name}?`)) {
       return
     }
     await persist(
@@ -234,10 +403,32 @@ export function RosterBoardPage() {
     )
   }
 
+  const toggleAssignmentLock = async (row: RosterAssignment) => {
+    if (readOnly) return
+    const nextLocked = !row.locked
+    const next = assignments.map((item) =>
+      item.id === row.id
+        ? {
+            ...item,
+            locked: nextLocked,
+            source: nextLocked
+              ? ('locked' as const)
+              : item.source === 'locked'
+                ? 'manual'
+                : item.source,
+          }
+        : item,
+    )
+    await persist(
+      next,
+      nextLocked ? 'השיבוץ ננעל' : 'נעילת השיבוץ בוטלה',
+    )
+  }
+
   const startEdit = (row: RosterAssignment) => {
     if (readOnly) return
     if (row.locked) {
-      notify.error('יש לבטל נעילה לפני עריכה')
+      notify.error('המשמרת נעולה — שחררו נעילה לפני עריכה')
       return
     }
     setAdding(null)
@@ -276,11 +467,14 @@ export function RosterBoardPage() {
       notify.error('העובד כבר משובץ במשמרת אחרת באותו יום')
       return
     }
+    const picked = workersById.get(editing.workerId)
     const next = assignments.map((item) =>
       item.id === editing.id
         ? {
             ...item,
             workerId: editing.workerId,
+            workerName: picked?.fullName || editing.workerId,
+            certifications: picked?.certifications || [],
             date: editing.date,
             shiftModelId: editing.shiftModelId,
             source: 'manual' as const,
@@ -294,6 +488,16 @@ export function RosterBoardPage() {
 
   const startAdd = (date: string, shiftModelId: string) => {
     if (readOnly) return
+    const slotLocked = assignments.some(
+      (item) =>
+        item.date === date &&
+        item.shiftModelId === shiftModelId &&
+        item.locked,
+    )
+    if (slotLocked) {
+      notify.error('המשמרת נעולה — שחררו נעילה לפני הוספה')
+      return
+    }
     setEditing(null)
     setAdding({ date, shiftModelId })
     const assignedToday = new Set(
@@ -325,14 +529,23 @@ export function RosterBoardPage() {
       notify.error('העובד כבר משובץ במשמרת אחרת באותו יום')
       return
     }
+    const picked = workersById.get(addWorkerId)
+    const slotLocked = assignments.some(
+      (item) =>
+        item.date === adding.date &&
+        item.shiftModelId === adding.shiftModelId &&
+        item.locked,
+    )
     const row: RosterAssignment = {
       id: `${adding.date}:${adding.shiftModelId}:${addWorkerId}`,
       periodId,
       date: adding.date,
       shiftModelId: adding.shiftModelId,
       workerId: addWorkerId,
+      workerName: picked?.fullName || addWorkerId,
+      certifications: picked?.certifications || [],
       source: 'manual',
-      locked: false,
+      locked: slotLocked,
     }
     setAdding(null)
     await persist([...assignments, row], 'שיבוץ נוסף')
@@ -380,26 +593,133 @@ export function RosterBoardPage() {
               מחיקת סידור
             </button>
           ) : null}
+          <button
+            type="button"
+            className="ui-btn ui-btn-ghost gap-1"
+            disabled={busy}
+            onClick={() => void exportCsv()}
+          >
+            <Download className="size-4" aria-hidden />
+            ייצוא CSV
+          </button>
+          <button
+            type="button"
+            className="ui-btn ui-btn-ghost gap-1 print:hidden"
+            disabled={busy}
+            onClick={() => window.print()}
+          >
+            <Printer className="size-4" aria-hidden />
+            הדפסה
+          </button>
+          <button
+            type="button"
+            className="ui-btn ui-btn-ghost gap-1"
+            disabled={busy}
+            onClick={() => {
+              setShowVersions((v) => !v)
+              void reloadVersions()
+            }}
+          >
+            <History className="size-4" aria-hidden />
+            גרסאות
+          </button>
           <Link to="/roster/periods" className="ui-btn ui-btn-ghost">
             כל התקופות
           </Link>
           <Link to="/roster/history" className="ui-btn ui-btn-ghost">
             היסטוריה
           </Link>
+          <Link to="/roster/settings" className="ui-btn ui-btn-ghost">
+            הגדרות
+          </Link>
         </div>
         {report ? (
           <p className="mt-3 text-sm text-ink-soft">
-            כיסוי {report.coveragePct}% ({report.filled}/{report.required})
+            כיסוי {report.coveragePct}% (
+            {report.filled}/
+            {report.target != null ? report.target : report.required}
+            {report.target != null && report.target !== report.required
+              ? ` · מינ׳ ${report.required}`
+              : ''}
+            )
             {report.warnings.length
               ? ` · ${report.warnings.length} אזהרות`
               : ''}
           </p>
         ) : null}
-        <p className="mt-2 text-[12px] text-ink-soft">
-          אפשר להוסיף / לערוך / לנעול / למחוק שיבוצים ידנית בכל משבצת.
-          נעולים לא יידרסו בהרצת אלגוריתם מחדש.
+        <p className="mt-2 text-[12px] text-ink-soft print:hidden">
+          האלגוריתם שואף ליעד המקסימלי (יעד מועדף). אפשר לגרור עובדים מהרשימה
+          או בין משבצות. נעילה חלה על כל המשמרת ביום.
         </p>
       </SectionCard>
+
+      {showVersions ? (
+        <SectionCard title="גרסאות טיוטה" subtitle="שחזור שיבוצים מנקודת זמן קודמת">
+          {versions.length === 0 ? (
+            <p className="text-sm text-ink-soft">אין גרסאות שמורות עדיין.</p>
+          ) : (
+            <ul className="space-y-2">
+              {versions.map((v) => (
+                <li
+                  key={v.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/60 px-3 py-2 text-sm"
+                >
+                  <div>
+                    <div className="font-medium text-ink">
+                      {v.reason === 'generate'
+                        ? 'אלגוריתם'
+                        : v.reason === 'publish'
+                          ? 'פרסום'
+                          : v.reason === 'restore'
+                            ? 'שחזור'
+                            : 'עריכה ידנית'}
+                      {' · '}
+                      {v.assignmentCount} שיבוצים
+                    </div>
+                    <div className="text-[12px] text-ink-soft">
+                      {v.createdAt.replace('T', ' ').slice(0, 19)}
+                      {v.createdBy ? ` · ${v.createdBy}` : ''}
+                      {v.note ? ` · ${v.note}` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn-ghost"
+                    disabled={busy || readOnly}
+                    onClick={() => void restoreVersion(v.id)}
+                  >
+                    שחזור
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
+      ) : null}
+
+      {!readOnly ? (
+        <SectionCard
+          title="מאגר עובדים לגרירה"
+          subtitle="גררו עובד למשבצת בלוח"
+        >
+          <div className="flex flex-wrap gap-2">
+            {activeWorkers.map((w) => (
+              <button
+                key={w.id}
+                type="button"
+                draggable
+                className="cursor-grab rounded-lg border border-line/70 bg-surface px-2.5 py-1.5 text-[12px] font-medium text-ink active:cursor-grabbing"
+                onDragStart={() =>
+                  setDragPayload({ kind: 'pool', workerId: w.id })
+                }
+                onDragEnd={() => setDragPayload(null)}
+              >
+                {w.fullName}
+              </button>
+            ))}
+          </div>
+        </SectionCard>
+      ) : null}
 
       {editing ? (
         <SectionCard title="עריכת שיבוץ">
@@ -525,13 +845,13 @@ export function RosterBoardPage() {
         </SectionCard>
       ) : null}
 
-      <div className="overflow-x-auto rounded-xl border border-line/70 bg-card">
+      <div className="overflow-x-auto rounded-xl border border-line/70 bg-card print:border-0">
         <table className="min-w-full text-sm">
           <thead>
-            <tr className="border-b border-line/60 bg-surface/60 text-right">
-              <th className="px-3 py-2 font-semibold">תאריך</th>
+            <tr className="border-b border-line/80 bg-surface/60 text-right">
+              <th className="px-3 py-2.5 font-semibold">תאריך</th>
               {models.map((model) => (
-                <th key={model.id} className="px-3 py-2 font-semibold">
+                <th key={model.id} className="px-3 py-2.5 font-semibold">
                   {model.name}
                 </th>
               ))}
@@ -539,82 +859,117 @@ export function RosterBoardPage() {
           </thead>
           <tbody>
             {dates.map((date) => (
-              <tr key={date} className="border-b border-line/40 align-top">
-                <td className="whitespace-nowrap px-3 py-2 text-ink-soft">
+              <tr
+                key={date}
+                className="border-b border-line/70 align-top [&+&]:border-t-[color-mix(in_srgb,var(--color-line)_85%,var(--color-ink-soft))]"
+              >
+                <td className="whitespace-nowrap px-3 py-3 text-ink-soft">
                   <Ltr>{date}</Ltr>
                 </td>
                 {models.map((model) => {
                   const rows = bySlot.get(`${date}::${model.id}`) || []
+                  const slotLocked =
+                    rows.length > 0 && rows.every((row) => row.locked)
                   return (
-                    <td key={model.id} className="min-w-[11rem] px-2 py-2">
-                      <ul className="space-y-1.5">
+                    <td
+                      key={model.id}
+                      className={`min-w-[12rem] p-2.5 ${
+                        slotLocked
+                          ? 'rounded-lg bg-[color-mix(in_srgb,var(--color-brand)_5%,transparent)]'
+                          : ''
+                      } ${dragPayload && !slotLocked && !readOnly ? 'outline outline-1 outline-dashed outline-brand/30' : ''}`}
+                      onDragOver={(e) => {
+                        if (readOnly || slotLocked) return
+                        e.preventDefault()
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault()
+                        if (!dragPayload || readOnly || slotLocked) return
+                        const payload = dragPayload
+                        setDragPayload(null)
+                        void placeWorkerOnSlot(
+                          payload.workerId,
+                          date,
+                          model.id,
+                          payload.kind === 'assignment'
+                            ? payload.assignmentId
+                            : undefined,
+                        )
+                      }}
+                    >
+                      {!readOnly && rows.length > 0 ? (
+                        <div className="mb-1.5 flex items-center justify-between gap-1 print:hidden">
+                          <span className="text-[10px] font-semibold text-ink-soft">
+                            {slotLocked ? 'משמרת נעולה' : 'משמרת'}
+                          </span>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] text-ink-soft hover:bg-card hover:text-ink"
+                            title={
+                              slotLocked
+                                ? 'שחרור נעילת משמרת'
+                                : 'נעילת כל המשמרת'
+                            }
+                            aria-label={
+                              slotLocked
+                                ? 'שחרור נעילת משמרת'
+                                : 'נעילת כל המשמרת'
+                            }
+                            disabled={busy}
+                            onClick={() =>
+                              void toggleSlotLock(date, model.id)
+                            }
+                          >
+                            {slotLocked ? (
+                              <LockOpen className="size-3" aria-hidden />
+                            ) : (
+                              <Lock className="size-3" aria-hidden />
+                            )}
+                          </button>
+                        </div>
+                      ) : null}
+                      <ul className="flex flex-col gap-1.5">
                         {rows.map((row) => {
-                          const worker = workersById.get(row.workerId)
+                          const worker = resolveWorker(row)
+                          const chipLocked = Boolean(slotLocked || row.locked)
                           return (
-                            <li
-                              key={row.id}
-                              className={`rounded-lg border px-2 py-1.5 ${
-                                row.locked
-                                  ? 'border-brand/40 bg-brand/10'
-                                  : 'border-line/60 bg-surface'
-                              }`}
-                            >
-                              <div className="text-[12px] font-medium text-ink">
-                                {worker?.fullName || row.workerId}
-                                {row.locked ? ' 🔒' : ''}
-                              </div>
-                              {!readOnly ? (
-                                <div className="mt-1 flex flex-wrap gap-1">
-                                  <button
-                                    type="button"
-                                    className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] text-ink-soft hover:bg-card hover:text-ink"
-                                    title="עריכה"
-                                    disabled={busy}
-                                    onClick={() => startEdit(row)}
-                                  >
-                                    <Pencil className="size-3" aria-hidden />
-                                    עריכה
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] text-ink-soft hover:bg-card hover:text-ink"
-                                    title={row.locked ? 'ביטול נעילה' : 'נעילה'}
-                                    disabled={busy}
-                                    onClick={() => void toggleLock(row)}
-                                  >
-                                    {row.locked ? (
-                                      <LockOpen className="size-3" aria-hidden />
-                                    ) : (
-                                      <Lock className="size-3" aria-hidden />
-                                    )}
-                                    {row.locked ? 'שחרור' : 'נעילה'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] text-red-600 hover:bg-card"
-                                    title="מחיקה"
-                                    disabled={busy}
-                                    onClick={() => void removeAssignment(row)}
-                                  >
-                                    <Trash2 className="size-3" aria-hidden />
-                                    מחיקה
-                                  </button>
-                                </div>
-                              ) : null}
+                            <li key={row.id} className="min-w-0 list-none">
+                              <AssignmentChip
+                                displayName={worker.fullName}
+                                unresolved={worker.unresolved}
+                                debugId={worker.rawId}
+                                locked={chipLocked}
+                                disabled={readOnly || busy}
+                                draggable={
+                                  !readOnly && !slotLocked && !row.locked
+                                }
+                                onDragStart={() => {
+                                  if (readOnly || slotLocked || row.locked)
+                                    return
+                                  setDragPayload({
+                                    kind: 'assignment',
+                                    assignmentId: row.id,
+                                    workerId: row.workerId,
+                                  })
+                                }}
+                                onDragEnd={() => setDragPayload(null)}
+                                onEdit={() => startEdit(row)}
+                                onToggleLock={() =>
+                                  void toggleAssignmentLock(row)
+                                }
+                                onDelete={() => void removeAssignment(row)}
+                              />
                             </li>
                           )
                         })}
                       </ul>
-                      {!readOnly ? (
-                        <button
-                          type="button"
-                          className="mt-1.5 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-brand hover:bg-brand/10"
-                          disabled={busy}
-                          onClick={() => startAdd(date, model.id)}
-                        >
-                          <Plus className="size-3" aria-hidden />
-                          הוספה
-                        </button>
+                      {!readOnly && !slotLocked ? (
+                        <div className="print:hidden">
+                          <EmptyAddSlot
+                            disabled={busy}
+                            onClick={() => startAdd(date, model.id)}
+                          />
+                        </div>
                       ) : rows.length === 0 ? (
                         <span className="text-[12px] text-ink-soft">—</span>
                       ) : null}

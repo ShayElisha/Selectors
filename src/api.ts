@@ -1308,6 +1308,9 @@ export interface RosterAssignment {
   date: string
   shiftModelId: string
   workerId: string
+  /** Snapshot name at assignment time (fallback when pool lookup misses). */
+  workerName?: string
+  certifications?: string[]
   roleId?: string
   source: 'algorithm' | 'manual' | 'locked'
   locked: boolean
@@ -1331,7 +1334,42 @@ export interface RosterCoverageRule {
   /** Legacy single weekday — prefer weekdays[]. */
   weekday?: number | null
   note?: string
+  /** Optional rest floor for this coverage rule (hours). */
+  minRestHours?: number | null
+  /** Per-role minimum headcount inside the shift. */
+  requiredRoles?: Array<{ name: string; minCount: number }>
+  /** Legacy flat role names — prefer requiredRoles. */
   requiredRoleIds?: string[]
+}
+
+export interface RosterAlgorithmSettings {
+  maxShiftsPerWeek: number
+  minRestHours: number
+  maxConsecutiveNights: number
+  balanceWeight: number
+  preferenceWeight: number
+  keepLockedDefault: boolean
+  checkCrossModuleConflicts: boolean
+}
+
+export interface RosterVersionMeta {
+  id: string
+  periodId: string
+  reason: string
+  note?: string
+  createdAt: string
+  createdBy?: string
+  assignmentCount: number
+}
+
+export interface RosterAuditEntry {
+  id: string
+  at: string
+  action: string
+  periodId?: string
+  actorId?: string
+  actorName?: string
+  details?: Record<string, unknown>
 }
 
 export interface RosterAvailability {
@@ -1358,6 +1396,8 @@ export interface RosterMyShift {
 
 export interface RosterReport {
   required: number
+  /** Preferred / max target the algorithm aims for. */
+  target?: number
   filled: number
   coveragePct: number
   warnings: { type: string; date?: string; shiftModelId?: string; missing?: number }[]
@@ -1424,11 +1464,95 @@ export function generateRosterPeriodRemote(
 export function publishRosterPeriodRemote(id: string): Promise<{
   revision: number
   period: RosterPeriod
+  notified?: number
 }> {
   return request(`/api/roster/periods/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
     body: '{}',
   })
+}
+
+export function fetchRosterSettingsRemote(): Promise<{
+  revision: number
+  settings: RosterAlgorithmSettings
+}> {
+  return request('/api/roster/settings')
+}
+
+export function saveRosterSettingsRemote(
+  settings: Partial<RosterAlgorithmSettings>,
+): Promise<{ revision: number; settings: RosterAlgorithmSettings }> {
+  return request('/api/roster/settings', {
+    method: 'PUT',
+    body: JSON.stringify(settings),
+  })
+}
+
+export function fetchRosterVersionsRemote(
+  periodId: string,
+): Promise<{ revision: number; items: RosterVersionMeta[] }> {
+  return request(
+    `/api/roster/periods/${encodeURIComponent(periodId)}/versions`,
+  )
+}
+
+export function restoreRosterVersionRemote(
+  periodId: string,
+  versionId: string,
+): Promise<{
+  revision: number
+  period: RosterPeriod
+  assignments: RosterAssignment[]
+  version: RosterVersionMeta
+}> {
+  return request(
+    `/api/roster/periods/${encodeURIComponent(periodId)}/versions/${encodeURIComponent(versionId)}/restore`,
+    { method: 'POST', body: '{}' },
+  )
+}
+
+export function fetchRosterAuditRemote(query?: {
+  periodId?: string
+  limit?: number
+}): Promise<{ revision: number; items: RosterAuditEntry[] }> {
+  const params = new URLSearchParams()
+  if (query?.periodId) params.set('periodId', query.periodId)
+  if (query?.limit != null) params.set('limit', String(query.limit))
+  const qs = params.toString()
+  return request(`/api/roster/audit${qs ? `?${qs}` : ''}`)
+}
+
+/** Download roster CSV (UTF-8 BOM) via authenticated fetch. */
+export async function downloadRosterPeriodCsvRemote(
+  periodId: string,
+  filenameHint?: string,
+): Promise<void> {
+  const headers = {
+    ...authHeaders(),
+  } as Record<string, string>
+  const res = await fetch(
+    `/api/roster/periods/${encodeURIComponent(periodId)}/export.csv`,
+    { credentials: 'same-origin', headers },
+  )
+  if (!res.ok) {
+    let message = `API error ${res.status}`
+    try {
+      const body = (await res.json()) as { error?: string }
+      if (body?.error) message = body.error
+    } catch {
+      /* ignore */
+    }
+    throw new ApiError(message, res.status)
+  }
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${filenameHint || 'roster'}.csv`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
 }
 
 export function fetchRosterCoverageRemote(): Promise<{
@@ -1520,11 +1644,65 @@ export interface RosterPoolWorker {
   id: string
   fullName: string
   phone?: string
+  email?: string
+  city?: string
+  address?: string
+  apartment?: string
+  managerNotes?: string
   sourceModule: RosterDepartment
   certifications?: string[]
   status?: string
   isInspector?: boolean
   isManager?: boolean
+}
+
+export interface RosterWorkerFile {
+  id: string
+  fullName: string
+  phone: string
+  email?: string
+  city?: string
+  address?: string
+  apartment?: string
+  managerNotes?: string
+  certifications: string[]
+  status?: string
+  isInspector?: boolean
+  isManager?: boolean
+  isOrgManager?: boolean
+  canLogin?: boolean
+  staffKind?: string
+  trainingRole?: 'trainee' | 'mentor'
+  sourceModule: RosterDepartment
+}
+
+export function fetchRosterWorkerRemote(
+  id: string,
+  department: RosterDepartment,
+): Promise<{
+  revision: number
+  department: RosterDepartment
+  worker: RosterWorkerFile
+  certificationsCatalog: string[]
+}> {
+  return request(
+    `/api/roster/workers/${encodeURIComponent(id)}?department=${encodeURIComponent(department)}`,
+  )
+}
+
+export function saveRosterWorkerRemote(
+  id: string,
+  body: Partial<RosterWorkerFile> & { department: RosterDepartment },
+): Promise<{
+  revision: number
+  department: RosterDepartment
+  worker: RosterWorkerFile
+  certificationsCatalog: string[]
+}> {
+  return request(`/api/roster/workers/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  })
 }
 
 export function fetchRosterPoolWorkersRemote(

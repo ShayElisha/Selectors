@@ -110,6 +110,7 @@ const ROSTER_MANAGE: NavItem[] = [
   { id: 'rosterRoles', label: 'הסמכות', icon: BadgeCheck },
   { id: 'rosterAvailability', label: 'אילוצים', icon: CalendarX2 },
   { id: 'rosterVacation', label: 'חופשה', icon: Palmtree },
+  { id: 'rosterSettings', label: 'הגדרות אלגוריתם', icon: SlidersHorizontal },
 ]
 
 const SETTINGS_NAV: NavItem = {
@@ -359,13 +360,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const dailyNav = isRostering ? ROSTER_DAILY : DAILY
   const manageNav = useMemo(() => {
     if (isRostering) {
-      const rosterSettings: NavItem = {
-        ...SETTINGS_NAV,
-        label: 'הגדרות',
-      }
-      return user?.isOrgManager
-        ? [...ROSTER_MANAGE, rosterSettings]
-        : ROSTER_MANAGE
+      return ROSTER_MANAGE
     }
     const peopleLabel = MODULE_LABELS[module]
     const items = MANAGE.map((item) =>
@@ -384,7 +379,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
         return [
           ...ROSTER_DAILY.map((item) => item.id),
           ...ROSTER_MANAGE.map((item) => item.id),
-          ...(user?.isOrgManager ? (['settings'] as View[]) : []),
         ]
       }
       return [
@@ -419,14 +413,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
     [isRostering, moreViews],
   )
   const moreSettings = useMemo(() => {
+    if (isRostering) return [] as NavItem[]
     const items: NavItem[] = []
-    if (user?.isOrgManager) {
-      items.push(
-        isRostering
-          ? { ...SETTINGS_NAV, label: 'הגדרות' }
-          : SETTINGS_NAV,
-      )
-    }
+    if (user?.isOrgManager) items.push(SETTINGS_NAV)
     return items
   }, [isRostering, user?.isOrgManager])
   const moreCategories = useMemo(

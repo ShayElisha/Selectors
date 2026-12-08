@@ -50,6 +50,8 @@ export function RosterHomePage() {
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
   const [department, setDepartment] = useState<RosterDepartment>('selectors')
+  const [fromDate, setFromDate] = useState(() => todayISO())
+  const [toDate, setToDate] = useState(() => addDaysISO(todayISO(), 6))
 
   useEffect(() => {
     if (!departments.includes(department) && departments[0]) {
@@ -83,15 +85,38 @@ export function RosterHomePage() {
     [items, department],
   )
 
+  const applyPresetRange = (preset: 'thisWeek' | 'nextWeek' | 'twoWeeks') => {
+    const start = todayISO()
+    if (preset === 'thisWeek') {
+      setFromDate(start)
+      setToDate(addDaysISO(start, 6))
+      return
+    }
+    if (preset === 'nextWeek') {
+      const next = addDaysISO(start, 7)
+      setFromDate(next)
+      setToDate(addDaysISO(next, 6))
+      return
+    }
+    setFromDate(start)
+    setToDate(addDaysISO(start, 13))
+  }
+
   const createWeek = async () => {
     if (openDraft) {
       window.location.assign(`/roster/periods/${openDraft.id}`)
       return
     }
+    if (!fromDate || !toDate) {
+      notify.error('נא לבחור טווח תאריכים')
+      return
+    }
+    if (fromDate > toDate) {
+      notify.error('תאריך ההתחלה אחרי תאריך הסיום')
+      return
+    }
     setCreating(true)
     try {
-      const fromDate = todayISO()
-      const toDate = addDaysISO(fromDate, 6)
       const overlap = items.find(
         (p) =>
           normalizeRosterDepartment(p.department) === department &&
@@ -106,7 +131,7 @@ export function RosterHomePage() {
       }
       const label = rosterDepartmentLabel(department)
       const { period } = await upsertRosterPeriodRemote({
-        name: `${label} · שבוע ${fromDate}`,
+        name: `${label} · ${fromDate} – ${toDate}`,
         fromDate,
         toDate,
         department,
@@ -143,25 +168,80 @@ export function RosterHomePage() {
     <div className="space-y-4">
       <SectionCard
         title="סידור משמרות"
-        subtitle="בחרו מחלקה ליצירת סידור — טיוטה אחת בלבד לכל מחלקה, בלי טווחים חופפים"
+        subtitle="בחרו מחלקה וטווח תאריכים ליצירת סידור — טיוטה אחת בלבד לכל מחלקה, בלי טווחים חופפים"
       >
-        <div className="mb-3 max-w-xs">
-          <FieldLabel htmlFor="home-dept">מחלקה לסידור</FieldLabel>
-          <select
-            id="home-dept"
-            className="ui-field"
-            value={department}
-            onChange={(e) =>
-              setDepartment(normalizeRosterDepartment(e.target.value))
-            }
-          >
-            {departments.map((id) => (
-              <option key={id} value={id}>
-                {rosterDepartmentLabel(id)}
-              </option>
-            ))}
-          </select>
+        <div className="mb-3 grid gap-3 sm:grid-cols-[minmax(10rem,14rem)_auto_auto] sm:items-end">
+          <div>
+            <FieldLabel htmlFor="home-dept">מחלקה לסידור</FieldLabel>
+            <select
+              id="home-dept"
+              className="ui-field"
+              value={department}
+              onChange={(e) =>
+                setDepartment(normalizeRosterDepartment(e.target.value))
+              }
+            >
+              {departments.map((id) => (
+                <option key={id} value={id}>
+                  {rosterDepartmentLabel(id)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <FieldLabel htmlFor="home-from">מתאריך</FieldLabel>
+            <input
+              id="home-from"
+              type="date"
+              className="ui-field"
+              value={fromDate}
+              disabled={Boolean(openDraft)}
+              onChange={(e) => {
+                const next = e.target.value
+                setFromDate(next)
+                if (next && (!toDate || toDate < next)) {
+                  setToDate(addDaysISO(next, 6))
+                }
+              }}
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="home-to">עד תאריך</FieldLabel>
+            <input
+              id="home-to"
+              type="date"
+              className="ui-field"
+              value={toDate}
+              disabled={Boolean(openDraft)}
+              onChange={(e) => setToDate(e.target.value)}
+            />
+          </div>
         </div>
+        {!openDraft ? (
+          <div className="mb-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="ui-btn ui-btn-ghost"
+              onClick={() => applyPresetRange('thisWeek')}
+            >
+              שבוע מהיום
+            </button>
+            <button
+              type="button"
+              className="ui-btn ui-btn-ghost"
+              onClick={() => applyPresetRange('nextWeek')}
+            >
+              שבוע הבא
+            </button>
+            <button
+              type="button"
+              className="ui-btn ui-btn-ghost"
+              onClick={() => applyPresetRange('twoWeeks')}
+            >
+              שבועיים
+            </button>
+          </div>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -172,7 +252,7 @@ export function RosterHomePage() {
             <Plus className="size-4" aria-hidden />
             {openDraft
               ? `המשך טיוטה · ${rosterDepartmentLabel(department)}`
-              : `שבוע חדש · ${rosterDepartmentLabel(department)}`}
+              : `סידור חדש · ${rosterDepartmentLabel(department)}`}
           </button>
           {openDraft ? (
             <button
@@ -208,6 +288,9 @@ export function RosterHomePage() {
           </Link>
           <Link to="/roster/swaps" className="ui-btn ui-btn-ghost">
             בקשות
+          </Link>
+          <Link to="/roster/settings" className="ui-btn ui-btn-ghost">
+            הגדרות אלגוריתם
           </Link>
           <Link to="/workers" className="ui-btn ui-btn-ghost">
             עובדים

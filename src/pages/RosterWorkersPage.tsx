@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ChevronLeft, MapPin } from 'lucide-react'
 import {
   fetchRosterPoolWorkersRemote,
   type RosterPoolWorker,
@@ -71,7 +72,7 @@ export function RosterWorkersPage() {
     <div className="space-y-4">
       <SectionCard
         title="עובדים מכל המחלקות"
-        subtitle="נמשכים ממסדי המחלקות יחד עם רשימת ההסמכות של כל עובד"
+        subtitle="לחיצה על עובד פותחת את התיק — אפשר לעדכן כתובת, עיר והערות"
       >
         <div className="mb-3 flex flex-wrap items-end gap-3">
           <div className="max-w-xs">
@@ -124,37 +125,65 @@ export function RosterWorkersPage() {
                   </p>
                 ) : null}
                 <ul className="space-y-2 text-sm">
-                  {list.map((w) => (
-                    <li
-                      key={`${mod}:${w.id}`}
-                      className="rounded-lg border border-line/50 px-2.5 py-1.5"
-                    >
-                      <div className="font-medium text-ink">
-                        {w.fullName}
-                        {w.phone ? (
-                          <span className="ms-1 text-[11px] font-normal text-ink-soft">
-                            · {w.phone}
-                          </span>
-                        ) : null}
-                      </div>
-                      {(w.certifications || []).length > 0 ? (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {(w.certifications || []).map((cert) => (
-                            <span
-                              key={cert}
-                              className="rounded-md bg-surface px-1.5 py-0.5 text-[11px] text-ink-soft"
-                            >
-                              {cert}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="mt-0.5 text-[11px] text-ink-soft">
-                          אין הסמכות
-                        </div>
-                      )}
-                    </li>
-                  ))}
+                  {list.map((w) => {
+                    const location = [w.city, w.address]
+                      .filter(Boolean)
+                      .join(' · ')
+                    return (
+                      <li key={`${mod}:${w.id}`}>
+                        <Link
+                          to={`/roster/workers/${encodeURIComponent(w.id)}?department=${encodeURIComponent(mod)}`}
+                          className="block rounded-lg border border-line/50 px-2.5 py-1.5 transition hover:border-brand/40 hover:bg-brand/5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-medium text-ink">
+                                {w.fullName}
+                                {w.phone ? (
+                                  <span className="ms-1 text-[11px] font-normal text-ink-soft">
+                                    · {w.phone}
+                                  </span>
+                                ) : null}
+                              </div>
+                              {location ? (
+                                <div className="mt-0.5 flex items-center gap-1 text-[11px] text-ink-soft">
+                                  <MapPin
+                                    className="size-3 shrink-0"
+                                    aria-hidden
+                                  />
+                                  <span className="truncate">{location}</span>
+                                </div>
+                              ) : (
+                                <div className="mt-0.5 text-[11px] text-ink-soft">
+                                  אין כתובת — פתחו תיק להוספה
+                                </div>
+                              )}
+                              {(w.certifications || []).length > 0 ? (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                  {(w.certifications || []).map((cert) => (
+                                    <span
+                                      key={cert}
+                                      className="rounded-md bg-surface px-1.5 py-0.5 text-[11px] text-ink-soft"
+                                    >
+                                      {cert}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="mt-0.5 text-[11px] text-ink-soft">
+                                  אין הסמכות
+                                </div>
+                              )}
+                            </div>
+                            <ChevronLeft
+                              className="mt-0.5 size-4 shrink-0 text-ink-soft"
+                              aria-hidden
+                            />
+                          </div>
+                        </Link>
+                      </li>
+                    )
+                  })}
                 </ul>
               </div>
             ))}

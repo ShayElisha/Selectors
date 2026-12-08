@@ -131,7 +131,13 @@ function normalizeWorker(w, fallbackKind = "selector") {
     isOrgManager,
     canLogin,
     managerNotes: String(opened.managerNotes || "").trim().slice(0, 2000),
+    city: String(opened.city || "").trim().slice(0, 80),
+    address: String(opened.address || "").trim().slice(0, 160),
+    apartment: String(opened.apartment || "").trim().slice(0, 40),
   };
+  if (!worker.city) delete worker.city;
+  if (!worker.address) delete worker.address;
+  if (!worker.apartment) delete worker.apartment;
   if (opened.trainingRole === "trainee" || opened.trainingRole === "mentor") {
     worker.trainingRole = opened.trainingRole;
   } else {

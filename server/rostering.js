@@ -11,6 +11,20 @@ const COLLECTIONS = {
   availability: 'availability',
   swaps: 'roster_swaps',
   roles: 'roster_roles',
+  versions: 'roster_versions',
+  audit: 'audit_logs',
+  settings: 'roster_settings',
+}
+
+const DEFAULT_ALGORITHM_SETTINGS = {
+  maxShiftsPerWeek: 5,
+  minRestHours: 8,
+  maxConsecutiveNights: 3,
+  balanceWeight: 3,
+  preferenceWeight: 2,
+  keepLockedDefault: true,
+  /** Optional: block workers already scheduled in another module that day. */
+  checkCrossModuleConflicts: false,
 }
 
 function httpError(message, status = 400) {
@@ -222,6 +236,11 @@ function normalizeCoverage(raw) {
   if (!date && !dateFrom && !dateTo && weekdays.length === 0) {
     throw httpError('נא לבחור ימים בשבוע או טווח תאריכים')
   }
+  const requiredRoles = normalizeRequiredRoles(raw)
+  const minRestRaw = Number(raw?.minRestHours)
+  const minRestHours = Number.isFinite(minRestRaw)
+    ? Math.max(0, Math.min(48, Math.round(minRestRaw)))
+    : null
   return {
     id: String(raw?.id || randomUUID()),
     department: normalizeDepartment(raw?.department),
@@ -234,10 +253,35 @@ function normalizeCoverage(raw) {
     weekdays,
     weekday,
     note: String(raw?.note || '').trim() || undefined,
-    requiredRoleIds: Array.isArray(raw?.requiredRoleIds)
-      ? raw.requiredRoleIds.map(String).filter(Boolean)
-      : [],
+    minRestHours,
+    requiredRoles,
+    // Legacy flat list — kept for older clients / algorithm helpers.
+    requiredRoleIds: requiredRoles.map((row) => row.name),
   }
+}
+
+/** Per-role minimums: [{ name, minCount }] (also accepts legacy requiredRoleIds). */
+function normalizeRequiredRoles(raw) {
+  const out = []
+  const seen = new Set()
+  if (Array.isArray(raw?.requiredRoles)) {
+    for (const row of raw.requiredRoles) {
+      const name = String(row?.name || row?.roleId || row?.id || '').trim()
+      if (!name || seen.has(name.toLowerCase())) continue
+      seen.add(name.toLowerCase())
+      const minCount = Math.max(1, Math.round(Number(row?.minCount) || 1))
+      out.push({ name, minCount })
+    }
+  }
+  if (out.length === 0 && Array.isArray(raw?.requiredRoleIds)) {
+    for (const id of raw.requiredRoleIds) {
+      const name = String(id || '').trim()
+      if (!name || seen.has(name.toLowerCase())) continue
+      seen.add(name.toLowerCase())
+      out.push({ name, minCount: 1 })
+    }
+  }
+  return out
 }
 
 function coverageMatchesDepartment(row, department) {
@@ -361,10 +405,17 @@ export async function listRosterPoolWorkers(scope, query = {}) {
           id,
           fullName: String(worker.fullName || '').trim(),
           phone: String(worker.phone || '').trim(),
+          email: String(worker.email || '').trim() || undefined,
+          city: String(worker.city || '').trim() || undefined,
+          address: String(worker.address || '').trim() || undefined,
+          apartment: String(worker.apartment || '').trim() || undefined,
+          managerNotes:
+            String(worker.managerNotes || '').trim() || undefined,
           sourceModule: mod,
           certifications,
           isInspector,
           isManager,
+          status: worker.status || 'active',
         })
       }
       certificationsByModule[mod] = [...moduleCerts].sort((a, b) =>
@@ -428,18 +479,454 @@ function normalizeAssignment(raw) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !shiftModelId || !workerId) {
     throw httpError('שיבוץ סידור לא תקין')
   }
+  const certifications = Array.isArray(raw?.certifications)
+    ? [
+        ...new Set(
+          raw.certifications.map((c) => String(c || '').trim()).filter(Boolean),
+        ),
+      ]
+    : undefined
   return {
     id: String(raw?.id || `${date}:${shiftModelId}:${workerId}`),
     periodId: String(raw?.periodId || ''),
     date,
     shiftModelId,
     workerId,
+    workerName: raw?.workerName ? String(raw.workerName).trim() : undefined,
+    ...(certifications ? { certifications } : {}),
     roleId: raw?.roleId ? String(raw.roleId) : undefined,
     source: ['algorithm', 'manual', 'locked'].includes(raw?.source)
       ? raw.source
       : 'manual',
     locked: Boolean(raw?.locked) || raw?.source === 'locked',
     scoreNote: raw?.scoreNote ? String(raw.scoreNote) : undefined,
+  }
+}
+
+function normalizeAlgorithmSettings(raw = {}) {
+  const num = (value, fallback, min, max) => {
+    const n = Number(value)
+    if (!Number.isFinite(n)) return fallback
+    return Math.max(min, Math.min(max, Math.round(n)))
+  }
+  const weight = (value, fallback) => {
+    const n = Number(value)
+    if (!Number.isFinite(n)) return fallback
+    return Math.max(0, Math.min(10, n))
+  }
+  return {
+    maxShiftsPerWeek: num(
+      raw.maxShiftsPerWeek,
+      DEFAULT_ALGORITHM_SETTINGS.maxShiftsPerWeek,
+      1,
+      14,
+    ),
+    minRestHours: num(
+      raw.minRestHours,
+      DEFAULT_ALGORITHM_SETTINGS.minRestHours,
+      0,
+      48,
+    ),
+    maxConsecutiveNights: num(
+      raw.maxConsecutiveNights,
+      DEFAULT_ALGORITHM_SETTINGS.maxConsecutiveNights,
+      1,
+      7,
+    ),
+    balanceWeight: weight(
+      raw.balanceWeight,
+      DEFAULT_ALGORITHM_SETTINGS.balanceWeight,
+    ),
+    preferenceWeight: weight(
+      raw.preferenceWeight,
+      DEFAULT_ALGORITHM_SETTINGS.preferenceWeight,
+    ),
+    keepLockedDefault:
+      raw.keepLockedDefault === undefined
+        ? DEFAULT_ALGORITHM_SETTINGS.keepLockedDefault
+        : Boolean(raw.keepLockedDefault),
+    checkCrossModuleConflicts: Boolean(
+      raw.checkCrossModuleConflicts ??
+        DEFAULT_ALGORITHM_SETTINGS.checkCrossModuleConflicts,
+    ),
+  }
+}
+
+function settingsDocId(scope) {
+  return `${scope.orgId}:rostering:settings`
+}
+
+export async function getRosterSettings(scope) {
+  assertRosteringScope(scope)
+  try {
+    const db = await getDb('rostering')
+    const row = await db
+      .collection(COLLECTIONS.settings)
+      .findOne({ _id: settingsDocId(scope) })
+    return {
+      revision: await currentRevision(scope),
+      settings: normalizeAlgorithmSettings(row || {}),
+    }
+  } catch (err) {
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+export async function saveRosterSettings(scope, body, actor) {
+  assertRosteringScope(scope)
+  try {
+    const settings = normalizeAlgorithmSettings(body || {})
+    const db = await getDb('rostering')
+    const doc = {
+      ...settings,
+      updatedAt: new Date().toISOString(),
+      updatedBy: actor?.fullName || actor?.id || 'מנהל',
+    }
+    await db.collection(COLLECTIONS.settings).replaceOne(
+      { _id: settingsDocId(scope) },
+      stamp({ id: 'settings', ...doc }, scope),
+      { upsert: true },
+    )
+    await writeAudit(scope, {
+      action: 'settings',
+      actor,
+      details: { settings },
+    })
+    const revision = await bumpRevision(scope)
+    return { revision, settings }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+async function writeAudit(scope, { action, actor, periodId, details }) {
+  try {
+    const db = await getDb('rostering')
+    const id = randomUUID()
+    const row = {
+      id,
+      at: new Date().toISOString(),
+      action: String(action || ''),
+      periodId: periodId ? String(periodId) : undefined,
+      actorId: actor?.id || undefined,
+      actorName: actor?.fullName || actor?.id || 'מנהל',
+      details: details || undefined,
+    }
+    await db.collection(COLLECTIONS.audit).insertOne(stamp(row, scope))
+  } catch (err) {
+    console.error('[rostering] audit write failed', err)
+  }
+}
+
+export async function listRosterAudit(scope, query = {}) {
+  assertRosteringScope(scope)
+  try {
+    const db = await getDb('rostering')
+    const filter = { ...scopeFilter(scope) }
+    if (query.periodId) filter.periodId = String(query.periodId)
+    const rows = await db
+      .collection(COLLECTIONS.audit)
+      .find(filter)
+      .sort({ at: -1 })
+      .limit(Math.min(200, Number(query.limit) || 80))
+      .toArray()
+    return {
+      revision: await currentRevision(scope),
+      items: rows.map(strip),
+    }
+  } catch (err) {
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+async function snapshotVersion(scope, periodId, assignments, reason, actor, note) {
+  const db = await getDb('rostering')
+  const id = randomUUID()
+  const row = {
+    id,
+    periodId: String(periodId),
+    reason: String(reason || 'manual'),
+    note: note ? String(note).trim() : undefined,
+    createdAt: new Date().toISOString(),
+    createdBy: actor?.fullName || actor?.id || 'מנהל',
+    assignmentCount: Array.isArray(assignments) ? assignments.length : 0,
+    assignments: Array.isArray(assignments) ? assignments : [],
+  }
+  await db
+    .collection(COLLECTIONS.versions)
+    .replaceOne(
+      { _id: `${scope.orgId}:rostering:${id}` },
+      stamp(row, scope),
+      { upsert: true },
+    )
+  // Keep last 30 versions per period.
+  const old = await db
+    .collection(COLLECTIONS.versions)
+    .find({ ...scopeFilter(scope), periodId: String(periodId) })
+    .sort({ createdAt: -1 })
+    .skip(30)
+    .project({ _id: 1 })
+    .toArray()
+  if (old.length > 0) {
+    await db.collection(COLLECTIONS.versions).deleteMany({
+      _id: { $in: old.map((r) => r._id) },
+    })
+  }
+  return strip(row)
+}
+
+export async function listRosterVersions(scope, periodId) {
+  assertRosteringScope(scope)
+  try {
+    const db = await getDb('rostering')
+    const rows = await db
+      .collection(COLLECTIONS.versions)
+      .find({ ...scopeFilter(scope), periodId: String(periodId) })
+      .sort({ createdAt: -1 })
+      .limit(30)
+      .project({ assignments: 0 })
+      .toArray()
+    return {
+      revision: await currentRevision(scope),
+      items: rows.map(strip),
+    }
+  } catch (err) {
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+export async function restoreRosterVersion(scope, periodId, versionId, actor) {
+  assertRosteringScope(scope)
+  try {
+    const db = await getDb('rostering')
+    const period = await db.collection(COLLECTIONS.periods).findOne({
+      _id: `${scope.orgId}:rostering:${periodId}`,
+      ...scopeFilter(scope),
+    })
+    if (!period) throw httpError('תקופת הסידור לא נמצאה', 404)
+    if (period.status === 'archived') {
+      throw httpError('לא ניתן לשחזר סידור בארכיון', 409)
+    }
+    const version = await db.collection(COLLECTIONS.versions).findOne({
+      _id: `${scope.orgId}:rostering:${versionId}`,
+      ...scopeFilter(scope),
+      periodId: String(periodId),
+    })
+    if (!version) throw httpError('הגרסה לא נמצאה', 404)
+    const normalized = (version.assignments || []).map((row) =>
+      normalizeAssignment({ ...row, periodId: String(periodId) }),
+    )
+    const col = db.collection(COLLECTIONS.assignments)
+    await col.deleteMany({
+      ...scopeFilter(scope),
+      periodId: String(periodId),
+    })
+    if (normalized.length > 0) {
+      await col.insertMany(
+        normalized.map((row) => stamp(row, scope)),
+        { ordered: false },
+      )
+    }
+    const nextStatus =
+      period.status === 'published' ? 'published' : 'ready'
+    await db.collection(COLLECTIONS.periods).updateOne(
+      { _id: period._id },
+      {
+        $set: {
+          status: nextStatus,
+          updatedAt: new Date().toISOString(),
+          updatedBy: actor?.fullName || actor?.id || 'מנהל',
+        },
+      },
+    )
+    await snapshotVersion(
+      scope,
+      periodId,
+      normalized,
+      'restore',
+      actor,
+      `שחזור מגרסה ${version.createdAt}`,
+    )
+    await writeAudit(scope, {
+      action: 'restore',
+      actor,
+      periodId,
+      details: { versionId, assignmentCount: normalized.length },
+    })
+    const revision = await bumpRevision(scope)
+    return {
+      revision,
+      period: strip({ ...period, status: nextStatus }),
+      assignments: normalized,
+      version: strip({ ...version, assignments: undefined }),
+    }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+/**
+ * Workers already placed on a date in another operational module's history.
+ * Returns synthetic availability rows (kind: off) for the algorithm.
+ */
+async function crossModuleBusyAvailability(scope, department, fromDate, toDate) {
+  const busy = []
+  const otherMods = ROSTER_DEPARTMENTS.filter((mod) => mod !== department)
+  for (const mod of otherMods) {
+    let state
+    try {
+      state = await readState({ orgId: scope.orgId, module: mod })
+    } catch {
+      continue
+    }
+    for (const shift of state.history || []) {
+      const date = String(shift?.date || '')
+      if (!date || date < fromDate || date > toDate) continue
+      const ids = new Set()
+      for (const row of shift.assignments || []) {
+        for (const id of row.workerIds || []) {
+          if (id) ids.add(String(id))
+        }
+      }
+      if (shift.gateManagerWorkerId) {
+        ids.add(String(shift.gateManagerWorkerId))
+      }
+      for (const workerId of ids) {
+        busy.push({
+          id: `xmod:${mod}:${date}:${workerId}`,
+          workerId,
+          date,
+          kind: 'off',
+          note: `משובץ במחלקה אחרת (${departmentLabel(mod)})`,
+        })
+      }
+    }
+  }
+  return busy
+}
+
+async function notifyRosterPublish(scope, period, assignments, actor, previousIds) {
+  try {
+    const { upsertTargetedWorkerNotice } = await import('./workerNotices.js')
+    const department = normalizeDepartment(period.department)
+    const nextIds = new Set(
+      (assignments || []).map((row) => String(row.workerId)).filter(Boolean),
+    )
+    const before = previousIds instanceof Set ? previousIds : new Set(previousIds || [])
+    const touched = new Set([...before, ...nextIds])
+    const stampKey = String(period.publishedAt || Date.now()).replace(/\W/g, '')
+    let sent = 0
+    for (const workerId of touched) {
+      const was = before.has(workerId)
+      const now = nextIds.has(workerId)
+      if (was === now && was) {
+        // Still assigned — still notify on re-publish / change.
+      } else if (was === now) {
+        continue
+      }
+      let title = 'עדכון בסידור העבודה'
+      let body = `הסידור «${period.name}» עודכן (${period.fromDate}–${period.toDate}).`
+      if (!was && now) {
+        title = 'שובצתם בסידור עבודה'
+        body = `שובצתם בסידור «${period.name}» (${period.fromDate}–${period.toDate}). היכנסו ל«המשמרות שלי».`
+      } else if (was && !now) {
+        title = 'הוסרתם מסידור עבודה'
+        body = `הוסרתם מהסידור «${period.name}» (${period.fromDate}–${period.toDate}).`
+      }
+      const created = await upsertTargetedWorkerNotice(
+        {
+          id: `roster:${scope.orgId}:${department}:${period.id}:${workerId}:${stampKey}`,
+          title,
+          body,
+          kind: 'assignment',
+          targetWorkerIds: [workerId],
+          authorId: actor?.id || 'system',
+          authorName: actor?.fullName || 'סידור עבודה',
+        },
+        { orgId: scope.orgId, module: department },
+      )
+      if (created) sent += 1
+    }
+    return sent
+  } catch (err) {
+    console.error('[rostering] publish notify failed', err)
+    return 0
+  }
+}
+
+export function buildRosterCsv({ period, assignments, workersById, shiftModels }) {
+  const modelName = (id) => {
+    const m = (shiftModels || []).find((row) => row.id === id)
+    return m?.name || id
+  }
+  const workerName = (row) => {
+    const live = workersById?.get?.(row.workerId)
+    return live?.fullName || row.workerName || row.workerId
+  }
+  const header = [
+    'תאריך',
+    'משמרת',
+    'עובד',
+    'הסמכות',
+    'מקור',
+    'נעול',
+    'תקופה',
+    'מחלקה',
+  ]
+  const lines = [header.map(csvEscape).join(',')]
+  const sorted = [...(assignments || [])].sort((a, b) => {
+    if (a.date !== b.date) return a.date.localeCompare(b.date)
+    return String(a.shiftModelId).localeCompare(String(b.shiftModelId))
+  })
+  for (const row of sorted) {
+    const certs = Array.isArray(row.certifications)
+      ? row.certifications.join('; ')
+      : ''
+    lines.push(
+      [
+        row.date,
+        modelName(row.shiftModelId),
+        workerName(row),
+        certs,
+        row.source || '',
+        row.locked ? 'כן' : 'לא',
+        period?.name || '',
+        departmentLabel(period?.department),
+      ]
+        .map(csvEscape)
+        .join(','),
+    )
+  }
+  return `\uFEFF${lines.join('\n')}`
+}
+
+function csvEscape(value) {
+  const s = String(value ?? '')
+  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`
+  return s
+}
+
+export async function exportRosterPeriodCsv(scope, periodId) {
+  assertRosteringScope(scope)
+  try {
+    const bundle = await getRosterPeriodBundle(scope, periodId)
+    const department = normalizeDepartment(bundle.period.department)
+    const pool = await listRosterPoolWorkers(scope, { department })
+    const workersById = new Map(
+      (pool.items || []).map((w) => [w.id, { fullName: w.fullName }]),
+    )
+    const csv = buildRosterCsv({
+      period: bundle.period,
+      assignments: bundle.assignments,
+      workersById,
+      shiftModels: pool.shiftModels,
+    })
+    return { csv, period: bundle.period }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
   }
 }
 
@@ -599,7 +1086,7 @@ export async function getRosterPeriodBundle(scope, periodId) {
   }
 }
 
-export async function saveRosterAssignments(scope, periodId, body) {
+export async function saveRosterAssignments(scope, periodId, body, actor) {
   assertRosteringScope(scope)
   try {
     const db = await getDb('rostering')
@@ -613,6 +1100,11 @@ export async function saveRosterAssignments(scope, periodId, body) {
     if (period.status === 'computing') {
       throw httpError('הסידור בתהליך חישוב — נסו שוב בעוד רגע', 409)
     }
+    const previous = await db
+      .collection(COLLECTIONS.assignments)
+      .find({ ...scopeFilter(scope), periodId: String(periodId) })
+      .toArray()
+    const previousIds = new Set(previous.map((row) => String(row.workerId)))
     const items = Array.isArray(body?.assignments) ? body.assignments : []
     const normalized = items.map((row) =>
       normalizeAssignment({ ...row, periodId: String(periodId) }),
@@ -631,20 +1123,43 @@ export async function saveRosterAssignments(scope, periodId, body) {
     // Keep published status when editing a live roster; otherwise mark ready.
     const nextStatus =
       period.status === 'published' ? 'published' : 'ready'
+    const nextPeriod = {
+      ...strip(period),
+      status: nextStatus,
+      updatedAt: new Date().toISOString(),
+      updatedBy: actor?.fullName || actor?.id || 'מנהל',
+    }
+    if (nextStatus === 'published') {
+      nextPeriod.publishedAt = new Date().toISOString()
+      nextPeriod.publishedBy = actor?.fullName || actor?.id || 'מנהל'
+    }
     await db.collection(COLLECTIONS.periods).updateOne(
       { _id: period._id },
-      {
-        $set: {
-          status: nextStatus,
-          updatedAt: new Date().toISOString(),
-        },
-      },
+      { $set: nextPeriod },
     )
+    await snapshotVersion(scope, periodId, normalized, 'manual', actor)
+    await writeAudit(scope, {
+      action: 'manual_edit',
+      actor,
+      periodId,
+      details: { assignmentCount: normalized.length },
+    })
+    let notified = 0
+    if (nextStatus === 'published') {
+      notified = await notifyRosterPublish(
+        scope,
+        nextPeriod,
+        normalized,
+        actor,
+        previousIds,
+      )
+    }
     const revision = await bumpRevision(scope)
     return {
       revision,
-      period: strip({ ...period, status: nextStatus }),
+      period: nextPeriod,
       assignments: normalized,
+      notified,
     }
   } catch (err) {
     if (err.status) throw err
@@ -886,7 +1401,11 @@ export async function generateRosterPeriod(scope, periodId, body = {}, actor) {
       .find({ ...scopeFilter(scope), periodId: String(periodId) })
       .toArray()
 
-    const keepLocked = body.keepLocked !== false
+    const orgSettings = (await getRosterSettings(scope)).settings
+    const keepLocked =
+      body.keepLocked !== undefined
+        ? body.keepLocked !== false
+        : orgSettings.keepLockedDefault !== false
     const locked = keepLocked
       ? existing.filter((row) => row.locked).map(strip)
       : []
@@ -905,15 +1424,32 @@ export async function generateRosterPeriod(scope, periodId, body = {}, actor) {
         ? pool.shiftModels
         : defaultShiftModelsForDepartment(department)
 
+    const params = {
+      ...orgSettings,
+      ...(periodDoc.algorithmParams || {}),
+      ...(body.params || {}),
+    }
+
+    let availabilityRows = availability.map(strip)
+    if (params.checkCrossModuleConflicts) {
+      const cross = await crossModuleBusyAvailability(
+        scope,
+        department,
+        periodDoc.fromDate,
+        periodDoc.toDate,
+      )
+      availabilityRows = [...availabilityRows, ...cross]
+    }
+
     const result = generateRoster({
       fromDate: periodDoc.fromDate,
       toDate: periodDoc.toDate,
       workers,
       shiftModels,
       coverageRules: coverage.map(strip),
-      availability: availability.map(strip),
+      availability: availabilityRows,
       lockedAssignments: locked,
-      params: body.params || periodDoc.algorithmParams || {},
+      params,
     })
 
     const assignments = result.assignments.map((row) =>
@@ -935,7 +1471,7 @@ export async function generateRosterPeriod(scope, periodId, body = {}, actor) {
     const nextPeriod = {
       ...strip(periodDoc),
       status: 'ready',
-      algorithmParams: body.params || periodDoc.algorithmParams || {},
+      algorithmParams: params,
       lastReport: result.report,
       updatedAt: new Date().toISOString(),
       updatedBy: actor?.fullName || actor?.id || 'מנהל',
@@ -947,6 +1483,17 @@ export async function generateRosterPeriod(scope, periodId, body = {}, actor) {
         stamp(nextPeriod, scope),
         { upsert: true },
       )
+
+    await snapshotVersion(scope, periodId, assignments, 'generate', actor)
+    await writeAudit(scope, {
+      action: 'generate',
+      actor,
+      periodId,
+      details: {
+        assignmentCount: assignments.length,
+        coveragePct: result.report?.coveragePct,
+      },
+    })
 
     const revision = await bumpRevision(scope)
     return {
@@ -978,6 +1525,10 @@ export async function publishRosterPeriod(scope, periodId, actor) {
       .collection(COLLECTIONS.periods)
       .findOne({ _id: `${scope.orgId}:rostering:${periodId}` })
     if (!period) throw httpError('תקופת הסידור לא נמצאה', 404)
+    const assignments = await db
+      .collection(COLLECTIONS.assignments)
+      .find({ ...scopeFilter(scope), periodId: String(periodId) })
+      .toArray()
     const next = {
       ...strip(period),
       status: 'published',
@@ -988,8 +1539,28 @@ export async function publishRosterPeriod(scope, periodId, actor) {
     await db
       .collection(COLLECTIONS.periods)
       .replaceOne({ _id: period._id }, stamp(next, scope))
+    await snapshotVersion(
+      scope,
+      periodId,
+      assignments.map(strip),
+      'publish',
+      actor,
+    )
+    await writeAudit(scope, {
+      action: 'publish',
+      actor,
+      periodId,
+      details: { assignmentCount: assignments.length },
+    })
+    const notified = await notifyRosterPublish(
+      scope,
+      next,
+      assignments.map(strip),
+      actor,
+      new Set(),
+    )
     const revision = await bumpRevision(scope)
-    return { revision, period: next }
+    return { revision, period: next, notified }
   } catch (err) {
     if (err.status) throw err
     throw mapDbError(err, 'rostering')
@@ -1374,4 +1945,119 @@ export async function listMyRosterPool(scope, actor) {
     actor?.module || actor?.staffKind || 'selectors',
   )
   return listRosterPoolWorkers(scope, { department })
+}
+
+/**
+ * Full worker card from a department DB (for rostering worker file).
+ */
+export async function getRosterWorker(scope, workerId, departmentRaw) {
+  assertRosteringScope(scope)
+  const department = normalizeDepartment(departmentRaw)
+  const id = String(workerId || '').trim()
+  if (!id) throw httpError('חסר מזהה עובד', 400)
+  try {
+    const org = await getOrganization(scope.orgId)
+    if (!org) throw httpError('הארגון לא נמצא', 404)
+    const enabled = orgEnabledModules(org.modules)
+    if (!enabled[department]) {
+      throw httpError(`מחלקת ${departmentLabel(department)} אינה פעילה בארגון`, 400)
+    }
+    const state = await readState({ orgId: scope.orgId, module: department })
+    const worker = (state.workers || []).find((w) => String(w.id) === id)
+    if (!worker) throw httpError('העובד לא נמצא במחלקה זו', 404)
+    return {
+      revision: await currentRevision(scope),
+      department,
+      worker: {
+        id: String(worker.id),
+        fullName: String(worker.fullName || '').trim(),
+        phone: String(worker.phone || '').trim(),
+        email: String(worker.email || '').trim() || undefined,
+        city: String(worker.city || '').trim() || undefined,
+        address: String(worker.address || '').trim() || undefined,
+        apartment: String(worker.apartment || '').trim() || undefined,
+        managerNotes: String(worker.managerNotes || '').trim() || undefined,
+        certifications: Array.isArray(worker.certifications)
+          ? worker.certifications.map((c) => String(c || '').trim()).filter(Boolean)
+          : [],
+        status: worker.status || 'active',
+        isInspector: isRosterWorker(worker),
+        isManager: Boolean(worker.isManager || worker.isOrgManager),
+        isOrgManager: Boolean(worker.isOrgManager),
+        canLogin: Boolean(worker.canLogin),
+        staffKind: worker.staffKind,
+        trainingRole: worker.trainingRole,
+        sourceModule: department,
+      },
+      certificationsCatalog: Array.isArray(state.certificationsCatalog)
+        ? state.certificationsCatalog
+        : [],
+    }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+/**
+ * Update contact / address fields on a worker in their home department DB.
+ * Does not change login/manager flags — those stay in the department Workers screen.
+ */
+export async function updateRosterWorkerProfile(scope, workerId, body, actor) {
+  assertRosteringScope(scope)
+  const department = normalizeDepartment(body?.department)
+  const id = String(workerId || '').trim()
+  if (!id) throw httpError('חסר מזהה עובד', 400)
+  try {
+    const { upsertWorkerRecord } = await import('./data.js')
+    const deptScope = { orgId: scope.orgId, module: department }
+    const state = await readState(deptScope)
+    const existing = (state.workers || []).find((w) => String(w.id) === id)
+    if (!existing) throw httpError('העובד לא נמצא במחלקה זו', 404)
+
+    const next = {
+      ...existing,
+      id,
+      fullName:
+        body?.fullName !== undefined
+          ? String(body.fullName || '').trim()
+          : existing.fullName,
+      phone:
+        body?.phone !== undefined
+          ? String(body.phone || '').trim()
+          : existing.phone,
+      email:
+        body?.email !== undefined
+          ? String(body.email || '').trim()
+          : existing.email,
+      city:
+        body?.city !== undefined
+          ? String(body.city || '').trim()
+          : existing.city,
+      address:
+        body?.address !== undefined
+          ? String(body.address || '').trim()
+          : existing.address,
+      apartment:
+        body?.apartment !== undefined
+          ? String(body.apartment || '').trim()
+          : existing.apartment,
+      managerNotes:
+        body?.managerNotes !== undefined
+          ? String(body.managerNotes || '').trim()
+          : existing.managerNotes,
+    }
+    if (!next.fullName) throw httpError('שם מלא חסר')
+
+    await upsertWorkerRecord(next, actor, { scope: deptScope })
+    await writeAudit(scope, {
+      action: 'worker_profile',
+      actor,
+      details: { workerId: id, department },
+    })
+    return getRosterWorker(scope, id, department)
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
 }

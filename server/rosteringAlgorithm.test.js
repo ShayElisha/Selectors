@@ -99,6 +99,54 @@ describe('generateRoster', () => {
     expect(ids.has('w')).toBe(true)
   })
 
+  it('honors per-role minimum counts inside a shift', () => {
+    const result = generateRoster({
+      fromDate: '2026-12-07',
+      toDate: '2026-12-07',
+      workers: [
+        {
+          id: 'c1',
+          fullName: 'מוסמך1',
+          status: 'active',
+          isInspector: true,
+          certifications: ['מלגזה'],
+        },
+        {
+          id: 'c2',
+          fullName: 'מוסמך2',
+          status: 'active',
+          isInspector: true,
+          certifications: ['מלגזה'],
+        },
+        {
+          id: 'plain',
+          fullName: 'רגיל',
+          status: 'active',
+          isInspector: true,
+          certifications: [],
+        },
+      ],
+      shiftModels,
+      coverageRules: [
+        {
+          weekday: 1,
+          shiftModelId: 'morning',
+          requiredCount: 2,
+          requiredRoles: [{ name: 'מלגזה', minCount: 2 }],
+        },
+      ],
+      availability: [],
+      lockedAssignments: [],
+      params: { minRestHours: 0, maxShiftsPerWeek: 7 },
+    })
+    const morning = result.assignments.filter((a) => a.shiftModelId === 'morning')
+    expect(morning.length).toBe(2)
+    expect(morning.every((a) => a.certifications?.includes('מלגזה'))).toBe(true)
+    expect(result.report.warnings.some((w) => w.type === 'role_unfilled')).toBe(
+      false,
+    )
+  })
+
   it('fills manager-role coverage with manager-only staff', () => {
     const result = generateRoster({
       fromDate: '2026-12-07',
@@ -122,6 +170,39 @@ describe('generateRoster', () => {
     })
     expect(result.report.filled).toBe(1)
     expect(result.assignments[0]?.workerId).toBe('mgr')
+  })
+
+  it('fills up to preferredCount (max target) not only the minimum', () => {
+    const many = Array.from({ length: 6 }, (_, i) => ({
+      id: `p${i + 1}`,
+      fullName: `פ${i + 1}`,
+      status: 'active',
+      isInspector: true,
+      certifications: [],
+    }))
+    const result = generateRoster({
+      fromDate: '2026-12-07',
+      toDate: '2026-12-07',
+      workers: many,
+      shiftModels,
+      coverageRules: [
+        {
+          weekday: 1,
+          shiftModelId: 'morning',
+          requiredCount: 2,
+          preferredCount: 4,
+        },
+      ],
+      availability: [],
+      lockedAssignments: [],
+      params: { minRestHours: 0, maxShiftsPerWeek: 7 },
+    })
+    expect(result.report.required).toBe(2)
+    expect(result.report.target).toBe(4)
+    expect(result.report.filled).toBe(4)
+    expect(
+      result.assignments.filter((a) => a.shiftModelId === 'morning').length,
+    ).toBe(4)
   })
 
   it('fills every required slot across all shifts without holes', () => {
