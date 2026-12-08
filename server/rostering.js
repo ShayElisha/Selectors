@@ -8,6 +8,7 @@ const COLLECTIONS = {
   assignments: 'roster_assignments',
   coverage: 'coverage_rules',
   availability: 'availability',
+  swaps: 'roster_swaps',
 }
 
 function httpError(message, status = 400) {
@@ -517,6 +518,109 @@ export async function publishRosterPeriod(scope, periodId, actor) {
       .replaceOne({ _id: period._id }, stamp(next, scope))
     const revision = await bumpRevision(scope)
     return { revision, period: next }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+function normalizeSwap(raw) {
+  const fromWorkerId = String(raw?.fromWorkerId || '').trim()
+  const toWorkerId = String(raw?.toWorkerId || '').trim()
+  const date = String(raw?.date || '').trim()
+  if (!fromWorkerId || !toWorkerId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw httpError('בקשת החלפה לא תקינה')
+  }
+  if (fromWorkerId === toWorkerId) {
+    throw httpError('לא ניתן להחליף עובד עם עצמו')
+  }
+  const status = ['pending', 'approved', 'rejected', 'cancelled'].includes(
+    raw?.status,
+  )
+    ? raw.status
+    : 'pending'
+  return {
+    id: String(raw?.id || randomUUID()),
+    fromWorkerId,
+    toWorkerId,
+    date,
+    shiftModelId: raw?.shiftModelId ? String(raw.shiftModelId) : null,
+    note: String(raw?.note || '').trim() || undefined,
+    status,
+    createdAt: raw?.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  }
+}
+
+export async function listRosterSwaps(scope) {
+  assertRosteringScope(scope)
+  try {
+    const db = await getDb('rostering')
+    const rows = await db
+      .collection(COLLECTIONS.swaps)
+      .find(scopeFilter(scope))
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .toArray()
+    return {
+      revision: await currentRevision(scope),
+      items: rows.map(strip),
+    }
+  } catch (err) {
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+export async function createRosterSwap(scope, body, actor) {
+  assertRosteringScope(scope)
+  try {
+    const row = normalizeSwap(body)
+    row.createdBy = actor?.fullName || actor?.id || 'מנהל'
+    const db = await getDb('rostering')
+    await db
+      .collection(COLLECTIONS.swaps)
+      .replaceOne(
+        { _id: `${scope.orgId}:rostering:${row.id}` },
+        stamp(row, scope),
+        { upsert: true },
+      )
+    const revision = await bumpRevision(scope)
+    return { revision, item: row }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+export async function updateRosterSwap(scope, id, body, actor) {
+  assertRosteringScope(scope)
+  try {
+    const db = await getDb('rostering')
+    const existing = await db.collection(COLLECTIONS.swaps).findOne({
+      _id: `${scope.orgId}:rostering:${id}`,
+      ...scopeFilter(scope),
+    })
+    if (!existing) throw httpError('בקשת ההחלפה לא נמצאה', 404)
+    const status = ['pending', 'approved', 'rejected', 'cancelled'].includes(
+      body?.status,
+    )
+      ? body.status
+      : existing.status
+    const next = {
+      ...strip(existing),
+      status,
+      note:
+        body?.note !== undefined
+          ? String(body.note || '').trim() || undefined
+          : existing.note,
+      updatedAt: new Date().toISOString(),
+      updatedBy: actor?.fullName || actor?.id || 'מנהל',
+    }
+    await db
+      .collection(COLLECTIONS.swaps)
+      .replaceOne({ _id: existing._id }, stamp(next, scope))
+    const revision = await bumpRevision(scope)
+    return { revision, item: next }
   } catch (err) {
     if (err.status) throw err
     throw mapDbError(err, 'rostering')

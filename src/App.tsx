@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react'
 import { postClientErrorRemote } from './api'
@@ -63,12 +63,62 @@ import { RosterPeriodsPage } from './pages/RosterPeriodsPage'
 import { RosterBoardPage } from './pages/RosterBoardPage'
 import { RosterCoveragePage } from './pages/RosterCoveragePage'
 import { RosterAvailabilityPage } from './pages/RosterAvailabilityPage'
+import { RosterWeekPage } from './pages/RosterWeekPage'
+import { RosterSwapsPage } from './pages/RosterSwapsPage'
+import { RosterWorkersPage } from './pages/RosterWorkersPage'
 import { isAppPath } from './routes'
+
+/** Position-assignment surfaces — blocked in the shift-scheduling module. */
+const ROSTERING_BLOCKED_PREFIXES = [
+  '/shift',
+  '/lanes',
+  '/certs',
+  '/briefings',
+  '/incidents',
+  '/customs-brokers',
+  '/tracking',
+  '/analytics',
+  '/reports',
+  '/audit',
+  '/history',
+  '/cancellations',
+  '/equipment',
+  '/handoff',
+  '/open-shifts',
+  '/station-map',
+  '/pay',
+]
+
+function isRosteringBlockedPath(path: string): boolean {
+  if (path === '/history-matrix') return true
+  return ROSTERING_BLOCKED_PREFIXES.some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+  )
+}
 
 function HomeRouter() {
   const { module } = useApp()
   if (module === 'rostering') return <RosterHomePage />
   return <HomePage />
+}
+
+function WorkersRouter() {
+  const { module } = useApp()
+  const [params] = useSearchParams()
+  if (module === 'rostering' && params.get('manage') !== '1') {
+    return <RosterWorkersPage />
+  }
+  return <WorkersPage />
+}
+
+function RosteringRouteGuard({ children }: { children: ReactNode }) {
+  const { module } = useApp()
+  const location = useLocation()
+  const path = location.pathname.replace(/\/+$/, '') || '/'
+  if (module === 'rostering' && isRosteringBlockedPath(path)) {
+    return <Navigate to="/roster/week" replace />
+  }
+  return children
 }
 
 function ProtectedWorkerShell() {
@@ -138,40 +188,44 @@ function ProtectedShell() {
   }
   return (
     <Shell>
-      <Routes>
-        <Route index element={<HomeRouter />} />
-        <Route path="shift" element={<ShiftPage />} />
-        <Route path="shift/:shiftId" element={<ShiftPage />} />
-        <Route path="workers/:workerId" element={<WorkerProfilePage />} />
-        <Route path="workers" element={<WorkersPage />} />
-        <Route path="lanes" element={<LanesPage />} />
-        <Route path="certs" element={<CertsPage />} />
-        <Route path="briefings" element={<BriefingsPage />} />
-        <Route path="incidents" element={<IncidentsPage />} />
-        <Route path="shift-models" element={<ShiftModelsPage />} />
-        <Route path="worker-windows" element={<WorkerWindowsPage />} />
-        <Route path="customs-brokers" element={<CustomsBrokersPage />} />
-        <Route path="settings" element={<OrgSettingsPage />} />
-        <Route path="pay" element={<ManagerPayPage />} />
-        <Route path="account/password" element={<ChangePasswordPage />} />
-        <Route path="tracking" element={<TrackingPage />} />
-        <Route path="analytics" element={<AnalyticsPage />} />
-        <Route path="reports" element={<ReportsPage />} />
-        <Route path="audit" element={<AuditPage />} />
-        <Route path="history" element={<HistoryPage />} />
-        <Route path="history/:shiftId" element={<HistoryPage />} />
-        <Route path="cancellations" element={<CancellationsPage />} />
-        <Route path="equipment" element={<EquipmentRequestsPage />} />
-        <Route path="handoff" element={<ShiftHandoffPage />} />
-        <Route path="open-shifts" element={<OpenShiftsPage />} />
-        <Route path="station-map" element={<StationMapPage />} />
-        <Route path="roster/periods" element={<RosterPeriodsPage />} />
-        <Route path="roster/periods/:periodId" element={<RosterBoardPage />} />
-        <Route path="roster/coverage" element={<RosterCoveragePage />} />
-        <Route path="roster/availability" element={<RosterAvailabilityPage />} />
-        <Route path="history-matrix" element={<Navigate to="/history" replace />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+      <RosteringRouteGuard>
+        <Routes>
+          <Route index element={<HomeRouter />} />
+          <Route path="shift" element={<ShiftPage />} />
+          <Route path="shift/:shiftId" element={<ShiftPage />} />
+          <Route path="workers/:workerId" element={<WorkerProfilePage />} />
+          <Route path="workers" element={<WorkersRouter />} />
+          <Route path="lanes" element={<LanesPage />} />
+          <Route path="certs" element={<CertsPage />} />
+          <Route path="briefings" element={<BriefingsPage />} />
+          <Route path="incidents" element={<IncidentsPage />} />
+          <Route path="shift-models" element={<ShiftModelsPage />} />
+          <Route path="worker-windows" element={<WorkerWindowsPage />} />
+          <Route path="customs-brokers" element={<CustomsBrokersPage />} />
+          <Route path="settings" element={<OrgSettingsPage />} />
+          <Route path="pay" element={<ManagerPayPage />} />
+          <Route path="account/password" element={<ChangePasswordPage />} />
+          <Route path="tracking" element={<TrackingPage />} />
+          <Route path="analytics" element={<AnalyticsPage />} />
+          <Route path="reports" element={<ReportsPage />} />
+          <Route path="audit" element={<AuditPage />} />
+          <Route path="history" element={<HistoryPage />} />
+          <Route path="history/:shiftId" element={<HistoryPage />} />
+          <Route path="cancellations" element={<CancellationsPage />} />
+          <Route path="equipment" element={<EquipmentRequestsPage />} />
+          <Route path="handoff" element={<ShiftHandoffPage />} />
+          <Route path="open-shifts" element={<OpenShiftsPage />} />
+          <Route path="station-map" element={<StationMapPage />} />
+          <Route path="roster/periods" element={<RosterPeriodsPage />} />
+          <Route path="roster/periods/:periodId" element={<RosterBoardPage />} />
+          <Route path="roster/coverage" element={<RosterCoveragePage />} />
+          <Route path="roster/availability" element={<RosterAvailabilityPage />} />
+          <Route path="roster/week" element={<RosterWeekPage />} />
+          <Route path="roster/swaps" element={<RosterSwapsPage />} />
+          <Route path="history-matrix" element={<Navigate to="/history" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </RosteringRouteGuard>
     </Shell>
   )
 }

@@ -525,3 +525,5 @@ export type View =
   | 'rosterPeriods'
   | 'rosterCoverage'
   | 'rosterAvailability'
+  | 'rosterWeek'
+  | 'rosterSwaps'

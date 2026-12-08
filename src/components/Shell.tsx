@@ -36,6 +36,7 @@ import {
   Package,
   FileSpreadsheet,
   CalendarRange,
+  ArrowLeftRight,
 } from 'lucide-react'
 import { ManagerBell } from './ManagerBell'
 import { audienceForModule, MODULE_LABELS } from '../auth'
@@ -91,12 +92,20 @@ const MANAGE: NavItem[] = [
   { id: 'workerWindows', label: 'שעות אישיות', icon: Timer },
 ]
 
+/** Shift-scheduling module only — no position/lane assignment surfaces. */
+const ROSTER_DAILY: NavItem[] = [
+  { id: 'home', label: 'ראשי', icon: Home },
+  { id: 'rosterWeek', label: 'לוח שבועי', icon: CalendarRange },
+  { id: 'rosterSwaps', label: 'החלפות', icon: ArrowLeftRight },
+]
+
 const ROSTER_MANAGE: NavItem[] = [
   { id: 'workers', label: 'עובדים', icon: Users },
   { id: 'shiftModels', label: 'משמרות', icon: Clock },
+  { id: 'workerWindows', label: 'משמרות אישיות', icon: Timer },
   { id: 'rosterPeriods', label: 'תקופות סידור', icon: CalendarRange },
   { id: 'rosterCoverage', label: 'כיסוי', icon: LayoutGrid },
-  { id: 'rosterAvailability', label: 'זמינות', icon: Timer },
+  { id: 'rosterAvailability', label: 'זמינות', icon: CalendarX2 },
 ]
 
 const SETTINGS_NAV: NavItem = {
@@ -106,6 +115,12 @@ const SETTINGS_NAV: NavItem = {
 }
 
 const MOBILE_PRIMARY: View[] = ['home', 'shift', 'workers', 'history']
+const ROSTER_MOBILE_PRIMARY: View[] = [
+  'home',
+  'rosterWeek',
+  'workers',
+  'rosterSwaps',
+]
 const MOBILE_MORE: View[] = [
   'incidents',
   'briefings',
@@ -127,6 +142,7 @@ const MOBILE_MORE: View[] = [
 ]
 
 const ALL_NAV = [...DAILY, ...OPERATIONS, ...REPORTS, ...MANAGE]
+const ROSTER_ALL_NAV = [...ROSTER_DAILY, ...ROSTER_MANAGE]
 
 function syncLabel(
   loading: boolean,
@@ -311,6 +327,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const go = (id: View) => {
     setMoreOpen(false)
     setProfileOpen(false)
+    if (module === 'rostering' && id === 'shift') {
+      setView('rosterWeek')
+      return
+    }
     if (id === 'shift' && !draft) {
       const models = resolveShiftModels(data.shiftModels, module)
       const ctx = currentShiftModel(models)
@@ -331,10 +351,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
     setView(id)
   }
 
+  const isRostering = module === 'rostering'
+  const dailyNav = isRostering ? ROSTER_DAILY : DAILY
   const manageNav = useMemo(() => {
-    if (module === 'rostering') {
+    if (isRostering) {
+      const rosterSettings: NavItem = {
+        ...SETTINGS_NAV,
+        label: 'הגדרות',
+      }
       return user?.isOrgManager
-        ? [...ROSTER_MANAGE, SETTINGS_NAV]
+        ? [...ROSTER_MANAGE, rosterSettings]
         : ROSTER_MANAGE
     }
     const peopleLabel = MODULE_LABELS[module]
@@ -342,21 +368,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
       item.id === 'workers' ? { ...item, label: peopleLabel } : item,
     )
     return user?.isOrgManager ? [...items, SETTINGS_NAV] : items
-  }, [module, user?.isOrgManager])
+  }, [isRostering, module, user?.isOrgManager])
   const reportNav = REPORTS.filter((item) => {
-    if (module === 'rostering') {
-      return item.id === 'audit' || item.id === 'reports'
-    }
+    if (isRostering) return false
     if (item.id === 'customsBrokers' || item.id === 'pay') return module === 'inspectors'
     return true
   })
   const moreViews = useMemo(
     () => {
-      if (module === 'rostering') {
+      if (isRostering) {
         return [
+          ...ROSTER_DAILY.map((item) => item.id),
           ...ROSTER_MANAGE.map((item) => item.id),
-          'reports',
-          'audit',
           ...(user?.isOrgManager ? (['settings'] as View[]) : []),
         ]
       }
@@ -368,12 +391,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
         ...(user?.isOrgManager ? (['settings'] as View[]) : []),
       ]
     },
-    [module, user?.isOrgManager],
+    [isRostering, module, user?.isOrgManager],
   )
   const moreActive = useMemo(() => moreViews.includes(view), [moreViews, view])
   const moreOperations = useMemo(
-    () => OPERATIONS.filter((item) => moreViews.includes(item.id)),
-    [moreViews],
+    () =>
+      isRostering
+        ? []
+        : OPERATIONS.filter((item) => moreViews.includes(item.id)),
+    [isRostering, moreViews],
   )
   const moreReports = useMemo(
     () => reportNav.filter((item) => moreViews.includes(item.id)),
@@ -381,16 +407,24 @@ export function Shell({ children }: { children: React.ReactNode }) {
   )
   const moreManage = useMemo(
     () =>
-      MANAGE.filter(
-        (item) => item.id !== 'workers' && moreViews.includes(item.id),
-      ),
-    [moreViews],
+      isRostering
+        ? ROSTER_MANAGE.filter((item) => moreViews.includes(item.id))
+        : MANAGE.filter(
+            (item) => item.id !== 'workers' && moreViews.includes(item.id),
+          ),
+    [isRostering, moreViews],
   )
   const moreSettings = useMemo(() => {
     const items: NavItem[] = []
-    if (user?.isOrgManager) items.push(SETTINGS_NAV)
+    if (user?.isOrgManager) {
+      items.push(
+        isRostering
+          ? { ...SETTINGS_NAV, label: 'הגדרות' }
+          : SETTINGS_NAV,
+      )
+    }
     return items
-  }, [user?.isOrgManager])
+  }, [isRostering, user?.isOrgManager])
   const moreCategories = useMemo(
     () =>
       [
@@ -411,7 +445,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
         {
           id: 'manage' as const,
           label: 'ניהול',
-          hint: 'נתיבים, הסמכות, משמרות ושעות',
+          hint: isRostering
+            ? 'עובדים, משמרות, שעות והחלפות'
+            : 'נתיבים, הסמכות, משמרות ושעות',
           icon: LayoutGrid,
           items: moreManage,
         },
@@ -422,8 +458,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           icon: SlidersHorizontal,
           items: moreSettings,
         },
-      ].filter((category) => category.id === 'settings' || category.items.length > 0),
-    [moreOperations, moreReports, moreManage, moreSettings],
+      ].filter((category) => category.items.length > 0),
+    [isRostering, moreOperations, moreReports, moreManage, moreSettings],
   )
   const activeMoreCategory = moreCategories.find((category) =>
     category.items.some((item) => item.id === view),
@@ -511,7 +547,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <p className="mt-1 flex flex-wrap items-center gap-1.5 break-words text-[13px] text-ink-soft sm:text-sm">
                   <span>
                     {module === 'rostering'
-                      ? `סידור עבודה ולוחות משמרות`
+                      ? `סידור משמרות לכל המחלקות`
                       : `ניהול ושיבוץ עמדות ${MODULE_LABELS[module]}`}
                     {(orgProfile.name || user?.orgName)
                       ? ` · ${orgProfile.name || user?.orgName}`
@@ -789,7 +825,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         aria-label="ניווט ראשי"
       >
         <div className="flex flex-nowrap items-center gap-0.5">
-          {DAILY.map((item) => (
+          {dailyNav.map((item) => (
             <NavButton
               key={item.id}
               item={item}
@@ -797,22 +833,26 @@ export function Shell({ children }: { children: React.ReactNode }) {
               onClick={() => go(item.id)}
             />
           ))}
-          <NavMenu
-            label="תפעול"
-            icon={BookOpen}
-            items={OPERATIONS}
-            active={operationsActive}
-            activeView={view}
-            onNavigate={go}
-          />
-          <NavMenu
-            label="דוחות ויומן"
-            icon={BarChart3}
-            items={reportNav}
-            active={reportsActive}
-            activeView={view}
-            onNavigate={go}
-          />
+          {!isRostering ? (
+            <NavMenu
+              label="תפעול"
+              icon={BookOpen}
+              items={OPERATIONS}
+              active={operationsActive}
+              activeView={view}
+              onNavigate={go}
+            />
+          ) : null}
+          {!isRostering && reportNav.length > 0 ? (
+            <NavMenu
+              label="דוחות ויומן"
+              icon={BarChart3}
+              items={reportNav}
+              active={reportsActive}
+              activeView={view}
+              onNavigate={go}
+            />
+          ) : null}
           <span className="mx-1 h-5 w-px shrink-0 bg-line/80" aria-hidden />
           <NavMenu
             label="ניהול"
@@ -969,13 +1009,23 @@ export function Shell({ children }: { children: React.ReactNode }) {
         aria-label="ניווט מובייל"
       >
         <div className="mx-auto flex max-w-lg justify-around">
-          {ALL_NAV.filter((n) => MOBILE_PRIMARY.includes(n.id)).map((item) => {
+          {(isRostering ? ROSTER_ALL_NAV : ALL_NAV)
+            .filter((n) =>
+              (isRostering ? ROSTER_MOBILE_PRIMARY : MOBILE_PRIMARY).includes(
+                n.id,
+              ),
+            )
+            .map((item) => {
             const Icon = item.icon
             const active = itemActive(item.id)
             // Workers label follows the active module (סלקטורים/בודקים/מאבטחים)
             // so bottom nav does not hardcode "בודקים" over the shift title.
             const label =
-              item.id === 'workers' ? MODULE_LABELS[module] : item.label
+              item.id === 'workers'
+                ? isRostering
+                  ? 'עובדים'
+                  : MODULE_LABELS[module]
+                : item.label
             return (
               <button
                 key={item.id}

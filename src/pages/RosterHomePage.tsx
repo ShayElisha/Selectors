@@ -72,8 +72,8 @@ export function RosterHomePage() {
   return (
     <div className="space-y-4">
       <SectionCard
-        title="סידור עבודה"
-        subtitle="בניית לוח משמרות לתקופה — עם אלגוריתם ייעודי ומסד נתונים נפרד"
+        title="סידור משמרות"
+        subtitle="לוח משמרות לכל המחלקות — בלי שיבוץ עמדות"
       >
         <div className="flex flex-wrap gap-2">
           <button
@@ -85,15 +85,24 @@ export function RosterHomePage() {
             <Plus className="size-4" aria-hidden />
             שבוע חדש מהיום
           </button>
-          <Link to="/roster/periods" className="ui-btn ui-btn-ghost gap-2">
+          <Link to="/roster/week" className="ui-btn ui-btn-ghost gap-2">
             <CalendarRange className="size-4" aria-hidden />
-            כל התקופות
+            לוח שבועי
           </Link>
-          <Link to="/roster/coverage" className="ui-btn ui-btn-ghost">
-            כללי כיסוי
+          <Link to="/roster/swaps" className="ui-btn ui-btn-ghost">
+            בקשות החלפה
           </Link>
-          <Link to="/roster/availability" className="ui-btn ui-btn-ghost">
-            זמינות
+          <Link to="/workers" className="ui-btn ui-btn-ghost">
+            עובדים
+          </Link>
+          <Link to="/shift-models" className="ui-btn ui-btn-ghost">
+            משמרות
+          </Link>
+          <Link to="/worker-windows" className="ui-btn ui-btn-ghost">
+            משמרות אישיות
+          </Link>
+          <Link to="/roster/periods" className="ui-btn ui-btn-ghost">
+            תקופות
           </Link>
         </div>
       </SectionCard>

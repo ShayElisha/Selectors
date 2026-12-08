@@ -1445,3 +1445,45 @@ export function deleteRosterAvailabilityRemote(
     method: 'DELETE',
   })
 }
+
+export interface RosterSwapRequest {
+  id: string
+  fromWorkerId: string
+  toWorkerId: string
+  date: string
+  shiftModelId?: string | null
+  note?: string
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled'
+  createdAt?: string
+  updatedAt?: string
+}
+
+export function fetchRosterSwapsRemote(): Promise<{
+  revision: number
+  items: RosterSwapRequest[]
+}> {
+  return request('/api/roster/swaps')
+}
+
+export function createRosterSwapRemote(body: {
+  fromWorkerId: string
+  toWorkerId: string
+  date: string
+  shiftModelId?: string
+  note?: string
+}): Promise<{ revision: number; item: RosterSwapRequest }> {
+  return request('/api/roster/swaps', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function updateRosterSwapRemote(
+  id: string,
+  body: { status?: RosterSwapRequest['status']; note?: string },
+): Promise<{ revision: number; item: RosterSwapRequest }> {
+  return request(`/api/roster/swaps/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}

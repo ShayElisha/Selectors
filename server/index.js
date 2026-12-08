@@ -41,15 +41,18 @@ import {
 } from './data.js'
 import { getDb } from './db.js'
 import {
+  createRosterSwap,
   deleteAvailability,
   generateRosterPeriod,
   getRosterPeriodBundle,
   listAvailability,
   listCoverageRules,
   listRosterPeriods,
+  listRosterSwaps,
   publishRosterPeriod,
   saveCoverageRules,
   saveRosterAssignments,
+  updateRosterSwap,
   upsertAvailability,
   upsertRosterPeriod,
 } from './rostering.js'
@@ -1304,6 +1307,33 @@ app.delete('/api/roster/availability/:id', async (req, res) => {
   try {
     const { scope } = await scopeForRequest(req)
     res.json(await deleteAvailability(scope, req.params.id))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/swaps', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await listRosterSwaps(scope))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/swaps', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.status(201).json(await createRosterSwap(scope, req.body || {}, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.patch('/api/roster/swaps/:id', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(await updateRosterSwap(scope, req.params.id, req.body || {}, actor))
   } catch (err) {
     sendError(res, err)
   }
