@@ -184,21 +184,22 @@ export function RosterBoardPage() {
     }
   }
 
-  const cancelDraft = async () => {
+  const deleteUnlockedPeriod = async () => {
     if (!periodId || !period) return
-    if (
-      !['draft', 'computing', 'ready'].includes(period.status) ||
-      !confirm(`לבטל את הטיוטה «${period.name}»? השיבוצים יימחקו.`)
-    ) {
+    if (period.status === 'published' || period.status === 'archived') {
+      notify.error('סידור נעול (פורסם) — לא ניתן למחוק')
+      return
+    }
+    if (!confirm(`למחוק את הסידור «${period.name}»? השיבוצים יימחקו.`)) {
       return
     }
     setBusy(true)
     try {
       await deleteRosterPeriodRemote(periodId)
-      notify.success('הטיוטה בוטלה')
+      notify.success('הסידור נמחק')
       window.location.assign('/roster/periods')
     } catch (e) {
-      notify.error(e instanceof Error ? e.message : 'ביטול נכשל')
+      notify.error(e instanceof Error ? e.message : 'מחיקה נכשלה')
       setBusy(false)
     }
   }
@@ -368,16 +369,15 @@ export function RosterBoardPage() {
           >
             פרסום
           </button>
-          {period.status === 'draft' ||
-          period.status === 'computing' ||
-          period.status === 'ready' ? (
+          {period.status !== 'published' &&
+          period.status !== 'archived' ? (
             <button
               type="button"
               className="ui-btn ui-btn-ghost"
               disabled={busy}
-              onClick={() => void cancelDraft()}
+              onClick={() => void deleteUnlockedPeriod()}
             >
-              ביטול טיוטה
+              מחיקת סידור
             </button>
           ) : null}
           <Link to="/roster/periods" className="ui-btn ui-btn-ghost">

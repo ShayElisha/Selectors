@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  fetchRosterRolesRemote,
-  saveRosterRolesRemote,
+  fetchRosterPoolWorkersRemote,
   type RosterDepartment,
-  type RosterRole,
 } from '../api'
 import { useApp } from '../context/AppContext'
 import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
@@ -15,7 +13,10 @@ import {
 } from '../lib/rosterDepartments'
 import { notify } from '../lib/notify'
 
-
+/**
+ * Read-only view of each department's certifications catalog
+ * (managed in that department's certs module — used as coverage roles).
+ */
 export function RosterRolesPage() {
   const { user } = useApp()
   const departments = useMemo(
@@ -23,10 +24,8 @@ export function RosterRolesPage() {
     [user?.modules],
   )
   const [department, setDepartment] = useState<RosterDepartment>('rostering')
-  const [allItems, setAllItems] = useState<RosterRole[]>([])
-  const [name, setName] = useState('')
-  const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [roleNames, setRoleNames] = useState<string[]>([])
+  const [loading, setLoading] = useState(false)
 
   useEffect(() => {
     if (!departments.includes(department) && departments[0]) {
@@ -34,74 +33,39 @@ export function RosterRolesPage() {
     }
   }, [departments, department])
 
-  const visible = useMemo(
-    () =>
-      allItems.filter(
-        (r) => normalizeRosterDepartment(r.department) === department,
-      ),
-    [allItems, department],
-  )
-
-  const reload = async () => {
-    try {
-      const data = await fetchRosterRolesRemote()
-      setAllItems(data.items)
-    } catch (e) {
-      notify.error(e instanceof Error ? e.message : 'טעינת תפקידים נכשלה')
-    }
-  }
-
   useEffect(() => {
-    void reload()
-  }, [])
-
-  const persist = async (nextForDept: RosterRole[]) => {
-    setBusy(true)
-    try {
-      const saved = await saveRosterRolesRemote(nextForDept, department)
-      setAllItems(saved.items)
-      notify.success(`תפקידי ${rosterDepartmentLabel(department)} נשמרו`)
-    } catch (e) {
-      notify.error(e instanceof Error ? e.message : 'שמירה נכשלה')
-    } finally {
-      setBusy(false)
+    let cancelled = false
+    void (async () => {
+      setLoading(true)
+      try {
+        const pool = await fetchRosterPoolWorkersRemote(department)
+        if (cancelled) return
+        setRoleNames(
+          Array.isArray(pool.certificationsCatalog)
+            ? pool.certificationsCatalog
+            : [],
+        )
+      } catch (e) {
+        if (!cancelled) {
+          setRoleNames([])
+          notify.error(
+            e instanceof Error ? e.message : 'טעינת תפקידים מהמחלקה נכשלה',
+          )
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
     }
-  }
-
-  const add = () => {
-    const trimmed = name.trim()
-    if (!trimmed) {
-      notify.error('נא להזין שם תפקיד')
-      return
-    }
-    if (
-      visible.some(
-        (r) => r.name.trim().toLowerCase() === trimmed.toLowerCase(),
-      )
-    ) {
-      notify.error('התפקיד כבר קיים במחלקה')
-      return
-    }
-    const next: RosterRole = {
-      id: crypto.randomUUID(),
-      department,
-      name: trimmed,
-      note: note.trim() || undefined,
-    }
-    setName('')
-    setNote('')
-    void persist([...visible, next])
-  }
-
-  const remove = (id: string) => {
-    void persist(visible.filter((r) => r.id !== id))
-  }
+  }, [department])
 
   return (
     <div className="space-y-4">
       <SectionCard
-        title="תפקידים לסידור"
-        subtitle="הגדירו תפקידים לכל מחלקה — לשימוש בדרישות כיסוי (שם התפקיד צריך להתאים להסמכה אצל העובד)"
+        title="תפקידים לכיסוי"
+        subtitle="התפקידים נלקחים מקטלוג ההסמכות של כל מחלקה — לא מנוהלים כאן בנפרד"
       >
         <div className="mb-4 max-w-xs">
           <FieldLabel htmlFor="role-dept">מחלקה</FieldLabel>
@@ -121,72 +85,31 @@ export function RosterRolesPage() {
           </select>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-          <div>
-            <FieldLabel htmlFor="role-name">שם תפקיד</FieldLabel>
-            <input
-              id="role-name"
-              className="ui-field"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="למשל אחראי משמרת"
-            />
-          </div>
-          <div>
-            <FieldLabel htmlFor="role-note">הערה</FieldLabel>
-            <input
-              id="role-note"
-              className="ui-field"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="אופציונלי"
-            />
-          </div>
-          <button
-            type="button"
-            className="ui-btn ui-btn-primary"
-            disabled={busy}
-            onClick={add}
-          >
-            הוספה
-          </button>
-        </div>
-
-        <p className="mt-3 text-[12px] text-ink-soft">
-          אחרי הגדרה — בחרו את התפקידים ב«דרישות משמרת».{' '}
+        <p className="text-[12px] text-ink-soft">
+          בחירת תפקידים לדרישות משמרת נעשית ב«דרישות משמרת» לפי המחלקה שנבחרה.{' '}
           <Link to="/roster/coverage" className="text-brand underline">
             לדרישות משמרת
           </Link>
         </p>
       </SectionCard>
 
-      <SectionCard title={`תפקידים · ${rosterDepartmentLabel(department)}`}>
-        {visible.length === 0 ? (
+      <SectionCard
+        title={`קטלוג · ${rosterDepartmentLabel(department)}`}
+        subtitle={loading ? 'טוען…' : undefined}
+      >
+        {roleNames.length === 0 ? (
           <EmptyState
-            title="אין תפקידים למחלקה"
-            text="הוסיפו תפקידים כדי לדרוש אותם בכיסוי משמרת."
+            title="אין תפקידים/הסמכות במחלקה"
+            text="הוסיפו הסמכות במודול ההסמכות של המחלקה — הן יופיעו כאן ובכיסוי."
           />
         ) : (
           <ul className="space-y-2">
-            {visible.map((role) => (
+            {roleNames.map((name) => (
               <li
-                key={role.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-line/70 px-3 py-2 text-sm"
+                key={name}
+                className="rounded-xl border border-line/70 px-3 py-2 text-sm font-medium text-ink"
               >
-                <div>
-                  <div className="font-medium text-ink">{role.name}</div>
-                  {role.note ? (
-                    <div className="text-[12px] text-ink-soft">{role.note}</div>
-                  ) : null}
-                </div>
-                <button
-                  type="button"
-                  className="ui-btn ui-btn-ghost"
-                  disabled={busy}
-                  onClick={() => remove(role.id)}
-                >
-                  מחיקה
-                </button>
+                {name}
               </li>
             ))}
           </ul>

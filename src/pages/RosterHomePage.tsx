@@ -121,15 +121,19 @@ export function RosterHomePage() {
     }
   }
 
-  const cancelDraft = async (period: RosterPeriod) => {
-    if (!confirm(`לבטל את הטיוטה «${period.name}»?`)) return
+  const deleteUnlockedPeriod = async (period: RosterPeriod) => {
+    if (period.status === 'published' || period.status === 'archived') {
+      notify.error('סידור נעול (פורסם) — לא ניתן למחוק')
+      return
+    }
+    if (!confirm(`למחוק את הסידור «${period.name}»? השיבוצים יימחקו.`)) return
     setCreating(true)
     try {
       await deleteRosterPeriodRemote(period.id)
-      notify.success('הטיוטה בוטלה')
+      notify.success('הסידור נמחק')
       await reload()
     } catch (e) {
-      notify.error(e instanceof Error ? e.message : 'ביטול נכשל')
+      notify.error(e instanceof Error ? e.message : 'מחיקה נכשלה')
     } finally {
       setCreating(false)
     }
@@ -175,9 +179,9 @@ export function RosterHomePage() {
               type="button"
               className="ui-btn ui-btn-ghost"
               disabled={creating}
-              onClick={() => void cancelDraft(openDraft)}
+              onClick={() => void deleteUnlockedPeriod(openDraft)}
             >
-              ביטול טיוטה
+              מחיקת טיוטה
             </button>
           ) : null}
           <Link to="/roster/week" className="ui-btn ui-btn-ghost gap-2">
@@ -256,16 +260,15 @@ export function RosterHomePage() {
                     ) : null}
                     {STATUS_LABEL[period.status]}
                   </span>
-                  {period.status === 'draft' ||
-                  period.status === 'computing' ||
-                  period.status === 'ready' ? (
+                  {period.status !== 'published' &&
+                  period.status !== 'archived' ? (
                     <button
                       type="button"
                       className="ui-btn ui-btn-ghost"
                       disabled={creating}
-                      onClick={() => void cancelDraft(period)}
+                      onClick={() => void deleteUnlockedPeriod(period)}
                     >
-                      ביטול
+                      מחיקה
                     </button>
                   ) : null}
                 </div>

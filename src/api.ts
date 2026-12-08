@@ -1523,6 +1523,8 @@ export function fetchRosterPoolWorkersRemote(
     endMinutes: number
     order: number
   }>
+  /** Certifications / roles catalog from that department's DB. */
+  certificationsCatalog: string[]
   items: RosterPoolWorker[]
 }> {
   const qs = department

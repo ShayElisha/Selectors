@@ -1,6 +1,12 @@
 /**
  * Heuristic rostering engine — fills date×shift slots under hard constraints
  * and soft preference scores. Locked assignments are never overwritten.
+ *
+ * Strategy:
+ * 1) Always fill the most constrained open slot next (MRV).
+ * 2) Prefer candidates that keep roles / rest / weekly caps.
+ * 3) If holes remain, relax soft caps (weekly max, rest) then role matching.
+ * 4) Local repair: move unlocked assignments to unblock stuck slots.
  */
 
 function toDateList(fromDate, toDate) {
@@ -92,9 +98,7 @@ function ruleSpecificity(rule) {
 
 function requiredForSlot(date, shiftModelId, coverageRules) {
   const matches = (coverageRules || []).filter(
-    (r) =>
-      r.shiftModelId === shiftModelId &&
-      ruleMatchesDate(r, date),
+    (r) => r.shiftModelId === shiftModelId && ruleMatchesDate(r, date),
   )
   if (matches.length === 0) {
     return { requiredCount: 0, requiredRoleIds: [], preferredCount: null }
@@ -148,8 +152,8 @@ function restOk(prevEndAbs, nextStart, minRestHours) {
  */
 export function generateRoster(input) {
   const params = input.params || {}
-  const maxShiftsPerWeek = Number(params.maxShiftsPerWeek) || 5
-  const minRestHours = Number(params.minRestHours) || 8
+  const baseMaxShiftsPerWeek = Number(params.maxShiftsPerWeek) || 5
+  const baseMinRestHours = Number(params.minRestHours) || 8
   const maxConsecutiveNights = Number(params.maxConsecutiveNights) || 3
   const balanceWeight = Number(params.balanceWeight) || 3
   const preferenceWeight = Number(params.preferenceWeight) || 2
@@ -158,9 +162,15 @@ export function generateRoster(input) {
   const models = [...(input.shiftModels || [])].sort(
     (a, b) => (a.order ?? 0) - (b.order ?? 0),
   )
-  const workers = (input.workers || []).filter(
-    (w) => w && w.id && w.status !== 'inactive' && w.status !== 'archived',
-  )
+  const workers = (input.workers || []).filter((w) => {
+    if (!w || !w.id || w.status === 'inactive' || w.status === 'archived') {
+      return false
+    }
+    if (Object.prototype.hasOwnProperty.call(w, 'isInspector')) {
+      return Boolean(w.isInspector)
+    }
+    return !(w.isManager || w.isOrgManager)
+  })
   const coverageRules = input.coverageRules || []
   const availability = input.availability || []
   const locked = (input.lockedAssignments || []).filter(
@@ -189,6 +199,7 @@ export function generateRoster(input) {
 
   const loadCount = new Map(workers.map((w) => [w.id, 0]))
   const weekCount = new Map()
+  /** @type {Map<string, number|null>} absolute end minute of last assignment */
   const lastEndAbs = new Map()
   const nightStreak = new Map(workers.map((w) => [w.id, 0]))
 
@@ -197,22 +208,73 @@ export function generateRoster(input) {
     weekCount.set(key, (weekCount.get(key) || 0) + delta)
   }
 
+  const applyPlace = (workerId, slot, assignment) => {
+    slot.filled.push(assignment)
+    loadCount.set(workerId, (loadCount.get(workerId) || 0) + 1)
+    bumpWeek(workerId, slot.date, 1)
+    const span = shiftSpan(slot.model)
+    const dayBase = dates.indexOf(slot.date) * 24 * 60
+    lastEndAbs.set(workerId, dayBase + span.end)
+    if (span.overnight || slot.model.id === 'night') {
+      nightStreak.set(workerId, (nightStreak.get(workerId) || 0) + 1)
+    } else {
+      nightStreak.set(workerId, 0)
+    }
+    slot.open = Math.max(0, slot.requiredCount - slot.filled.length)
+  }
+
+  const removeUnlocked = (slot, workerId) => {
+    const idx = slot.filled.findIndex(
+      (row) => row.workerId === workerId && !row.locked,
+    )
+    if (idx < 0) return null
+    const [removed] = slot.filled.splice(idx, 1)
+    loadCount.set(workerId, Math.max(0, (loadCount.get(workerId) || 0) - 1))
+    bumpWeek(workerId, slot.date, -1)
+    // Rebuild lastEnd / night streak for this worker from remaining assignments.
+    rebuildWorkerTimeline(workerId)
+    slot.open = Math.max(0, slot.requiredCount - slot.filled.length)
+    return removed
+  }
+
+  function rebuildWorkerTimeline(workerId) {
+    lastEndAbs.delete(workerId)
+    nightStreak.set(workerId, 0)
+    const rows = []
+    for (const date of dates) {
+      for (const model of models) {
+        const filled = bySlot.get(slotKey(date, model.id)) || []
+        for (const row of filled) {
+          if (row.workerId === workerId) {
+            rows.push({ date, model, row })
+          }
+        }
+      }
+    }
+    rows.sort((a, b) => {
+      if (a.date !== b.date) return a.date.localeCompare(b.date)
+      return (a.model.order ?? 0) - (b.model.order ?? 0)
+    })
+    for (const { date, model } of rows) {
+      const span = shiftSpan(model)
+      const dayBase = dates.indexOf(date) * 24 * 60
+      lastEndAbs.set(workerId, dayBase + span.end)
+      if (span.overnight || model.id === 'night') {
+        nightStreak.set(workerId, (nightStreak.get(workerId) || 0) + 1)
+      } else {
+        nightStreak.set(workerId, 0)
+      }
+    }
+  }
+
+  // Seed counters from locked rows
   for (const [, rows] of bySlot) {
     for (const row of rows) {
       loadCount.set(row.workerId, (loadCount.get(row.workerId) || 0) + 1)
       bumpWeek(row.workerId, row.date, 1)
-      const model = models.find((m) => m.id === row.shiftModelId)
-      if (!model) continue
-      const span = shiftSpan(model)
-      const dayBase = dates.indexOf(row.date) * 24 * 60
-      lastEndAbs.set(row.workerId, dayBase + span.end)
-      if (span.overnight || model.id === 'night') {
-        nightStreak.set(row.workerId, (nightStreak.get(row.workerId) || 0) + 1)
-      } else {
-        nightStreak.set(row.workerId, 0)
-      }
     }
   }
+  for (const w of workers) rebuildWorkerTimeline(w.id)
 
   const slots = []
   for (const date of dates) {
@@ -232,30 +294,34 @@ export function generateRoster(input) {
     }
   }
 
-  // Critical-first: fewest open candidates relative to need
-  const candidateCount = (slot) => {
-    let n = 0
-    for (const w of workers) {
-      if (filledHas(slot.filled, w.id)) continue
-      if (!canPlace(w, slot, { soft: false })) continue
-      n += 1
-    }
-    return n
-  }
-
   function filledHas(filled, workerId) {
     return filled.some((row) => row.workerId === workerId)
   }
 
-  function canPlace(worker, slot, opts) {
-    const soft = opts?.soft !== false
-    if (filledHas(slot.filled, worker.id)) return false
-    // one shift per day
+  function workerBusyOnDate(workerId, date) {
     for (const model of models) {
-      const other = bySlot.get(slotKey(slot.date, model.id)) || []
-      if (other.some((row) => row.workerId === worker.id)) return false
+      const other = bySlot.get(slotKey(date, model.id)) || []
+      if (other.some((row) => row.workerId === workerId)) return true
     }
-    if (!workerHasRoles(worker, slot.requiredRoleIds)) return false
+    return false
+  }
+
+  /**
+   * @param {object} worker
+   * @param {object} slot
+   * @param {{
+   *   maxShiftsPerWeek: number
+   *   minRestHours: number
+   *   requireRoles: boolean
+   *   allowPreferOff: boolean
+   * }} opts
+   */
+  function canPlace(worker, slot, opts) {
+    if (filledHas(slot.filled, worker.id)) return false
+    if (workerBusyOnDate(worker.id, slot.date)) return false
+    if (opts.requireRoles && !workerHasRoles(worker, slot.requiredRoleIds)) {
+      return false
+    }
     const avail = availabilityBlocks(
       worker.id,
       slot.date,
@@ -263,18 +329,18 @@ export function generateRoster(input) {
       availability,
     )
     if (avail.mustOff) return false
+    if (!opts.allowPreferOff && avail.preferOff && !avail.mustWork) return false
     const week = weekCount.get(`${worker.id}::${weekKey(slot.date)}`) || 0
-    if (week >= maxShiftsPerWeek) return false
+    if (week >= opts.maxShiftsPerWeek) return false
     const span = shiftSpan(slot.model)
     const dayBase = dates.indexOf(slot.date) * 24 * 60
     const startAbs = dayBase + span.start
-    if (!restOk(lastEndAbs.get(worker.id), startAbs, minRestHours)) return false
+    if (!restOk(lastEndAbs.get(worker.id), startAbs, opts.minRestHours)) {
+      return false
+    }
     const isNight = span.overnight || slot.model.id === 'night'
     if (isNight && (nightStreak.get(worker.id) || 0) >= maxConsecutiveNights) {
       return false
-    }
-    if (!soft && avail.preferOff && !avail.mustWork) {
-      // hard pass ignores soft prefer_off
     }
     return true
   }
@@ -295,59 +361,193 @@ export function generateRoster(input) {
     if (avail.mustWork) s += preferenceWeight * 4
     if (avail.preferOn) s += preferenceWeight * 2
     if (avail.preferOff) s -= preferenceWeight * 3
+    if (workerHasRoles(worker, slot.requiredRoleIds)) s += 5
     const weekend = [5, 6].includes(weekdaySun0(slot.date))
     if (weekend) s -= 0.4 * (loadCount.get(worker.id) || 0)
     return s
   }
 
-  slots.sort((a, b) => {
-    const ca = candidateCount(a)
-    const cb = candidateCount(b)
-    if (a.open !== b.open) return b.open - a.open
-    return ca - cb
-  })
+  function candidatesFor(slot, opts) {
+    return workers
+      .filter((w) => canPlace(w, slot, opts))
+      .map((w) => ({ worker: w, score: score(w, slot) }))
+      .sort((a, b) => b.score - a.score)
+  }
+
+  function pickNextOpenSlot(opts) {
+    let best = null
+    let bestCand = Infinity
+    let bestOpen = -1
+    for (const slot of slots) {
+      if (slot.open <= 0) continue
+      const n = candidatesFor(slot, opts).length
+      if (
+        n < bestCand ||
+        (n === bestCand && slot.open > bestOpen) ||
+        (n === bestCand &&
+          slot.open === bestOpen &&
+          best &&
+          (slot.date < best.date ||
+            (slot.date === best.date &&
+              (slot.model.order ?? 0) < (best.model.order ?? 0))))
+      ) {
+        best = slot
+        bestCand = n
+        bestOpen = slot.open
+      }
+    }
+    return best
+  }
+
+  function placeOne(slot, pick) {
+    const assignment = {
+      id: `${slot.date}:${slot.model.id}:${pick.worker.id}`,
+      date: slot.date,
+      shiftModelId: slot.model.id,
+      workerId: pick.worker.id,
+      source: 'algorithm',
+      locked: false,
+      scoreNote: `ציון ${pick.score.toFixed(1)} · עומס ${(loadCount.get(pick.worker.id) || 0) + 1}`,
+    }
+    applyPlace(pick.worker.id, slot, assignment)
+  }
+
+  function fillPass(opts) {
+    let guard = dates.length * models.length * Math.max(1, workers.length) * 4
+    while (guard-- > 0) {
+      const slot = pickNextOpenSlot(opts)
+      if (!slot) break
+      const pool = candidatesFor(slot, opts)
+      if (pool.length === 0) break
+      placeOne(slot, pool[0])
+    }
+  }
+
+  /**
+   * Try to free a worker for a stuck slot by moving someone else's unlocked
+   * assignment out of the way (from a slot that still has surplus candidates).
+   */
+  function repairStuckSlots(opts) {
+    let progressed = true
+    let rounds = 0
+    while (progressed && rounds < 40) {
+      progressed = false
+      rounds += 1
+      for (const target of slots) {
+        if (target.open <= 0) continue
+        // Find workers who could take this slot if they weren't busy that day.
+        for (const worker of workers) {
+          if (filledHas(target.filled, worker.id)) continue
+          if (opts.requireRoles && !workerHasRoles(worker, target.requiredRoleIds)) {
+            continue
+          }
+          const avail = availabilityBlocks(
+            worker.id,
+            target.date,
+            target.model.id,
+            availability,
+          )
+          if (avail.mustOff) continue
+          if (!opts.allowPreferOff && avail.preferOff && !avail.mustWork) continue
+
+          // If already free on that day, normal fill would have taken them.
+          if (!workerBusyOnDate(worker.id, target.date)) continue
+
+          // Find their unlocked assignment that day and see if we can move it.
+          let donorSlot = null
+          let donorRow = null
+          for (const model of models) {
+            const s = slots.find(
+              (x) => x.date === target.date && x.model.id === model.id,
+            )
+            if (!s) continue
+            const row = s.filled.find(
+              (r) => r.workerId === worker.id && !r.locked,
+            )
+            if (row) {
+              donorSlot = s
+              donorRow = row
+              break
+            }
+          }
+          if (!donorSlot || !donorRow) continue
+          // Don't create a new hole on a slot that is exactly at requirement
+          // unless we can refill it immediately.
+          const donorWouldOpen = donorSlot.filled.length - 1 < donorSlot.requiredCount
+
+          removeUnlocked(donorSlot, worker.id)
+          if (!canPlace(worker, target, opts)) {
+            // undo
+            applyPlace(worker.id, donorSlot, donorRow)
+            continue
+          }
+          placeOne(target, { worker, score: score(worker, target) })
+
+          if (donorWouldOpen && donorSlot.open > 0) {
+            const refill = candidatesFor(donorSlot, opts)
+            if (refill.length > 0) {
+              placeOne(donorSlot, refill[0])
+            }
+          }
+          progressed = true
+          break
+        }
+      }
+    }
+  }
+
+  // Coverage-first: enough weekly room for dense periods (all shifts every day).
+  const periodDays = Math.max(1, dates.length)
+  const relaxedWeekly = Math.max(baseMaxShiftsPerWeek, periodDays, 7)
+
+  const phases = [
+    {
+      maxShiftsPerWeek: baseMaxShiftsPerWeek,
+      minRestHours: baseMinRestHours,
+      requireRoles: true,
+      allowPreferOff: false,
+    },
+    {
+      maxShiftsPerWeek: relaxedWeekly,
+      minRestHours: baseMinRestHours,
+      requireRoles: true,
+      allowPreferOff: true,
+    },
+    {
+      maxShiftsPerWeek: relaxedWeekly,
+      minRestHours: Math.min(baseMinRestHours, 6),
+      requireRoles: true,
+      allowPreferOff: true,
+    },
+    {
+      maxShiftsPerWeek: relaxedWeekly,
+      minRestHours: 0,
+      requireRoles: true,
+      allowPreferOff: true,
+    },
+    {
+      maxShiftsPerWeek: relaxedWeekly,
+      minRestHours: 0,
+      requireRoles: false,
+      allowPreferOff: true,
+    },
+  ]
+
+  for (const phase of phases) {
+    fillPass(phase)
+    repairStuckSlots(phase)
+    if (slots.every((s) => s.open <= 0)) break
+  }
 
   const warnings = []
   for (const slot of slots) {
-    while (slot.open > 0) {
-      const pool = workers
-        .filter((w) => canPlace(w, slot, { soft: true }))
-        .map((w) => ({ worker: w, score: score(w, slot) }))
-        .sort((a, b) => b.score - a.score)
-      const pick = pool[0]
-      if (!pick) {
-        warnings.push({
-          type: 'unfilled',
-          date: slot.date,
-          shiftModelId: slot.model.id,
-          missing: slot.open,
-        })
-        break
-      }
-      const span = shiftSpan(slot.model)
-      const dayBase = dates.indexOf(slot.date) * 24 * 60
-      const assignment = {
-        id: `${slot.date}:${slot.model.id}:${pick.worker.id}`,
+    if (slot.open > 0) {
+      warnings.push({
+        type: 'unfilled',
         date: slot.date,
         shiftModelId: slot.model.id,
-        workerId: pick.worker.id,
-        source: 'algorithm',
-        locked: false,
-        scoreNote: `ציון ${pick.score.toFixed(1)} · עומס ${(loadCount.get(pick.worker.id) || 0) + 1}`,
-      }
-      slot.filled.push(assignment)
-      loadCount.set(pick.worker.id, (loadCount.get(pick.worker.id) || 0) + 1)
-      bumpWeek(pick.worker.id, slot.date, 1)
-      lastEndAbs.set(pick.worker.id, dayBase + span.end)
-      if (span.overnight || slot.model.id === 'night') {
-        nightStreak.set(
-          pick.worker.id,
-          (nightStreak.get(pick.worker.id) || 0) + 1,
-        )
-      } else {
-        nightStreak.set(pick.worker.id, 0)
-      }
-      slot.open -= 1
+        missing: slot.open,
+      })
     }
   }
 

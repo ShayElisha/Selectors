@@ -254,6 +254,19 @@ function orgEnabledModules(modules) {
 }
 
 /**
+ * Only staff marked as workers (isInspector) enter the roster pool.
+ * Manager-only accounts are excluded; dual-role (manager+worker) are included.
+ */
+function isRosterAssignableWorker(worker) {
+  const isManager = Boolean(worker?.isManager || worker?.isOrgManager)
+  if (Object.prototype.hasOwnProperty.call(worker || {}, 'isInspector')) {
+    return Boolean(worker.isInspector)
+  }
+  // Legacy rows without the flag: non-managers count as workers.
+  return !isManager
+}
+
+/**
  * Pull active workers (+ shift models) from the department's own Mongo DB.
  * When department is omitted, unions all enabled department databases.
  */
@@ -274,6 +287,7 @@ export async function listRosterPoolWorkers(scope, query = {}) {
 
     const workers = []
     const seen = new Set()
+    const certSet = new Set()
     let shiftModels = []
 
     for (const mod of modules) {
@@ -288,26 +302,42 @@ export async function listRosterPoolWorkers(scope, query = {}) {
       if (modules.length === 1 || requested) {
         shiftModels = Array.isArray(state.shiftModels) ? state.shiftModels : []
       }
+      for (const name of state.certificationsCatalog || []) {
+        const label = String(name || '').trim()
+        if (label) certSet.add(label)
+      }
       for (const worker of state.workers || []) {
         if (worker.status === 'inactive' || worker.status === 'archived') continue
+        // Assign only staff marked as workers (isInspector). Manager-only → skip.
+        if (!isRosterAssignableWorker(worker)) continue
         const id = String(worker.id || '').trim()
         if (!id || seen.has(id)) continue
         seen.add(id)
+        const certifications = Array.isArray(worker.certifications)
+          ? worker.certifications.filter(Boolean).map(String)
+          : []
+        for (const cert of certifications) {
+          const label = String(cert || '').trim()
+          if (label) certSet.add(label)
+        }
         workers.push({
           ...worker,
           id,
           fullName: String(worker.fullName || '').trim(),
           phone: String(worker.phone || '').trim(),
           sourceModule: mod,
-          certifications: Array.isArray(worker.certifications)
-            ? worker.certifications.filter(Boolean)
-            : [],
+          certifications,
+          isInspector: true,
+          isManager: Boolean(worker.isManager || worker.isOrgManager),
         })
       }
     }
 
     workers.sort((a, b) =>
       String(a.fullName || '').localeCompare(String(b.fullName || ''), 'he'),
+    )
+    const certificationsCatalog = [...certSet].sort((a, b) =>
+      a.localeCompare(b, 'he'),
     )
 
     return {
@@ -319,6 +349,7 @@ export async function listRosterPoolWorkers(scope, query = {}) {
           : requested
             ? defaultShiftModelsForDepartment(requested)
             : [],
+      certificationsCatalog,
       items: workers,
     }
   } catch (err) {
@@ -472,7 +503,10 @@ export async function upsertRosterPeriod(scope, body, actor) {
   }
 }
 
-/** Cancel/delete a draft (or stuck computing) period and its assignments. */
+/**
+ * Delete a period that is not locked/published.
+ * Published = locked for deletion (use archive instead).
+ */
 export async function deleteRosterPeriod(scope, periodId) {
   assertRosteringScope(scope)
   try {
@@ -482,11 +516,14 @@ export async function deleteRosterPeriod(scope, periodId) {
       ...scopeFilter(scope),
     })
     if (!period) throw httpError('תקופת הסידור לא נמצאה', 404)
-    if (!['draft', 'computing', 'ready'].includes(period.status)) {
+    if (period.status === 'published') {
       throw httpError(
-        'ניתן לבטל רק טיוטה / מוכן — לסידור שפורסם השתמשו בארכיון',
+        'הסידור נעול (פורסם) — לא ניתן למחוק. העבירו לארכיון אם צריך',
         409,
       )
+    }
+    if (period.status === 'archived') {
+      throw httpError('סידור בארכיון לא נמחק מכאן', 409)
     }
     await db.collection(COLLECTIONS.assignments).deleteMany({
       ...scopeFilter(scope),

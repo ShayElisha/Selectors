@@ -2,11 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   fetchRosterCoverageRemote,
   fetchRosterPoolWorkersRemote,
-  fetchRosterRolesRemote,
   saveRosterCoverageRemote,
   type RosterCoverageRule,
   type RosterDepartment,
-  type RosterRole,
 } from '../api'
 import { useApp } from '../context/AppContext'
 import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
@@ -89,7 +87,8 @@ export function RosterCoveragePage() {
   const [dateTo, setDateTo] = useState('')
   const [selectedShifts, setSelectedShifts] = useState<string[]>([])
   const [selectedRoles, setSelectedRoles] = useState<string[]>([])
-  const [roles, setRoles] = useState<RosterRole[]>([])
+  /** Role / certification names from the selected department's catalog. */
+  const [roleNames, setRoleNames] = useState<string[]>([])
   const [requiredCount, setRequiredCount] = useState(2)
   const [preferredCount, setPreferredCount] = useState('')
   const [note, setNote] = useState('')
@@ -105,22 +104,20 @@ export function RosterCoveragePage() {
     let cancelled = false
     void (async () => {
       try {
-        const [pool, roleData] = await Promise.all([
-          fetchRosterPoolWorkersRemote(department),
-          fetchRosterRolesRemote(department),
-        ])
+        const pool = await fetchRosterPoolWorkersRemote(department)
         if (cancelled) return
         setPoolModels(pool.shiftModels || [])
-        setRoles(roleData.items)
+        const catalog = Array.isArray(pool.certificationsCatalog)
+          ? pool.certificationsCatalog
+          : []
+        setRoleNames(catalog)
         setSelectedRoles((prev) =>
-          prev.filter((name) =>
-            roleData.items.some((r) => r.name === name),
-          ),
+          prev.filter((name) => catalog.includes(name)),
         )
       } catch {
         if (!cancelled) {
           setPoolModels([])
-          setRoles([])
+          setRoleNames([])
         }
       }
     })()
@@ -423,27 +420,29 @@ export function RosterCoveragePage() {
         </div>
 
         <div className="mb-4 space-y-2">
-          <FieldLabel>תפקידים נדרשים (אופציונלי)</FieldLabel>
-          {roles.length === 0 ? (
+          <FieldLabel>
+            תפקידים נדרשים (מקטלוג {rosterDepartmentLabel(department)})
+          </FieldLabel>
+          {roleNames.length === 0 ? (
             <p className="text-[12px] text-ink-soft">
-              אין תפקידים למחלקה — הגדירו ב«תפקידים».
+              אין הסמכות/תפקידים במחלקה זו — הגדירו בקטלוג ההסמכות של המחלקה.
             </p>
           ) : (
             <div className="flex flex-wrap gap-2">
-              {roles.map((role) => {
-                const on = selectedRoles.includes(role.name)
+              {roleNames.map((name) => {
+                const on = selectedRoles.includes(name)
                 return (
                   <button
-                    key={role.id}
+                    key={name}
                     type="button"
                     className={`rounded-xl border px-3 py-2 text-sm ${
                       on
                         ? 'border-brand bg-brand/10 font-semibold text-brand'
                         : 'border-line/70 text-ink-soft'
                     }`}
-                    onClick={() => toggleRole(role.name)}
+                    onClick={() => toggleRole(name)}
                   >
-                    {role.name}
+                    {name}
                   </button>
                 )
               })}

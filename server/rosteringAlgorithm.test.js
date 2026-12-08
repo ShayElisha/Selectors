@@ -76,6 +76,81 @@ describe('generateRoster', () => {
     ).toBe(true)
   })
 
+  it('skips manager-only staff and keeps dual-role workers', () => {
+    const result = generateRoster({
+      fromDate: '2026-12-07',
+      toDate: '2026-12-07',
+      workers: [
+        { id: 'mgr', fullName: 'מנהל בלבד', status: 'active', isManager: true, isInspector: false },
+        { id: 'both', fullName: 'מנהל ועובד', status: 'active', isManager: true, isInspector: true },
+        { id: 'w', fullName: 'עובד', status: 'active', isInspector: true },
+      ],
+      shiftModels,
+      coverageRules: [
+        { weekday: 1, shiftModelId: 'morning', requiredCount: 5 },
+      ],
+      availability: [],
+      lockedAssignments: [],
+      params: { minRestHours: 0, maxShiftsPerWeek: 7 },
+    })
+    const ids = new Set(result.assignments.map((a) => a.workerId))
+    expect(ids.has('mgr')).toBe(false)
+    expect(ids.has('both')).toBe(true)
+    expect(ids.has('w')).toBe(true)
+  })
+
+  it('fills every required slot across all shifts without holes', () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({
+      id: `w${i + 1}`,
+      fullName: `ע${i + 1}`,
+      status: 'active',
+      isInspector: true,
+      certifications: [],
+    }))
+    const result = generateRoster({
+      fromDate: '2026-12-07',
+      toDate: '2026-12-13',
+      workers: many,
+      shiftModels,
+      coverageRules: [
+        {
+          weekdays: [0, 1, 2, 3, 4, 5, 6],
+          shiftModelId: 'morning',
+          requiredCount: 2,
+        },
+        {
+          weekdays: [0, 1, 2, 3, 4, 5, 6],
+          shiftModelId: 'afternoon',
+          requiredCount: 2,
+        },
+      ],
+      availability: [],
+      lockedAssignments: [],
+    })
+    expect(result.report.required).toBe(28)
+    expect(result.report.filled).toBe(28)
+    expect(result.report.coveragePct).toBe(100)
+    expect(result.report.warnings).toEqual([])
+    for (const date of [
+      '2026-12-07',
+      '2026-12-08',
+      '2026-12-09',
+      '2026-12-10',
+      '2026-12-11',
+      '2026-12-12',
+      '2026-12-13',
+    ]) {
+      const morning = result.assignments.filter(
+        (a) => a.date === date && a.shiftModelId === 'morning',
+      )
+      const afternoon = result.assignments.filter(
+        (a) => a.date === date && a.shiftModelId === 'afternoon',
+      )
+      expect(morning.length).toBe(2)
+      expect(afternoon.length).toBe(2)
+    }
+  })
+
   it('keeps locked assignments', () => {
     const locked = [
       {
