@@ -723,19 +723,36 @@ async function revokeStaleWorkerLogins(nextWorkers, prevWorkers, orgId) {
   }
 }
 
+/** True when login/account fields changed — skip untouched workers on save. */
+function loginProfileChanged(worker, prev) {
+  if (!prev) return true;
+  return (
+    Boolean(worker.isManager) !== Boolean(prev.isManager) ||
+    Boolean(worker.isOrgManager) !== Boolean(prev.isOrgManager) ||
+    Boolean(worker.canLogin) !== Boolean(prev.canLogin) ||
+    String(worker.fullName || "") !== String(prev.fullName || "") ||
+    String(worker.phone || "") !== String(prev.phone || "") ||
+    String(worker.email || "") !== String(prev.email || "") ||
+    String(worker.staffKind || "") !== String(prev.staffKind || "") ||
+    String(worker.status || "") !== String(prev.status || "")
+  );
+}
+
 async function syncManagerAccess(workers, orgId, prevWorkers = []) {
   if (!orgId) return;
   const prevById = new Map((prevWorkers || []).map((w) => [w.id, w]));
   for (const worker of workers) {
+    const prev = prevById.get(worker.id);
+    // Avoid N account upserts on every single-worker save (was causing 504s).
+    if (!loginProfileChanged(worker, prev)) continue;
     if (workerLoginRevoked(worker)) {
-      if (workerHadLogin(prevById.get(worker.id)) || worker.phone) {
+      if (workerHadLogin(prev) || worker.phone) {
         await disableWorkerAccount(orgId, worker.id, worker.phone);
       }
       continue;
     }
     const role = accountRoleForWorker(worker);
     if (!role || !worker.phone) continue;
-    const prev = prevById.get(worker.id);
     const isOrgManager = nextOrgManagerFlag(worker, prev);
     await upsertManagerAccount({
       orgId,
