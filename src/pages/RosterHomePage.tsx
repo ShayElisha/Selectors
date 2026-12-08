@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarRange, Plus, Sparkles } from 'lucide-react'
+import { Archive, Plus, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import {
   deleteRosterPeriodRemote,
@@ -85,6 +85,12 @@ export function RosterHomePage() {
     [items, department],
   )
 
+  const activeItems = useMemo(
+    () =>
+      items.filter((p) => p.status !== 'archived').slice(0, 8),
+    [items],
+  )
+
   const applyPresetRange = (preset: 'thisWeek' | 'nextWeek' | 'twoWeeks') => {
     const start = todayISO()
     if (preset === 'thisWeek') {
@@ -148,7 +154,7 @@ export function RosterHomePage() {
 
   const deleteUnlockedPeriod = async (period: RosterPeriod) => {
     if (period.status === 'published' || period.status === 'archived') {
-      notify.error('סידור נעול (פורסם) — לא ניתן למחוק')
+      notify.error('סידור נעול (פורסם) — לא ניתן למחוק מכאן')
       return
     }
     if (!confirm(`למחוק את הסידור «${period.name}»? השיבוצים יימחקו.`)) return
@@ -168,7 +174,7 @@ export function RosterHomePage() {
     <div className="space-y-4">
       <SectionCard
         title="סידור משמרות"
-        subtitle="בחרו מחלקה וטווח תאריכים ליצירת סידור — טיוטה אחת בלבד לכל מחלקה, בלי טווחים חופפים"
+        subtitle="בחרו מחלקה וטווח תאריכים — טיוטה אחת בלבד לכל מחלקה"
       >
         <div className="mb-3 grid gap-3 sm:grid-cols-[minmax(10rem,14rem)_auto_auto] sm:items-end">
           <div>
@@ -217,6 +223,7 @@ export function RosterHomePage() {
             />
           </div>
         </div>
+
         {!openDraft ? (
           <div className="mb-3 flex flex-wrap gap-2">
             <button
@@ -242,6 +249,7 @@ export function RosterHomePage() {
             </button>
           </div>
         ) : null}
+
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -264,44 +272,8 @@ export function RosterHomePage() {
               מחיקת טיוטה
             </button>
           ) : null}
-          <Link to="/roster/week" className="ui-btn ui-btn-ghost gap-2">
-            <CalendarRange className="size-4" aria-hidden />
-            לוח שבועי
-          </Link>
-          <Link to="/roster/coverage" className="ui-btn ui-btn-ghost">
-            דרישות משמרת
-          </Link>
-          <Link to="/roster/my-shifts" className="ui-btn ui-btn-ghost">
-            המשמרות שלי
-          </Link>
-          <Link to="/roster/roles" className="ui-btn ui-btn-ghost">
-            הסמכות
-          </Link>
-          <Link to="/roster/availability" className="ui-btn ui-btn-ghost">
-            אילוצים
-          </Link>
-          <Link to="/roster/vacation" className="ui-btn ui-btn-ghost">
-            חופשה
-          </Link>
-          <Link to="/roster/history" className="ui-btn ui-btn-ghost">
-            היסטוריה
-          </Link>
-          <Link to="/roster/swaps" className="ui-btn ui-btn-ghost">
-            בקשות
-          </Link>
-          <Link to="/roster/settings" className="ui-btn ui-btn-ghost">
-            הגדרות אלגוריתם
-          </Link>
-          <Link to="/workers" className="ui-btn ui-btn-ghost">
-            עובדים
-          </Link>
-          <Link to="/shift-models" className="ui-btn ui-btn-ghost">
-            משמרות
-          </Link>
-          <Link to="/roster/periods" className="ui-btn ui-btn-ghost">
-            תקופות
-          </Link>
         </div>
+
         {openDraft ? (
           <p className="mt-3 text-[12px] text-ink-soft">
             טיוטה פתוחה: {openDraft.name} ({openDraft.fromDate}–
@@ -310,17 +282,26 @@ export function RosterHomePage() {
         ) : null}
       </SectionCard>
 
-      <SectionCard title="תקופות אחרונות">
+      <SectionCard
+        title="סידורים פעילים"
+        subtitle="טיוטות, מוכנים ופורסמו"
+        actions={
+          <Link to="/roster/history" className="ui-btn ui-btn-ghost gap-1.5">
+            <Archive className="size-4" aria-hidden />
+            ארכיון
+          </Link>
+        }
+      >
         {loading ? (
           <p className="text-sm text-ink-soft">טוען…</p>
-        ) : items.length === 0 ? (
+        ) : activeItems.length === 0 ? (
           <EmptyState
             title="עדיין אין תקופות סידור"
-            text="בחרו מחלקה, צרו שבוע חדש והגדירו דרישות משמרת לפני הרצת האלגוריתם."
+            text="בחרו מחלקה וצרו סידור חדש. דרישות משמרת והגדרות נמצאות בתפריט הצד."
           />
         ) : (
           <ul className="space-y-2">
-            {items.slice(0, 8).map((period) => (
+            {activeItems.map((period) => (
               <li
                 key={period.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/70 bg-card px-3 py-3"
@@ -346,8 +327,7 @@ export function RosterHomePage() {
                     ) : null}
                     {STATUS_LABEL[period.status]}
                   </span>
-                  {period.status !== 'published' &&
-                  period.status !== 'archived' ? (
+                  {period.status !== 'published' ? (
                     <button
                       type="button"
                       className="ui-btn ui-btn-ghost"

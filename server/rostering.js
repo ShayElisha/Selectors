@@ -1795,6 +1795,85 @@ export async function archiveRosterPeriod(scope, periodId, actor) {
   }
 }
 
+/**
+ * Permanently delete a period of any status (archive danger zone).
+ * Removes assignments + versions for that period.
+ */
+export async function purgeRosterPeriod(scope, periodId, actor) {
+  assertRosteringScope(scope)
+  try {
+    const db = await getDb('rostering')
+    const period = await db.collection(COLLECTIONS.periods).findOne({
+      _id: `${scope.orgId}:rostering:${periodId}`,
+      ...scopeFilter(scope),
+    })
+    if (!period) throw httpError('תקופת הסידור לא נמצאה', 404)
+    const id = String(periodId)
+    await db.collection(COLLECTIONS.assignments).deleteMany({
+      ...scopeFilter(scope),
+      periodId: id,
+    })
+    await db.collection(COLLECTIONS.versions).deleteMany({
+      ...scopeFilter(scope),
+      periodId: id,
+    })
+    await db.collection(COLLECTIONS.periods).deleteOne({ _id: period._id })
+    await writeAudit(scope, {
+      action: 'purge_period',
+      actor,
+      periodId: id,
+      details: { name: period.name, status: period.status },
+    })
+    const revision = await bumpRevision(scope)
+    return { revision, ok: true, id }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+/**
+ * Wipe all roster shift data for the org (periods / assignments / versions / swaps).
+ * Keeps coverage rules, roles, availability and algorithm settings.
+ */
+export async function resetRosterShifts(scope, actor, body = {}) {
+  assertRosteringScope(scope)
+  const confirm = String(body?.confirm || '').trim()
+  if (confirm !== 'איפוס') {
+    throw httpError('נא להקליד «איפוס» לאישור', 400)
+  }
+  try {
+    const db = await getDb('rostering')
+    const filter = scopeFilter(scope)
+    const [periods, assignments, versions, swaps] = await Promise.all([
+      db.collection(COLLECTIONS.periods).countDocuments(filter),
+      db.collection(COLLECTIONS.assignments).countDocuments(filter),
+      db.collection(COLLECTIONS.versions).countDocuments(filter),
+      db.collection(COLLECTIONS.swaps).countDocuments(filter),
+    ])
+    await Promise.all([
+      db.collection(COLLECTIONS.assignments).deleteMany(filter),
+      db.collection(COLLECTIONS.versions).deleteMany(filter),
+      db.collection(COLLECTIONS.swaps).deleteMany(filter),
+      db.collection(COLLECTIONS.periods).deleteMany(filter),
+    ])
+    await writeAudit(scope, {
+      action: 'reset_shifts',
+      actor,
+      details: { periods, assignments, versions, swaps },
+    })
+    const revision = await bumpRevision(scope)
+    return {
+      revision,
+      ok: true,
+      deleted: { periods, assignments, versions, swaps },
+    }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
 function actorWorkerId(actor) {
   return String(actor?.id || actor?.workerId || '').trim()
 }

@@ -69,6 +69,8 @@ import {
   listRosterSwaps,
   listRosterVersions,
   publishRosterPeriod,
+  purgeRosterPeriod,
+  resetRosterShifts,
   restoreRosterVersion,
   saveCoverageRules,
   saveRosterAssignments,
@@ -1664,6 +1666,24 @@ app.delete('/api/roster/periods/:id', async (req, res) => {
   try {
     const { scope } = await scopeForRequest(req)
     res.json(await deleteRosterPeriod(scope, req.params.id))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/periods/:id/purge', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(await purgeRosterPeriod(scope, req.params.id, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/reset', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(await resetRosterShifts(scope, actor, req.body || {}))
   } catch (err) {
     sendError(res, err)
   }

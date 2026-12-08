@@ -99,7 +99,7 @@ const ROSTER_DAILY: NavItem[] = [
   { id: 'rosterMyShifts', label: 'המשמרות שלי', icon: CalendarRange },
   { id: 'rosterWeek', label: 'לוח שבועי', icon: CalendarRange },
   { id: 'rosterSwaps', label: 'בקשות', icon: ArrowLeftRight },
-  { id: 'rosterHistory', label: 'היסטוריה', icon: History },
+  { id: 'rosterHistory', label: 'ארכיון', icon: History },
 ]
 
 const ROSTER_MANAGE: NavItem[] = [

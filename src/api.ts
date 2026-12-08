@@ -1787,6 +1787,33 @@ export function deleteRosterPeriodRemote(
   })
 }
 
+/** Permanently delete a period of any status (archive danger zone). */
+export function purgeRosterPeriodRemote(
+  id: string,
+): Promise<{ revision: number; ok: boolean; id: string }> {
+  return request(`/api/roster/periods/${encodeURIComponent(id)}/purge`, {
+    method: 'POST',
+    body: '{}',
+  })
+}
+
+/** Wipe all roster shift periods/assignments (typed confirm: איפוס). */
+export function resetRosterShiftsRemote(confirm: string): Promise<{
+  revision: number
+  ok: boolean
+  deleted: {
+    periods: number
+    assignments: number
+    versions: number
+    swaps: number
+  }
+}> {
+  return request('/api/roster/reset', {
+    method: 'POST',
+    body: JSON.stringify({ confirm }),
+  })
+}
+
 export function fetchRosterSwapsRemote(): Promise<{
   revision: number
   items: RosterSwapRequest[]
