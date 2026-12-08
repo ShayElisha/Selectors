@@ -10,6 +10,7 @@ import {
   normalizeRosterDepartment,
   enabledRosterDepartments,
   rosterDepartmentLabel,
+  type RosterDepartment,
 } from '../lib/rosterDepartments'
 import { notify } from '../lib/notify'
 
@@ -23,7 +24,7 @@ export function RosterWorkersPage() {
     () => enabledRosterDepartments(user?.modules),
     [user?.modules],
   )
-  const [filter, setFilter] = useState<'all' | Dept>('all')
+  const [filter, setFilter] = useState<'all' | RosterDepartment>('all')
   const [items, setItems] = useState<RosterPoolWorker[]>([])
   const [loading, setLoading] = useState(true)
 
