@@ -66,6 +66,8 @@ import { RosterAvailabilityPage } from './pages/RosterAvailabilityPage'
 import { RosterWeekPage } from './pages/RosterWeekPage'
 import { RosterSwapsPage } from './pages/RosterSwapsPage'
 import { RosterWorkersPage } from './pages/RosterWorkersPage'
+import { RosterHistoryPage } from './pages/RosterHistoryPage'
+import { RosterRolesPage } from './pages/RosterRolesPage'
 import { isAppPath } from './routes'
 
 /** Position-assignment surfaces — blocked in the shift-scheduling module. */
@@ -80,7 +82,6 @@ const ROSTERING_BLOCKED_PREFIXES = [
   '/analytics',
   '/reports',
   '/audit',
-  '/history',
   '/cancellations',
   '/equipment',
   '/handoff',
@@ -109,6 +110,12 @@ function WorkersRouter() {
     return <RosterWorkersPage />
   }
   return <WorkersPage />
+}
+
+function HistoryRouter() {
+  const { module } = useApp()
+  if (module === 'rostering') return <RosterHistoryPage />
+  return <HistoryPage />
 }
 
 function RosteringRouteGuard({ children }: { children: ReactNode }) {
@@ -209,7 +216,7 @@ function ProtectedShell() {
           <Route path="analytics" element={<AnalyticsPage />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="audit" element={<AuditPage />} />
-          <Route path="history" element={<HistoryPage />} />
+          <Route path="history" element={<HistoryRouter />} />
           <Route path="history/:shiftId" element={<HistoryPage />} />
           <Route path="cancellations" element={<CancellationsPage />} />
           <Route path="equipment" element={<EquipmentRequestsPage />} />
@@ -222,7 +229,12 @@ function ProtectedShell() {
           <Route path="roster/availability" element={<RosterAvailabilityPage />} />
           <Route path="roster/week" element={<RosterWeekPage />} />
           <Route path="roster/swaps" element={<RosterSwapsPage />} />
-          <Route path="history-matrix" element={<Navigate to="/history" replace />} />
+          <Route path="roster/history" element={<RosterHistoryPage />} />
+          <Route path="roster/roles" element={<RosterRolesPage />} />
+          <Route
+            path="history-matrix"
+            element={<Navigate to="/history" replace />}
+          />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </RosteringRouteGuard>

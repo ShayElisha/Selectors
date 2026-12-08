@@ -37,6 +37,45 @@ describe('generateRoster', () => {
     }
   })
 
+  it('supports multi-weekday and date-range coverage', () => {
+    const result = generateRoster({
+      fromDate: '2026-12-07',
+      toDate: '2026-12-10',
+      workers,
+      shiftModels,
+      coverageRules: [
+        {
+          weekdays: [1, 2, 3],
+          shiftModelId: 'morning',
+          requiredCount: 1,
+        },
+        {
+          dateFrom: '2026-12-09',
+          dateTo: '2026-12-10',
+          shiftModelId: 'afternoon',
+          requiredCount: 1,
+        },
+      ],
+      availability: [],
+      lockedAssignments: [],
+      params: { minRestHours: 0, maxShiftsPerWeek: 7 },
+    })
+    // 3 morning days (Mon–Wed) + 2 afternoon days in range
+    expect(result.report.required).toBe(5)
+    const mornings = result.assignments.filter((a) => a.shiftModelId === 'morning')
+    const afternoons = result.assignments.filter(
+      (a) => a.shiftModelId === 'afternoon',
+    )
+    expect(mornings.length).toBe(3)
+    expect(afternoons.length).toBe(2)
+    expect(
+      afternoons.every((a) => a.date >= '2026-12-09' && a.date <= '2026-12-10'),
+    ).toBe(true)
+    expect(
+      mornings.every((a) => ['2026-12-07', '2026-12-08', '2026-12-09'].includes(a.date)),
+    ).toBe(true)
+  })
+
   it('keeps locked assignments', () => {
     const locked = [
       {

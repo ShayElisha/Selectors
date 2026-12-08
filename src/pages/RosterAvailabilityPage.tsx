@@ -2,11 +2,20 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   deleteRosterAvailabilityRemote,
   fetchRosterAvailabilityRemote,
+  fetchRosterPoolWorkersRemote,
   upsertRosterAvailabilityRemote,
   type RosterAvailability,
+  type RosterDepartment,
+  type RosterPoolWorker,
 } from '../api'
 import { useApp } from '../context/AppContext'
 import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
+import {
+  ROSTER_DEPARTMENTS,
+  normalizeRosterDepartment,
+  rosterDepartmentLabel,
+  type RosterDepartment as Dept,
+} from '../lib/rosterDepartments'
 import { notify } from '../lib/notify'
 
 const KINDS: { id: RosterAvailability['kind']; label: string }[] = [
@@ -16,15 +25,21 @@ const KINDS: { id: RosterAvailability['kind']; label: string }[] = [
   { id: 'must_work', label: 'חייב לעבוד' },
 ]
 
+function enabledDepartments(modules: Record<string, boolean> | undefined): Dept[] {
+  return ROSTER_DEPARTMENTS.filter((id) => {
+    if (id === 'rostering') return true
+    return Boolean(modules?.[id])
+  })
+}
+
 export function RosterAvailabilityPage() {
-  const { data } = useApp()
-  const workers = useMemo(
-    () =>
-      data.workers.filter(
-        (w) => w.status !== 'inactive' && w.status !== 'archived',
-      ),
-    [data.workers],
+  const { user } = useApp()
+  const departments = useMemo(
+    () => enabledDepartments(user?.modules),
+    [user?.modules],
   )
+  const [department, setDepartment] = useState<RosterDepartment>('rostering')
+  const [workers, setWorkers] = useState<RosterPoolWorker[]>([])
   const [items, setItems] = useState<RosterAvailability[]>([])
   const [workerId, setWorkerId] = useState('')
   const [date, setDate] = useState('')
@@ -32,8 +47,35 @@ export function RosterAvailabilityPage() {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (!workerId && workers[0]) setWorkerId(workers[0].id)
-  }, [workers, workerId])
+    if (!departments.includes(department) && departments[0]) {
+      setDepartment(departments[0])
+    }
+  }, [departments, department])
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const data = await fetchRosterPoolWorkersRemote(department)
+        if (cancelled) return
+        setWorkers(data.items)
+        setWorkerId((prev) =>
+          data.items.some((w) => w.id === prev)
+            ? prev
+            : data.items[0]?.id || '',
+        )
+      } catch (e) {
+        if (!cancelled) {
+          notify.error(
+            e instanceof Error ? e.message : 'טעינת עובדים מהמחלקה נכשלה',
+          )
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [department])
 
   const reload = async () => {
     try {
@@ -47,6 +89,9 @@ export function RosterAvailabilityPage() {
   useEffect(() => {
     void reload()
   }, [])
+
+  const nameOf = (id: string) =>
+    workers.find((w) => w.id === id)?.fullName || id
 
   const add = async () => {
     if (!workerId || !date) {
@@ -81,8 +126,25 @@ export function RosterAvailabilityPage() {
     <div className="space-y-4">
       <SectionCard
         title="זמינות עובדים"
-        subtitle="חסימות והעדפות שהאלגוריתם מתחשב בהן"
+        subtitle="עובדים נמשכים ממסד הנתונים של המחלקה שנבחרה"
       >
+        <div className="mb-3 max-w-xs">
+          <FieldLabel htmlFor="av-dept">מחלקה</FieldLabel>
+          <select
+            id="av-dept"
+            className="ui-field"
+            value={department}
+            onChange={(e) =>
+              setDepartment(normalizeRosterDepartment(e.target.value))
+            }
+          >
+            {departments.map((id) => (
+              <option key={id} value={id}>
+                {rosterDepartmentLabel(id)}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
           <div>
             <FieldLabel htmlFor="av-worker">עובד</FieldLabel>
@@ -92,11 +154,15 @@ export function RosterAvailabilityPage() {
               value={workerId}
               onChange={(e) => setWorkerId(e.target.value)}
             >
-              {workers.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.fullName}
-                </option>
-              ))}
+              {workers.length === 0 ? (
+                <option value="">אין עובדים במחלקה</option>
+              ) : (
+                workers.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.fullName}
+                  </option>
+                ))
+              )}
             </select>
           </div>
           <div>
@@ -129,7 +195,7 @@ export function RosterAvailabilityPage() {
           <button
             type="button"
             className="ui-btn ui-btn-primary"
-            disabled={busy}
+            disabled={busy || !workerId}
             onClick={() => void add()}
           >
             הוספה
@@ -139,7 +205,7 @@ export function RosterAvailabilityPage() {
 
       <SectionCard title="רשומות">
         {items.length === 0 ? (
-          <EmptyState title="אין רשומות זמינות" text="הוסיפו חסימה או העדפה." />
+          <EmptyState title="אין רשומות זמינות" text="הוסיפו חסימה או העדפה למעלה." />
         ) : (
           <ul className="space-y-2">
             {items.map((item) => (
@@ -148,11 +214,7 @@ export function RosterAvailabilityPage() {
                 className="flex items-center justify-between gap-3 rounded-xl border border-line/70 px-3 py-2 text-sm"
               >
                 <span>
-                  {workers.find((w) => w.id === item.workerId)?.fullName ||
-                    item.workerId}
-                  {' · '}
-                  {item.date}
-                  {' · '}
+                  {nameOf(item.workerId)} · {item.date} ·{' '}
                   {KINDS.find((k) => k.id === item.kind)?.label || item.kind}
                 </span>
                 <button

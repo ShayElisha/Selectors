@@ -2,16 +2,22 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   fetchRosterPeriodRemote,
+  fetchRosterPoolWorkersRemote,
   generateRosterPeriodRemote,
   publishRosterPeriodRemote,
   saveRosterAssignmentsRemote,
   type RosterAssignment,
   type RosterPeriod,
+  type RosterPoolWorker,
   type RosterReport,
 } from '../api'
 import { useApp } from '../context/AppContext'
 import { EmptyState, Ltr, SectionCard } from '../components/ui'
-import { resolveShiftModels } from '../lib/shiftModels'
+import { defaultShiftModels, resolveShiftModels } from '../lib/shiftModels'
+import {
+  normalizeRosterDepartment,
+  rosterDepartmentLabel,
+} from '../lib/rosterDepartments'
 import { notify } from '../lib/notify'
 
 function dateList(fromDate: string, toDate: string): string[] {
@@ -31,19 +37,39 @@ function dateList(fromDate: string, toDate: string): string[] {
 export function RosterBoardPage() {
   const { periodId = '' } = useParams()
   const { data, module } = useApp()
-  const models = useMemo(
-    () => resolveShiftModels(data.shiftModels, module),
-    [data.shiftModels, module],
-  )
-  const workersById = useMemo(
-    () => new Map(data.workers.map((w) => [w.id, w])),
-    [data.workers],
-  )
 
   const [period, setPeriod] = useState<RosterPeriod | null>(null)
   const [assignments, setAssignments] = useState<RosterAssignment[]>([])
   const [report, setReport] = useState<RosterReport | null>(null)
+  const [poolWorkers, setPoolWorkers] = useState<RosterPoolWorker[]>([])
+  const [poolModels, setPoolModels] = useState<
+    Array<{
+      id: string
+      name: string
+      startMinutes: number
+      endMinutes: number
+      order: number
+    }>
+  >([])
   const [busy, setBusy] = useState(false)
+
+  const department = normalizeRosterDepartment(period?.department)
+  const models = useMemo(() => {
+    if (poolModels.length > 0) return resolveShiftModels(poolModels, department)
+    if (department === 'rostering' || department === module) {
+      return resolveShiftModels(data.shiftModels, module)
+    }
+    return defaultShiftModels(department)
+  }, [poolModels, data.shiftModels, department, module])
+
+  const workersById = useMemo(() => {
+    const map = new Map<string, { fullName: string }>()
+    for (const w of poolWorkers) map.set(w.id, w)
+    for (const w of data.workers) {
+      if (!map.has(w.id)) map.set(w.id, w)
+    }
+    return map
+  }, [data.workers, poolWorkers])
 
   const reload = async () => {
     if (!periodId) return
@@ -52,6 +78,12 @@ export function RosterBoardPage() {
       setPeriod(bundle.period)
       setAssignments(bundle.assignments)
       setReport(bundle.period.lastReport || null)
+      const dept = normalizeRosterDepartment(bundle.period.department)
+      const pool = await fetchRosterPoolWorkersRemote(dept).catch(() => null)
+      if (pool) {
+        setPoolWorkers(pool.items)
+        setPoolModels(pool.shiftModels || [])
+      }
     } catch (e) {
       notify.error(e instanceof Error ? e.message : 'טעינת הלוח נכשלה')
     }
@@ -141,7 +173,7 @@ export function RosterBoardPage() {
     <div className="space-y-4">
       <SectionCard
         title={period.name}
-        subtitle={`${period.fromDate} – ${period.toDate} · ${period.status}`}
+        subtitle={`${rosterDepartmentLabel(period.department)} · ${period.fromDate} – ${period.toDate} · ${period.status}`}
       >
         <div className="flex flex-wrap gap-2">
           <button

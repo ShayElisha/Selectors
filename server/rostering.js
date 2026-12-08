@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { getDb, getMetaCollection, mapDbError } from './db.js'
 import { readState } from './data.js'
+import { getOrganization } from './orgs.js'
 import { generateRoster } from './rosteringAlgorithm.js'
 
 const COLLECTIONS = {
@@ -9,6 +10,7 @@ const COLLECTIONS = {
   coverage: 'coverage_rules',
   availability: 'availability',
   swaps: 'roster_swaps',
+  roles: 'roster_roles',
 }
 
 function httpError(message, status = 400) {
@@ -67,6 +69,13 @@ async function currentRevision(scope) {
   return Number(row?.revision ?? 0)
 }
 
+const ROSTER_DEPARTMENTS = ['selectors', 'inspectors', 'security', 'rostering']
+
+function normalizeDepartment(raw, fallback = 'rostering') {
+  const value = String(raw || '').trim()
+  return ROSTER_DEPARTMENTS.includes(value) ? value : fallback
+}
+
 function normalizePeriod(raw) {
   const fromDate = String(raw?.fromDate || '').trim()
   const toDate = String(raw?.toDate || '').trim()
@@ -74,7 +83,10 @@ function normalizePeriod(raw) {
     throw httpError('טווח תאריכים לא תקין')
   }
   if (fromDate > toDate) throw httpError('תאריך ההתחלה אחרי תאריך הסיום')
-  const name = String(raw?.name || '').trim() || `${fromDate} – ${toDate}`
+  const department = normalizeDepartment(raw?.department)
+  const name =
+    String(raw?.name || '').trim() ||
+    `${departmentLabel(department)} · ${fromDate} – ${toDate}`
   const status = ['draft', 'computing', 'ready', 'published', 'archived'].includes(
     raw?.status,
   )
@@ -83,6 +95,7 @@ function normalizePeriod(raw) {
   return {
     id: String(raw?.id || randomUUID()),
     name,
+    department,
     fromDate,
     toDate,
     status,
@@ -94,30 +107,223 @@ function normalizePeriod(raw) {
   }
 }
 
+function departmentLabel(department) {
+  if (department === 'selectors') return 'סלקטורים'
+  if (department === 'inspectors') return 'בודקים'
+  if (department === 'security') return 'מאבטחים'
+  return 'סידור עבודה'
+}
+
+/** Keep in sync with src/lib/shiftModels.ts defaultShiftModels. */
+function defaultShiftModelsForDepartment(department) {
+  if (department === 'inspectors' || department === 'rostering') {
+    return [
+      {
+        id: 'morning',
+        name: 'בוקר',
+        startMinutes: 6 * 60,
+        endMinutes: 14 * 60 + 30,
+        order: 0,
+      },
+      {
+        id: 'afternoon',
+        name: 'צהריים',
+        startMinutes: 14 * 60 + 30,
+        endMinutes: 21 * 60 + 30,
+        order: 1,
+      },
+      {
+        id: 'night',
+        name: 'לילה',
+        startMinutes: 21 * 60 + 30,
+        endMinutes: 6 * 60,
+        order: 2,
+      },
+    ]
+  }
+  return [
+    {
+      id: 'morning',
+      name: 'בוקר',
+      startMinutes: 6 * 60,
+      endMinutes: 15 * 60,
+      order: 0,
+    },
+    {
+      id: 'afternoonA',
+      name: 'צהריים א',
+      startMinutes: 14 * 60 + 30,
+      endMinutes: 18 * 60 + 30,
+      order: 1,
+    },
+    {
+      id: 'afternoonB',
+      name: 'צהריים ב',
+      startMinutes: 18 * 60,
+      endMinutes: 21 * 60 + 30,
+      order: 2,
+    },
+    {
+      id: 'night',
+      name: 'לילה',
+      startMinutes: 21 * 60,
+      endMinutes: 6 * 60 + 30,
+      order: 3,
+    },
+  ]
+}
+
+function normalizeIsoDate(value, label) {
+  const date = String(value || '').trim()
+  if (!date) return null
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw httpError(`${label} לא תקין`)
+  }
+  return date
+}
+
+function normalizeWeekdays(raw) {
+  const fromArray = Array.isArray(raw?.weekdays)
+    ? raw.weekdays
+    : raw?.weekday != null && raw?.weekday !== ''
+      ? [raw.weekday]
+      : []
+  const days = [
+    ...new Set(
+      fromArray
+        .map((d) => Number(d))
+        .filter((d) => Number.isFinite(d) && d >= 0 && d <= 6),
+    ),
+  ].sort((a, b) => a - b)
+  return days
+}
+
 function normalizeCoverage(raw) {
   const shiftModelId = String(raw?.shiftModelId || '').trim()
   if (!shiftModelId) throw httpError('חסרה משמרת לכלל כיסוי')
   const requiredCount = Math.max(0, Math.round(Number(raw?.requiredCount) || 0))
-  const date = raw?.date ? String(raw.date).trim() : null
-  const weekday =
-    date == null && Number.isFinite(Number(raw?.weekday))
-      ? Number(raw.weekday)
-      : null
-  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    throw httpError('תאריך לכלל כיסוי לא תקין')
+  const preferredCountRaw = Number(raw?.preferredCount)
+  const preferredCount = Number.isFinite(preferredCountRaw)
+    ? Math.max(requiredCount, Math.round(preferredCountRaw))
+    : null
+  const date = normalizeIsoDate(raw?.date, 'תאריך לכלל כיסוי')
+  const dateFrom = normalizeIsoDate(raw?.dateFrom, 'מתאריך לכלל כיסוי')
+  const dateTo = normalizeIsoDate(raw?.dateTo, 'עד תאריך לכלל כיסוי')
+  if (dateFrom && dateTo && dateFrom > dateTo) {
+    throw httpError('טווח התאריכים לכלל כיסוי לא תקין')
   }
-  if (date == null && (weekday < 0 || weekday > 6)) {
-    throw httpError('יום בשבוע לכלל כיסוי לא תקין')
+  const weekdays = normalizeWeekdays(raw)
+  // Legacy single-day fields stay in sync when possible.
+  const weekday =
+    weekdays.length === 1 && !date && !dateFrom && !dateTo
+      ? weekdays[0]
+      : null
+  if (!date && !dateFrom && !dateTo && weekdays.length === 0) {
+    throw httpError('נא לבחור ימים בשבוע או טווח תאריכים')
   }
   return {
     id: String(raw?.id || randomUUID()),
+    department: normalizeDepartment(raw?.department),
     shiftModelId,
     requiredCount,
+    preferredCount,
     date,
+    dateFrom,
+    dateTo,
+    weekdays,
     weekday,
+    note: String(raw?.note || '').trim() || undefined,
     requiredRoleIds: Array.isArray(raw?.requiredRoleIds)
       ? raw.requiredRoleIds.map(String).filter(Boolean)
       : [],
+  }
+}
+
+function coverageMatchesDepartment(row, department) {
+  const rowDept = normalizeDepartment(row?.department)
+  return rowDept === department
+}
+
+function orgEnabledModules(modules) {
+  return {
+    selectors: Boolean(modules?.selectors),
+    inspectors: Boolean(modules?.inspectors),
+    security: Boolean(modules?.security),
+    rostering: Boolean(modules?.rostering),
+  }
+}
+
+/**
+ * Pull active workers (+ shift models) from the department's own Mongo DB.
+ * When department is omitted, unions all enabled department databases.
+ */
+export async function listRosterPoolWorkers(scope, query = {}) {
+  assertRosteringScope(scope)
+  try {
+    const org = await getOrganization(scope.orgId)
+    if (!org) throw httpError('הארגון לא נמצא', 404)
+    const enabled = orgEnabledModules(org.modules)
+    const requested = query.department
+      ? normalizeDepartment(query.department)
+      : null
+    const modules = requested
+      ? [requested]
+      : ROSTER_DEPARTMENTS.filter(
+          (mod) => mod === 'rostering' || enabled[mod],
+        )
+
+    const workers = []
+    const seen = new Set()
+    let shiftModels = []
+
+    for (const mod of modules) {
+      if (mod !== 'rostering' && !enabled[mod] && mod !== requested) continue
+      let state
+      try {
+        state = await readState({ orgId: scope.orgId, module: mod })
+      } catch (err) {
+        console.error(`[rostering] failed reading workers from ${mod}`, err)
+        continue
+      }
+      if (modules.length === 1 || requested) {
+        shiftModels = Array.isArray(state.shiftModels) ? state.shiftModels : []
+      }
+      for (const worker of state.workers || []) {
+        if (worker.status === 'inactive' || worker.status === 'archived') continue
+        const id = String(worker.id || '').trim()
+        if (!id || seen.has(id)) continue
+        seen.add(id)
+        workers.push({
+          ...worker,
+          id,
+          fullName: String(worker.fullName || '').trim(),
+          phone: String(worker.phone || '').trim(),
+          sourceModule: mod,
+          certifications: Array.isArray(worker.certifications)
+            ? worker.certifications.filter(Boolean)
+            : [],
+        })
+      }
+    }
+
+    workers.sort((a, b) =>
+      String(a.fullName || '').localeCompare(String(b.fullName || ''), 'he'),
+    )
+
+    return {
+      revision: await currentRevision(scope),
+      department: requested,
+      shiftModels:
+        shiftModels.length > 0
+          ? shiftModels
+          : requested
+            ? defaultShiftModelsForDepartment(requested)
+            : [],
+      items: workers,
+    }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
   }
 }
 
@@ -184,9 +390,19 @@ export async function listRosterPeriods(scope) {
 export async function upsertRosterPeriod(scope, body, actor) {
   assertRosteringScope(scope)
   try {
-    const period = normalizePeriod(body)
-    period.updatedBy = actor?.fullName || actor?.id || 'מנהל'
     const db = await getDb('rostering')
+    const existingId = body?.id ? String(body.id) : ''
+    const existing = existingId
+      ? await db
+          .collection(COLLECTIONS.periods)
+          .findOne({ _id: `${scope.orgId}:rostering:${existingId}` })
+      : null
+    const period = normalizePeriod({
+      ...strip(existing || {}),
+      ...body,
+      department: body?.department ?? existing?.department,
+    })
+    period.updatedBy = actor?.fullName || actor?.id || 'מנהל'
     await db
       .collection(COLLECTIONS.periods)
       .replaceOne(
@@ -292,12 +508,23 @@ export async function listCoverageRules(scope) {
 export async function saveCoverageRules(scope, body) {
   assertRosteringScope(scope)
   try {
-    const items = (Array.isArray(body?.items) ? body.items : []).map(
-      normalizeCoverage,
+    const department = normalizeDepartment(body?.department)
+    const items = (Array.isArray(body?.items) ? body.items : []).map((row) =>
+      normalizeCoverage({ ...row, department }),
     )
     const db = await getDb('rostering')
     const col = db.collection(COLLECTIONS.coverage)
-    await col.deleteMany(scopeFilter(scope))
+    // Replace only this department's rules; keep other departments intact.
+    const removeFilter = {
+      ...scopeFilter(scope),
+      $or: [
+        { department },
+        ...(department === 'rostering'
+          ? [{ department: { $exists: false } }, { department: null }]
+          : []),
+      ],
+    }
+    await col.deleteMany(removeFilter)
     if (items.length > 0) {
       await col.insertMany(
         items.map((row) => stamp(row, scope)),
@@ -305,7 +532,8 @@ export async function saveCoverageRules(scope, body) {
       )
     }
     const revision = await bumpRevision(scope)
-    return { revision, items }
+    const all = await col.find(scopeFilter(scope)).toArray()
+    return { revision, items: all.map(strip), department }
   } catch (err) {
     if (err.status) throw err
     throw mapDbError(err, 'rostering')
@@ -386,11 +614,10 @@ export async function generateRosterPeriod(scope, periodId, body = {}, actor) {
       { $set: { status: 'computing', updatedAt: new Date().toISOString() } },
     )
 
-    const state = await readState(scope)
-    const coverage = await db
-      .collection(COLLECTIONS.coverage)
-      .find(scopeFilter(scope))
-      .toArray()
+    const department = normalizeDepartment(periodDoc.department)
+    const coverage = (
+      await db.collection(COLLECTIONS.coverage).find(scopeFilter(scope)).toArray()
+    ).filter((row) => coverageMatchesDepartment(row, department))
     const availability = await db
       .collection(COLLECTIONS.availability)
       .find({
@@ -408,36 +635,25 @@ export async function generateRosterPeriod(scope, periodId, body = {}, actor) {
       ? existing.filter((row) => row.locked).map(strip)
       : []
 
+    // Workers + shift models come from that department's Mongo (not rostering DB).
+    const pool = await listRosterPoolWorkers(scope, { department })
+    const workers = pool.items
+    if (workers.length === 0) {
+      throw httpError(
+        `אין עובדים פעילים במחלקת ${departmentLabel(department)} לסידור`,
+      )
+    }
+
+    const shiftModels =
+      Array.isArray(pool.shiftModels) && pool.shiftModels.length > 0
+        ? pool.shiftModels
+        : defaultShiftModelsForDepartment(department)
+
     const result = generateRoster({
       fromDate: periodDoc.fromDate,
       toDate: periodDoc.toDate,
-      workers: state.workers || [],
-      shiftModels:
-        Array.isArray(state.shiftModels) && state.shiftModels.length > 0
-          ? state.shiftModels
-          : [
-              {
-                id: 'morning',
-                name: 'בוקר',
-                startMinutes: 360,
-                endMinutes: 870,
-                order: 0,
-              },
-              {
-                id: 'afternoon',
-                name: 'צהריים',
-                startMinutes: 870,
-                endMinutes: 1290,
-                order: 1,
-              },
-              {
-                id: 'night',
-                name: 'לילה',
-                startMinutes: 1290,
-                endMinutes: 360,
-                order: 2,
-              },
-            ],
+      workers,
+      shiftModels,
       coverageRules: coverage.map(strip),
       availability: availability.map(strip),
       lockedAssignments: locked,
@@ -621,6 +837,131 @@ export async function updateRosterSwap(scope, id, body, actor) {
       .replaceOne({ _id: existing._id }, stamp(next, scope))
     const revision = await bumpRevision(scope)
     return { revision, item: next }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+function normalizeRole(raw) {
+  const name = String(raw?.name || '').trim()
+  if (!name) throw httpError('שם תפקיד חסר')
+  if (name.length > 80) throw httpError('שם תפקיד ארוך מדי')
+  return {
+    id: String(raw?.id || randomUUID()),
+    department: normalizeDepartment(raw?.department),
+    name,
+    note: String(raw?.note || '').trim() || undefined,
+    updatedAt: new Date().toISOString(),
+  }
+}
+
+export async function listRosterRoles(scope, query = {}) {
+  assertRosteringScope(scope)
+  try {
+    const db = await getDb('rostering')
+    const filter = { ...scopeFilter(scope) }
+    if (query.department) {
+      filter.department = normalizeDepartment(query.department)
+    }
+    const rows = await db
+      .collection(COLLECTIONS.roles)
+      .find(filter)
+      .sort({ name: 1 })
+      .toArray()
+    return {
+      revision: await currentRevision(scope),
+      items: rows.map(strip),
+    }
+  } catch (err) {
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+export async function saveRosterRoles(scope, body) {
+  assertRosteringScope(scope)
+  try {
+    const department = normalizeDepartment(body?.department)
+    const items = (Array.isArray(body?.items) ? body.items : []).map((row) =>
+      normalizeRole({ ...row, department }),
+    )
+    // Role names must be unique within a department.
+    const names = new Set()
+    for (const row of items) {
+      const key = row.name.toLowerCase()
+      if (names.has(key)) {
+        throw httpError(`תפקיד כפול במחלקה: ${row.name}`)
+      }
+      names.add(key)
+    }
+    const db = await getDb('rostering')
+    const col = db.collection(COLLECTIONS.roles)
+    await col.deleteMany({ ...scopeFilter(scope), department })
+    if (items.length > 0) {
+      await col.insertMany(
+        items.map((row) => stamp(row, scope)),
+        { ordered: false },
+      )
+    }
+    const revision = await bumpRevision(scope)
+    const all = await col.find(scopeFilter(scope)).sort({ name: 1 }).toArray()
+    return { revision, items: all.map(strip), department }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+/** Published / archived periods for the history screen. */
+export async function listRosterHistory(scope, query = {}) {
+  assertRosteringScope(scope)
+  try {
+    const db = await getDb('rostering')
+    const filter = {
+      ...scopeFilter(scope),
+      status: { $in: ['published', 'archived', 'ready'] },
+    }
+    if (query.department) {
+      filter.department = normalizeDepartment(query.department)
+    }
+    const rows = await db
+      .collection(COLLECTIONS.periods)
+      .find(filter)
+      .sort({ toDate: -1, publishedAt: -1 })
+      .limit(100)
+      .toArray()
+    return {
+      revision: await currentRevision(scope),
+      items: rows.map(strip),
+    }
+  } catch (err) {
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+export async function archiveRosterPeriod(scope, periodId, actor) {
+  assertRosteringScope(scope)
+  try {
+    const db = await getDb('rostering')
+    const period = await db
+      .collection(COLLECTIONS.periods)
+      .findOne({ _id: `${scope.orgId}:rostering:${periodId}` })
+    if (!period) throw httpError('תקופת הסידור לא נמצאה', 404)
+    if (!['published', 'ready'].includes(period.status)) {
+      throw httpError('ניתן להעביר לארכיון רק סידור מוכן או שפורסם')
+    }
+    const next = {
+      ...strip(period),
+      status: 'archived',
+      archivedAt: new Date().toISOString(),
+      archivedBy: actor?.fullName || actor?.id || 'מנהל',
+      updatedAt: new Date().toISOString(),
+    }
+    await db
+      .collection(COLLECTIONS.periods)
+      .replaceOne({ _id: period._id }, stamp(next, scope))
+    const revision = await bumpRevision(scope)
+    return { revision, period: next }
   } catch (err) {
     if (err.status) throw err
     throw mapDbError(err, 'rostering')

@@ -97,6 +97,7 @@ const ROSTER_DAILY: NavItem[] = [
   { id: 'home', label: 'ראשי', icon: Home },
   { id: 'rosterWeek', label: 'לוח שבועי', icon: CalendarRange },
   { id: 'rosterSwaps', label: 'החלפות', icon: ArrowLeftRight },
+  { id: 'rosterHistory', label: 'היסטוריה', icon: History },
 ]
 
 const ROSTER_MANAGE: NavItem[] = [
@@ -104,7 +105,8 @@ const ROSTER_MANAGE: NavItem[] = [
   { id: 'shiftModels', label: 'משמרות', icon: Clock },
   { id: 'workerWindows', label: 'משמרות אישיות', icon: Timer },
   { id: 'rosterPeriods', label: 'תקופות סידור', icon: CalendarRange },
-  { id: 'rosterCoverage', label: 'כיסוי', icon: LayoutGrid },
+  { id: 'rosterCoverage', label: 'דרישות משמרת', icon: LayoutGrid },
+  { id: 'rosterRoles', label: 'תפקידים', icon: BadgeCheck },
   { id: 'rosterAvailability', label: 'זמינות', icon: CalendarX2 },
 ]
 
@@ -119,7 +121,7 @@ const ROSTER_MOBILE_PRIMARY: View[] = [
   'home',
   'rosterWeek',
   'workers',
-  'rosterSwaps',
+  'rosterHistory',
 ]
 const MOBILE_MORE: View[] = [
   'incidents',

@@ -688,7 +688,7 @@ export interface GuestWorker {
   fullName: string
   phone: string
   staffKind?: 'inspector' | 'selector' | 'security'
-  sourceModule: 'selectors' | 'inspectors' | 'security'
+  sourceModule: 'selectors' | 'inspectors' | 'security' | 'rostering'
   certifications: string[]
 }
 
@@ -1282,9 +1282,17 @@ export type RosterPeriodStatus =
   | 'published'
   | 'archived'
 
+export type RosterDepartment =
+  | 'selectors'
+  | 'inspectors'
+  | 'security'
+  | 'rostering'
+
 export interface RosterPeriod {
   id: string
   name: string
+  /** Which department this period schedules. */
+  department: RosterDepartment
   fromDate: string
   toDate: string
   status: RosterPeriodStatus
@@ -1309,10 +1317,21 @@ export interface RosterAssignment {
 
 export interface RosterCoverageRule {
   id: string
+  department: RosterDepartment
   shiftModelId: string
   requiredCount: number
+  /** Soft target above requiredCount (optional). */
+  preferredCount?: number | null
+  /** Exact one-day override. */
   date?: string | null
+  /** Inclusive date range (use instead of a single day). */
+  dateFrom?: string | null
+  dateTo?: string | null
+  /** One or more weekdays (0=Sunday … 6=Saturday). */
+  weekdays?: number[]
+  /** Legacy single weekday — prefer weekdays[]. */
   weekday?: number | null
+  note?: string
   requiredRoleIds?: string[]
 }
 
@@ -1341,7 +1360,11 @@ export function fetchRosterPeriodsRemote(): Promise<{
 }
 
 export function upsertRosterPeriodRemote(
-  body: Partial<RosterPeriod> & { fromDate: string; toDate: string },
+  body: Partial<RosterPeriod> & {
+    fromDate: string
+    toDate: string
+    department?: RosterDepartment
+  },
 ): Promise<{ revision: number; period: RosterPeriod }> {
   return request('/api/roster/periods', {
     method: 'POST',
@@ -1405,10 +1428,11 @@ export function fetchRosterCoverageRemote(): Promise<{
 
 export function saveRosterCoverageRemote(
   items: RosterCoverageRule[],
-): Promise<{ revision: number; items: RosterCoverageRule[] }> {
+  department: RosterDepartment,
+): Promise<{ revision: number; items: RosterCoverageRule[]; department?: RosterDepartment }> {
   return request('/api/roster/coverage', {
     method: 'PUT',
-    body: JSON.stringify({ items }),
+    body: JSON.stringify({ items, department }),
   })
 }
 
@@ -1456,6 +1480,83 @@ export interface RosterSwapRequest {
   status: 'pending' | 'approved' | 'rejected' | 'cancelled'
   createdAt?: string
   updatedAt?: string
+}
+
+export interface RosterPoolWorker {
+  id: string
+  fullName: string
+  phone?: string
+  sourceModule: RosterDepartment
+  certifications?: string[]
+  status?: string
+}
+
+export function fetchRosterPoolWorkersRemote(
+  department?: RosterDepartment,
+): Promise<{
+  revision: number
+  department: RosterDepartment | null
+  shiftModels: Array<{
+    id: string
+    name: string
+    startMinutes: number
+    endMinutes: number
+    order: number
+  }>
+  items: RosterPoolWorker[]
+}> {
+  const qs = department
+    ? `?department=${encodeURIComponent(department)}`
+    : ''
+  return request(`/api/roster/workers${qs}`)
+}
+
+export interface RosterRole {
+  id: string
+  department: RosterDepartment
+  name: string
+  note?: string
+  updatedAt?: string
+}
+
+export function fetchRosterRolesRemote(
+  department?: RosterDepartment,
+): Promise<{ revision: number; items: RosterRole[] }> {
+  const qs = department
+    ? `?department=${encodeURIComponent(department)}`
+    : ''
+  return request(`/api/roster/roles${qs}`)
+}
+
+export function saveRosterRolesRemote(
+  items: RosterRole[],
+  department: RosterDepartment,
+): Promise<{
+  revision: number
+  items: RosterRole[]
+  department?: RosterDepartment
+}> {
+  return request('/api/roster/roles', {
+    method: 'PUT',
+    body: JSON.stringify({ items, department }),
+  })
+}
+
+export function fetchRosterHistoryRemote(
+  department?: RosterDepartment,
+): Promise<{ revision: number; items: RosterPeriod[] }> {
+  const qs = department
+    ? `?department=${encodeURIComponent(department)}`
+    : ''
+  return request(`/api/roster/history${qs}`)
+}
+
+export function archiveRosterPeriodRemote(
+  id: string,
+): Promise<{ revision: number; period: RosterPeriod }> {
+  return request(`/api/roster/periods/${encodeURIComponent(id)}/archive`, {
+    method: 'POST',
+  })
 }
 
 export function fetchRosterSwapsRemote(): Promise<{

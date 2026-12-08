@@ -1,12 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   createRosterSwapRemote,
+  fetchRosterPoolWorkersRemote,
   fetchRosterSwapsRemote,
   updateRosterSwapRemote,
+  type RosterDepartment,
+  type RosterPoolWorker,
   type RosterSwapRequest,
 } from '../api'
 import { useApp } from '../context/AppContext'
 import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
+import {
+  ROSTER_DEPARTMENTS,
+  normalizeRosterDepartment,
+  rosterDepartmentLabel,
+  type RosterDepartment as Dept,
+} from '../lib/rosterDepartments'
 import { notify } from '../lib/notify'
 
 const STATUS_LABEL: Record<RosterSwapRequest['status'], string> = {
@@ -16,15 +25,21 @@ const STATUS_LABEL: Record<RosterSwapRequest['status'], string> = {
   cancelled: 'בוטל',
 }
 
+function enabledDepartments(modules: Record<string, boolean> | undefined): Dept[] {
+  return ROSTER_DEPARTMENTS.filter((id) => {
+    if (id === 'rostering') return true
+    return Boolean(modules?.[id])
+  })
+}
+
 export function RosterSwapsPage() {
-  const { data } = useApp()
-  const workers = useMemo(
-    () =>
-      data.workers.filter(
-        (w) => w.status !== 'inactive' && w.status !== 'archived',
-      ),
-    [data.workers],
+  const { user } = useApp()
+  const departments = useMemo(
+    () => enabledDepartments(user?.modules),
+    [user?.modules],
   )
+  const [department, setDepartment] = useState<RosterDepartment>('rostering')
+  const [workers, setWorkers] = useState<RosterPoolWorker[]>([])
   const [items, setItems] = useState<RosterSwapRequest[]>([])
   const [fromWorkerId, setFromWorkerId] = useState('')
   const [toWorkerId, setToWorkerId] = useState('')
@@ -33,8 +48,38 @@ export function RosterSwapsPage() {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (!fromWorkerId && workers[0]) setFromWorkerId(workers[0].id)
-  }, [workers, fromWorkerId])
+    if (!departments.includes(department) && departments[0]) {
+      setDepartment(departments[0])
+    }
+  }, [departments, department])
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const data = await fetchRosterPoolWorkersRemote(department)
+        if (cancelled) return
+        setWorkers(data.items)
+        setFromWorkerId((prev) =>
+          data.items.some((w) => w.id === prev)
+            ? prev
+            : data.items[0]?.id || '',
+        )
+        setToWorkerId((prev) =>
+          data.items.some((w) => w.id === prev) ? prev : '',
+        )
+      } catch (e) {
+        if (!cancelled) {
+          notify.error(
+            e instanceof Error ? e.message : 'טעינת עובדים מהמחלקה נכשלה',
+          )
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [department])
 
   const reload = async () => {
     try {
@@ -98,8 +143,25 @@ export function RosterSwapsPage() {
     <div className="space-y-4">
       <SectionCard
         title="בקשות החלפת משמרת"
-        subtitle="החלפות בין עובדים בסידור — בלי קשר לשיבוץ עמדות"
+        subtitle="עובדים נמשכים ממסד הנתונים של המחלקה"
       >
+        <div className="mb-3 max-w-xs">
+          <FieldLabel htmlFor="swap-dept">מחלקה</FieldLabel>
+          <select
+            id="swap-dept"
+            className="ui-field"
+            value={department}
+            onChange={(e) =>
+              setDepartment(normalizeRosterDepartment(e.target.value))
+            }
+          >
+            {departments.map((id) => (
+              <option key={id} value={id}>
+                {rosterDepartmentLabel(id)}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_1fr_auto] lg:items-end">
           <div>
             <FieldLabel htmlFor="swap-from">מבקש להחליף</FieldLabel>
@@ -155,7 +217,7 @@ export function RosterSwapsPage() {
           <button
             type="button"
             className="ui-btn ui-btn-primary"
-            disabled={busy}
+            disabled={busy || workers.length === 0}
             onClick={() => void create()}
           >
             שליחה

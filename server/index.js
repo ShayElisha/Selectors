@@ -48,10 +48,15 @@ import {
   listAvailability,
   listCoverageRules,
   listRosterPeriods,
+  archiveRosterPeriod,
+  listRosterHistory,
+  listRosterPoolWorkers,
+  listRosterRoles,
   listRosterSwaps,
   publishRosterPeriod,
   saveCoverageRules,
   saveRosterAssignments,
+  saveRosterRoles,
   updateRosterSwap,
   upsertAvailability,
   upsertRosterPeriod,
@@ -1307,6 +1312,59 @@ app.delete('/api/roster/availability/:id', async (req, res) => {
   try {
     const { scope } = await scopeForRequest(req)
     res.json(await deleteAvailability(scope, req.params.id))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/workers', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(
+      await listRosterPoolWorkers(scope, {
+        department: req.query.department,
+      }),
+    )
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/roles', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(
+      await listRosterRoles(scope, { department: req.query.department }),
+    )
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.put('/api/roster/roles', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await saveRosterRoles(scope, req.body || {}))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/history', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(
+      await listRosterHistory(scope, { department: req.query.department }),
+    )
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/periods/:id/archive', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(await archiveRosterPeriod(scope, req.params.id, actor))
   } catch (err) {
     sendError(res, err)
   }

@@ -1,11 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   fetchRosterPeriodsRemote,
   upsertRosterPeriodRemote,
+  type RosterDepartment,
   type RosterPeriod,
 } from '../api'
+import { useApp } from '../context/AppContext'
 import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
+import {
+  ROSTER_DEPARTMENTS,
+  normalizeRosterDepartment,
+  rosterDepartmentLabel,
+  type RosterDepartment as Dept,
+} from '../lib/rosterDepartments'
 import { notify } from '../lib/notify'
 
 const STATUS_LABEL: Record<RosterPeriod['status'], string> = {
@@ -16,12 +24,32 @@ const STATUS_LABEL: Record<RosterPeriod['status'], string> = {
   archived: 'בארכיון',
 }
 
+function enabledDepartments(modules: Record<string, boolean> | undefined): Dept[] {
+  return ROSTER_DEPARTMENTS.filter((id) => {
+    if (id === 'rostering') return true
+    return Boolean(modules?.[id])
+  })
+}
+
 export function RosterPeriodsPage() {
+  const { user } = useApp()
+  const departments = useMemo(
+    () => enabledDepartments(user?.modules),
+    [user?.modules],
+  )
   const [items, setItems] = useState<RosterPeriod[]>([])
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
   const [name, setName] = useState('')
+  const [department, setDepartment] = useState<RosterDepartment>('rostering')
+  const [filterDept, setFilterDept] = useState<'all' | RosterDepartment>('all')
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!departments.includes(department) && departments[0]) {
+      setDepartment(departments[0])
+    }
+  }, [departments, department])
 
   const reload = async () => {
     try {
@@ -36,6 +64,13 @@ export function RosterPeriodsPage() {
     void reload()
   }, [])
 
+  const visible = useMemo(() => {
+    if (filterDept === 'all') return items
+    return items.filter(
+      (p) => normalizeRosterDepartment(p.department) === filterDept,
+    )
+  }, [items, filterDept])
+
   const create = async () => {
     if (!fromDate || !toDate) {
       notify.error('נא לבחור טווח תאריכים')
@@ -43,13 +78,15 @@ export function RosterPeriodsPage() {
     }
     setBusy(true)
     try {
+      const label = rosterDepartmentLabel(department)
       const { period } = await upsertRosterPeriodRemote({
-        name: name.trim() || undefined,
+        name: name.trim() || `${label} · ${fromDate}`,
         fromDate,
         toDate,
+        department,
         status: 'draft',
       })
-      notify.success('התקופה נוצרה')
+      notify.success(`תקופת סידור ל${label} נוצרה`)
       setName('')
       await reload()
       window.location.assign(`/roster/periods/${period.id}`)
@@ -62,8 +99,11 @@ export function RosterPeriodsPage() {
 
   return (
     <div className="space-y-4">
-      <SectionCard title="תקופת סידור חדשה" subtitle="בחרו טווח ימים ללוח הסידור">
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
+      <SectionCard
+        title="תקופת סידור חדשה"
+        subtitle="בחרו מחלקה וטווח ימים — האלגוריתם ישבץ רק את עובדי המחלקה"
+      >
+        <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto_auto_auto] sm:items-end">
           <div>
             <FieldLabel htmlFor="roster-name">שם</FieldLabel>
             <input
@@ -71,8 +111,25 @@ export function RosterPeriodsPage() {
               className="ui-field"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="למשל דצמבר שבוע 2"
+              placeholder="למשל בודקים · שבוע 2"
             />
+          </div>
+          <div>
+            <FieldLabel htmlFor="roster-dept">מחלקה</FieldLabel>
+            <select
+              id="roster-dept"
+              className="ui-field"
+              value={department}
+              onChange={(e) =>
+                setDepartment(normalizeRosterDepartment(e.target.value))
+              }
+            >
+              {departments.map((id) => (
+                <option key={id} value={id}>
+                  {rosterDepartmentLabel(id)}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
             <FieldLabel htmlFor="roster-from">מתאריך</FieldLabel>
@@ -106,12 +163,36 @@ export function RosterPeriodsPage() {
       </SectionCard>
 
       <SectionCard title="כל התקופות">
-        {items.length === 0 ? (
+        <div className="mb-3 max-w-xs">
+          <FieldLabel htmlFor="filter-dept">סינון מחלקה</FieldLabel>
+          <select
+            id="filter-dept"
+            className="ui-field"
+            value={filterDept}
+            onChange={(e) => {
+              const v = e.target.value
+              setFilterDept(
+                v === 'all' ? 'all' : normalizeRosterDepartment(v),
+              )
+            }}
+          >
+            <option value="all">הכל</option>
+            {departments.map((id) => (
+              <option key={id} value={id}>
+                {rosterDepartmentLabel(id)}
+              </option>
+            ))}
+          </select>
+        </div>
+        {visible.length === 0 ? (
           <EmptyState title="אין תקופות" text="צרו תקופה ראשונה למעלה." />
         ) : (
           <ul className="divide-y divide-line/60">
-            {items.map((period) => (
-              <li key={period.id} className="flex items-center justify-between gap-3 py-3">
+            {visible.map((period) => (
+              <li
+                key={period.id}
+                className="flex items-center justify-between gap-3 py-3"
+              >
                 <div>
                   <Link
                     to={`/roster/periods/${period.id}`}
@@ -120,6 +201,8 @@ export function RosterPeriodsPage() {
                     {period.name}
                   </Link>
                   <div className="text-[12px] text-ink-soft">
+                    {rosterDepartmentLabel(period.department)}
+                    {' · '}
                     {period.fromDate} – {period.toDate}
                   </div>
                 </div>

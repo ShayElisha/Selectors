@@ -60,40 +60,66 @@ function availabilityBlocks(workerId, date, shiftModelId, availability) {
   return { mustOff, preferOff, preferOn, mustWork }
 }
 
+function ruleWeekdays(rule) {
+  if (Array.isArray(rule?.weekdays) && rule.weekdays.length > 0) {
+    return rule.weekdays.map(Number).filter((d) => d >= 0 && d <= 6)
+  }
+  if (rule?.weekday != null && rule.weekday !== '') {
+    const day = Number(rule.weekday)
+    return Number.isFinite(day) && day >= 0 && day <= 6 ? [day] : []
+  }
+  return []
+}
+
+function ruleMatchesDate(rule, date) {
+  if (rule?.date) return rule.date === date
+  if (rule?.dateFrom || rule?.dateTo) {
+    if (rule.dateFrom && date < rule.dateFrom) return false
+    if (rule.dateTo && date > rule.dateTo) return false
+    const days = ruleWeekdays(rule)
+    if (days.length > 0) return days.includes(weekdaySun0(date))
+    return true
+  }
+  const days = ruleWeekdays(rule)
+  return days.includes(weekdaySun0(date))
+}
+
+function ruleSpecificity(rule) {
+  if (rule?.date) return 300
+  if (rule?.dateFrom || rule?.dateTo) return 200
+  return 100
+}
+
 function requiredForSlot(date, shiftModelId, coverageRules) {
-  const dated = coverageRules.find(
-    (r) => r.date === date && r.shiftModelId === shiftModelId,
-  )
-  if (dated) {
-    return {
-      requiredCount: Math.max(0, Number(dated.requiredCount) || 0),
-      requiredRoleIds: Array.isArray(dated.requiredRoleIds)
-        ? dated.requiredRoleIds.map(String)
-        : [],
-    }
-  }
-  const weekday = weekdaySun0(date)
-  const weekly = coverageRules.find(
+  const matches = (coverageRules || []).filter(
     (r) =>
-      r.date == null &&
-      Number(r.weekday) === weekday &&
-      r.shiftModelId === shiftModelId,
+      r.shiftModelId === shiftModelId &&
+      ruleMatchesDate(r, date),
   )
-  if (weekly) {
-    return {
-      requiredCount: Math.max(0, Number(weekly.requiredCount) || 0),
-      requiredRoleIds: Array.isArray(weekly.requiredRoleIds)
-        ? weekly.requiredRoleIds.map(String)
-        : [],
-    }
+  if (matches.length === 0) {
+    return { requiredCount: 0, requiredRoleIds: [], preferredCount: null }
   }
-  return { requiredCount: 0, requiredRoleIds: [] }
+  matches.sort((a, b) => ruleSpecificity(b) - ruleSpecificity(a))
+  const best = matches[0]
+  return {
+    requiredCount: Math.max(0, Number(best.requiredCount) || 0),
+    preferredCount: Number.isFinite(Number(best.preferredCount))
+      ? Math.max(0, Number(best.preferredCount))
+      : null,
+    requiredRoleIds: Array.isArray(best.requiredRoleIds)
+      ? best.requiredRoleIds.map(String)
+      : [],
+  }
 }
 
 function workerHasRoles(worker, requiredRoleIds) {
   if (!requiredRoleIds.length) return true
-  const certs = new Set((worker.certifications || []).map(String))
-  return requiredRoleIds.every((id) => certs.has(id))
+  const certs = new Set(
+    (worker.certifications || []).map((c) => String(c).trim().toLowerCase()),
+  )
+  return requiredRoleIds.every((id) =>
+    certs.has(String(id || '').trim().toLowerCase()),
+  )
 }
 
 function restOk(prevEndAbs, nextStart, minRestHours) {
