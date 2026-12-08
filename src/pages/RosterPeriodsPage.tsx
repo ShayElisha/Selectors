@@ -38,7 +38,7 @@ export function RosterPeriodsPage() {
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
   const [name, setName] = useState('')
-  const [department, setDepartment] = useState<RosterDepartment>('rostering')
+  const [department, setDepartment] = useState<RosterDepartment>('selectors')
   const [filterDept, setFilterDept] = useState<'all' | RosterDepartment>('all')
   const [busy, setBusy] = useState(false)
 

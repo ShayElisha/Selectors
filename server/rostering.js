@@ -69,9 +69,10 @@ async function currentRevision(scope) {
   return Number(row?.revision ?? 0)
 }
 
-const ROSTER_DEPARTMENTS = ['selectors', 'inspectors', 'security', 'rostering']
+/** Schedulable departments only — not the rostering module itself. */
+const ROSTER_DEPARTMENTS = ['selectors', 'inspectors', 'security']
 
-function normalizeDepartment(raw, fallback = 'rostering') {
+function normalizeDepartment(raw, fallback = 'selectors') {
   const value = String(raw || '').trim()
   return ROSTER_DEPARTMENTS.includes(value) ? value : fallback
 }
@@ -111,12 +112,12 @@ function departmentLabel(department) {
   if (department === 'selectors') return 'סלקטורים'
   if (department === 'inspectors') return 'בודקים'
   if (department === 'security') return 'מאבטחים'
-  return 'סידור עבודה'
+  return 'מחלקה'
 }
 
 /** Keep in sync with src/lib/shiftModels.ts defaultShiftModels. */
 function defaultShiftModelsForDepartment(department) {
-  if (department === 'inspectors' || department === 'rostering') {
+  if (department === 'inspectors') {
     return [
       {
         id: 'morning',
@@ -253,17 +254,37 @@ function orgEnabledModules(modules) {
   }
 }
 
+const MANAGER_ROLE_LABELS = ['מנהל', 'מנהל משמרת']
+
+function isManagerRoleLabel(value) {
+  const name = String(value || '')
+    .trim()
+    .toLowerCase()
+  return (
+    name === 'מנהל' ||
+    name === 'מנהל משמרת' ||
+    name === 'manager' ||
+    name === 'shift manager'
+  )
+}
+
 /**
- * Only staff marked as workers (isInspector) enter the roster pool.
- * Manager-only accounts are excluded; dual-role (manager+worker) are included.
+ * Workers (isInspector) always enter the pool.
+ * Manager-only staff also enter so coverage can require manager roles.
  */
-function isRosterAssignableWorker(worker) {
+function isRosterPoolMember(worker) {
   const isManager = Boolean(worker?.isManager || worker?.isOrgManager)
+  if (Object.prototype.hasOwnProperty.call(worker || {}, 'isInspector')) {
+    return Boolean(worker.isInspector) || isManager
+  }
+  return true
+}
+
+function isRosterWorker(worker) {
   if (Object.prototype.hasOwnProperty.call(worker || {}, 'isInspector')) {
     return Boolean(worker.isInspector)
   }
-  // Legacy rows without the flag: non-managers count as workers.
-  return !isManager
+  return !Boolean(worker?.isManager || worker?.isOrgManager)
 }
 
 /**
@@ -281,9 +302,7 @@ export async function listRosterPoolWorkers(scope, query = {}) {
       : null
     const modules = requested
       ? [requested]
-      : ROSTER_DEPARTMENTS.filter(
-          (mod) => mod === 'rostering' || enabled[mod],
-        )
+      : ROSTER_DEPARTMENTS.filter((mod) => enabled[mod])
 
     const workers = []
     const seen = new Set()
@@ -293,7 +312,7 @@ export async function listRosterPoolWorkers(scope, query = {}) {
     let shiftModels = []
 
     for (const mod of modules) {
-      if (mod !== 'rostering' && !enabled[mod] && mod !== requested) continue
+      if (!enabled[mod] && mod !== requested) continue
       let state
       try {
         state = await readState({ orgId: scope.orgId, module: mod })
@@ -312,13 +331,18 @@ export async function listRosterPoolWorkers(scope, query = {}) {
           moduleCerts.add(label)
         }
       }
+      for (const label of MANAGER_ROLE_LABELS) {
+        certSet.add(label)
+        moduleCerts.add(label)
+      }
       for (const worker of state.workers || []) {
         if (worker.status === 'inactive' || worker.status === 'archived') continue
-        // Assign only staff marked as workers (isInspector). Manager-only → skip.
-        if (!isRosterAssignableWorker(worker)) continue
+        if (!isRosterPoolMember(worker)) continue
         const id = String(worker.id || '').trim()
         if (!id || seen.has(id)) continue
         seen.add(id)
+        const isManager = Boolean(worker.isManager || worker.isOrgManager)
+        const isInspector = isRosterWorker(worker)
         const certifications = Array.isArray(worker.certifications)
           ? [
               ...new Set(
@@ -339,8 +363,8 @@ export async function listRosterPoolWorkers(scope, query = {}) {
           phone: String(worker.phone || '').trim(),
           sourceModule: mod,
           certifications,
-          isInspector: true,
-          isManager: Boolean(worker.isManager || worker.isOrgManager),
+          isInspector,
+          isManager,
         })
       }
       certificationsByModule[mod] = [...moduleCerts].sort((a, b) =>
@@ -366,6 +390,7 @@ export async function listRosterPoolWorkers(scope, query = {}) {
             : [],
       certificationsCatalog,
       certificationsByModule,
+      managerRoles: [...MANAGER_ROLE_LABELS],
       items: workers,
     }
   } catch (err) {
@@ -381,7 +406,9 @@ function normalizeAvailability(raw) {
   if (!workerId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     throw httpError('זמינות לא תקינה')
   }
-  if (!['off', 'prefer_off', 'prefer_on', 'must_work'].includes(kind)) {
+  if (
+    !['off', 'prefer_off', 'prefer_on', 'must_work', 'vacation'].includes(kind)
+  ) {
     throw httpError('סוג זמינות לא תקין')
   }
   return {
@@ -447,12 +474,7 @@ async function assertPeriodConstraints(scope, period, isNew) {
       ...scopeFilter(scope),
       status: { $in: ['draft', 'computing', 'ready', 'published'] },
       _id: { $ne: `${scope.orgId}:rostering:${period.id}` },
-      $or: [
-        { department },
-        ...(department === 'rostering'
-          ? [{ department: { $exists: false } }, { department: null }]
-          : []),
-      ],
+      department,
     })
     .toArray()
 
@@ -657,16 +679,10 @@ export async function saveCoverageRules(scope, body) {
     const db = await getDb('rostering')
     const col = db.collection(COLLECTIONS.coverage)
     // Replace only this department's rules; keep other departments intact.
-    const removeFilter = {
+    await col.deleteMany({
       ...scopeFilter(scope),
-      $or: [
-        { department },
-        ...(department === 'rostering'
-          ? [{ department: { $exists: false } }, { department: null }]
-          : []),
-      ],
-    }
-    await col.deleteMany(removeFilter)
+      department,
+    })
     if (items.length > 0) {
       await col.insertMany(
         items.map((row) => stamp(row, scope)),
@@ -690,6 +706,7 @@ export async function listAvailability(scope, query = {}) {
     if (query.from) filter.date = { ...(filter.date || {}), $gte: String(query.from) }
     if (query.to) filter.date = { ...(filter.date || {}), $lte: String(query.to) }
     if (query.workerId) filter.workerId = String(query.workerId)
+    if (query.kind) filter.kind = String(query.kind)
     const rows = await db
       .collection(COLLECTIONS.availability)
       .find(filter)
@@ -759,7 +776,9 @@ export async function bulkUpsertAvailability(scope, body) {
     const workerId = String(body?.workerId || '').trim()
     const kind = String(body?.kind || '').trim()
     if (!workerId) throw httpError('חסר עובד לאילוץ')
-    if (!['off', 'prefer_off', 'prefer_on', 'must_work'].includes(kind)) {
+    if (
+      !['off', 'prefer_off', 'prefer_on', 'must_work', 'vacation'].includes(kind)
+    ) {
       throw httpError('סוג אילוץ לא תקין')
     }
     const shiftModelId = body?.shiftModelId
@@ -1203,4 +1222,156 @@ export async function archiveRosterPeriod(scope, periodId, actor) {
     if (err.status) throw err
     throw mapDbError(err, 'rostering')
   }
+}
+
+function actorWorkerId(actor) {
+  return String(actor?.id || actor?.workerId || '').trim()
+}
+
+/** Published assignments for the signed-in worker (portal / manager self-view). */
+export async function listMyPublishedShifts(scope, actor) {
+  assertRosteringScope(scope)
+  const workerId = actorWorkerId(actor)
+  if (!workerId) throw httpError('לא זוהה עובד', 400)
+  try {
+    const db = await getDb('rostering')
+    const periods = await db
+      .collection(COLLECTIONS.periods)
+      .find({
+        ...scopeFilter(scope),
+        status: { $in: ['published', 'archived'] },
+      })
+      .toArray()
+    const periodById = new Map(periods.map((p) => [String(p.id), p]))
+    const periodIds = [...periodById.keys()]
+    if (periodIds.length === 0) {
+      return { revision: await currentRevision(scope), items: [] }
+    }
+    const rows = await db
+      .collection(COLLECTIONS.assignments)
+      .find({
+        ...scopeFilter(scope),
+        workerId,
+        periodId: { $in: periodIds },
+      })
+      .sort({ date: 1 })
+      .toArray()
+    const items = rows.map((row) => {
+      const period = periodById.get(String(row.periodId))
+      return {
+        ...strip(row),
+        periodName: period?.name || null,
+        department: period?.department || null,
+        periodStatus: period?.status || null,
+      }
+    })
+    return { revision: await currentRevision(scope), items }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+export async function listMyAvailability(scope, actor, query = {}) {
+  const workerId = actorWorkerId(actor)
+  if (!workerId) throw httpError('לא זוהה עובד', 400)
+  return listAvailability(scope, { ...query, workerId })
+}
+
+export async function bulkUpsertMyAvailability(scope, actor, body) {
+  const workerId = actorWorkerId(actor)
+  if (!workerId) throw httpError('לא זוהה עובד', 400)
+  return bulkUpsertAvailability(scope, { ...body, workerId })
+}
+
+export async function deleteMyAvailability(scope, actor, id) {
+  assertRosteringScope(scope)
+  const workerId = actorWorkerId(actor)
+  if (!workerId) throw httpError('לא זוהה עובד', 400)
+  try {
+    const db = await getDb('rostering')
+    const existing = await db.collection(COLLECTIONS.availability).findOne({
+      _id: `${scope.orgId}:rostering:${id}`,
+      ...scopeFilter(scope),
+    })
+    if (!existing) throw httpError('האילוץ לא נמצא', 404)
+    if (String(existing.workerId) !== workerId) {
+      throw httpError('אין הרשאה למחוק אילוץ של עובד אחר', 403)
+    }
+    return deleteAvailability(scope, id)
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+export async function listMySwaps(scope, actor) {
+  assertRosteringScope(scope)
+  const workerId = actorWorkerId(actor)
+  if (!workerId) throw httpError('לא זוהה עובד', 400)
+  try {
+    const db = await getDb('rostering')
+    const rows = await db
+      .collection(COLLECTIONS.swaps)
+      .find({
+        ...scopeFilter(scope),
+        $or: [{ fromWorkerId: workerId }, { toWorkerId: workerId }],
+      })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .toArray()
+    return {
+      revision: await currentRevision(scope),
+      items: rows.map(strip),
+    }
+  } catch (err) {
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+export async function createMySwap(scope, actor, body) {
+  const workerId = actorWorkerId(actor)
+  if (!workerId) throw httpError('לא זוהה עובד', 400)
+  return createRosterSwap(
+    scope,
+    {
+      ...body,
+      fromWorkerId: workerId,
+      status: 'pending',
+    },
+    actor,
+  )
+}
+
+export async function cancelMySwap(scope, actor, id) {
+  assertRosteringScope(scope)
+  const workerId = actorWorkerId(actor)
+  if (!workerId) throw httpError('לא זוהה עובד', 400)
+  try {
+    const db = await getDb('rostering')
+    const existing = await db.collection(COLLECTIONS.swaps).findOne({
+      _id: `${scope.orgId}:rostering:${id}`,
+      ...scopeFilter(scope),
+    })
+    if (!existing) throw httpError('בקשת ההחלפה לא נמצאה', 404)
+    if (String(existing.fromWorkerId) !== workerId) {
+      throw httpError('ניתן לבטל רק בקשה שפתחתם', 403)
+    }
+    if (existing.status !== 'pending') {
+      throw httpError('ניתן לבטל רק בקשה ממתינה', 409)
+    }
+    return updateRosterSwap(scope, id, { status: 'cancelled' }, actor)
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+/** Coworkers from the worker's home department (for swap requests). */
+export async function listMyRosterPool(scope, actor) {
+  assertRosteringScope(scope)
+  const department = normalizeDepartment(
+    actor?.module || actor?.staffKind || 'selectors',
+  )
+  return listRosterPoolWorkers(scope, { department })
 }

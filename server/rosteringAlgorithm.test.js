@@ -76,7 +76,7 @@ describe('generateRoster', () => {
     ).toBe(true)
   })
 
-  it('skips manager-only staff and keeps dual-role workers', () => {
+  it('skips manager-only staff on regular slots and keeps dual-role workers', () => {
     const result = generateRoster({
       fromDate: '2026-12-07',
       toDate: '2026-12-07',
@@ -97,6 +97,31 @@ describe('generateRoster', () => {
     expect(ids.has('mgr')).toBe(false)
     expect(ids.has('both')).toBe(true)
     expect(ids.has('w')).toBe(true)
+  })
+
+  it('fills manager-role coverage with manager-only staff', () => {
+    const result = generateRoster({
+      fromDate: '2026-12-07',
+      toDate: '2026-12-07',
+      workers: [
+        { id: 'mgr', fullName: 'מנהל בלבד', status: 'active', isManager: true, isInspector: false },
+        { id: 'w', fullName: 'עובד', status: 'active', isInspector: true },
+      ],
+      shiftModels,
+      coverageRules: [
+        {
+          weekday: 1,
+          shiftModelId: 'morning',
+          requiredCount: 1,
+          requiredRoleIds: ['מנהל'],
+        },
+      ],
+      availability: [],
+      lockedAssignments: [],
+      params: { minRestHours: 0, maxShiftsPerWeek: 7 },
+    })
+    expect(result.report.filled).toBe(1)
+    expect(result.assignments[0]?.workerId).toBe('mgr')
   })
 
   it('fills every required slot across all shifts without holes', () => {

@@ -42,14 +42,22 @@ import {
 import { getDb } from './db.js'
 import {
   createRosterSwap,
+  createMySwap,
+  cancelMySwap,
   deleteAvailability,
+  deleteMyAvailability,
   generateRosterPeriod,
   getRosterPeriodBundle,
   listAvailability,
   listCoverageRules,
+  listMyAvailability,
+  listMyPublishedShifts,
+  listMyRosterPool,
+  listMySwaps,
   listRosterPeriods,
   archiveRosterPeriod,
   bulkUpsertAvailability,
+  bulkUpsertMyAvailability,
   deleteRosterPeriod,
   listRosterHistory,
   listRosterPoolWorkers,
@@ -71,6 +79,7 @@ import {
   getWorkerHome,
   getWorkerHistory,
   requireWorkerActor,
+  requireWorkerRosteringScope,
   updateWorkerStatus,
 } from './workerPortal.js'
 import {
@@ -470,6 +479,84 @@ app.put('/api/profile/avatar', async (req, res) => {
       windowMs: 15 * 60_000,
     })
     res.json(await updateOwnAvatar(user, req.body || {}))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/worker/roster/shifts', async (req, res) => {
+  try {
+    const { actor, scope } = await requireWorkerRosteringScope(req)
+    res.json(await listMyPublishedShifts(scope, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/worker/roster/availability', async (req, res) => {
+  try {
+    const { actor, scope } = await requireWorkerRosteringScope(req)
+    res.json(
+      await listMyAvailability(scope, actor, {
+        from: req.query.from,
+        to: req.query.to,
+        kind: req.query.kind,
+      }),
+    )
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/worker/roster/availability/bulk', async (req, res) => {
+  try {
+    const { actor, scope } = await requireWorkerRosteringScope(req)
+    res.status(201).json(await bulkUpsertMyAvailability(scope, actor, req.body || {}))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.delete('/api/worker/roster/availability/:id', async (req, res) => {
+  try {
+    const { actor, scope } = await requireWorkerRosteringScope(req)
+    res.json(await deleteMyAvailability(scope, actor, req.params.id))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/worker/roster/swaps', async (req, res) => {
+  try {
+    const { actor, scope } = await requireWorkerRosteringScope(req)
+    res.json(await listMySwaps(scope, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/worker/roster/swaps', async (req, res) => {
+  try {
+    const { actor, scope } = await requireWorkerRosteringScope(req)
+    res.status(201).json(await createMySwap(scope, actor, req.body || {}))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/worker/roster/swaps/:id/cancel', async (req, res) => {
+  try {
+    const { actor, scope } = await requireWorkerRosteringScope(req)
+    res.json(await cancelMySwap(scope, actor, req.params.id))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/worker/roster/workers', async (req, res) => {
+  try {
+    const { actor, scope } = await requireWorkerRosteringScope(req)
+    res.json(await listMyRosterPool(scope, actor))
   } catch (err) {
     sendError(res, err)
   }
@@ -1294,8 +1381,88 @@ app.get('/api/roster/availability', async (req, res) => {
         from: req.query.from,
         to: req.query.to,
         workerId: req.query.workerId,
+        kind: req.query.kind,
       }),
     )
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+/** Manager self-service: my published shifts / constraints / swaps. */
+app.get('/api/roster/me/shifts', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(await listMyPublishedShifts(scope, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/me/availability', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(
+      await listMyAvailability(scope, actor, {
+        from: req.query.from,
+        to: req.query.to,
+        kind: req.query.kind,
+      }),
+    )
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/me/availability/bulk', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.status(201).json(await bulkUpsertMyAvailability(scope, actor, req.body || {}))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.delete('/api/roster/me/availability/:id', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(await deleteMyAvailability(scope, actor, req.params.id))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/me/swaps', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(await listMySwaps(scope, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/me/swaps', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.status(201).json(await createMySwap(scope, actor, req.body || {}))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/me/swaps/:id/cancel', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(await cancelMySwap(scope, actor, req.params.id))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/me/workers', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(await listMyRosterPool(scope, actor))
   } catch (err) {
     sendError(res, err)
   }

@@ -58,7 +58,7 @@ function availabilityBlocks(workerId, date, shiftModelId, availability) {
   let mustWork = false
   for (const row of rows) {
     if (row.shiftModelId && row.shiftModelId !== shiftModelId) continue
-    if (row.kind === 'off') mustOff = true
+    if (row.kind === 'off' || row.kind === 'vacation') mustOff = true
     if (row.kind === 'prefer_off') preferOff = true
     if (row.kind === 'prefer_on') preferOn = true
     if (row.kind === 'must_work') mustWork = true
@@ -116,14 +116,42 @@ function requiredForSlot(date, shiftModelId, coverageRules) {
   }
 }
 
+function isManagerRole(value) {
+  const name = String(value || '')
+    .trim()
+    .toLowerCase()
+  return (
+    name === 'מנהל' ||
+    name === 'מנהל משמרת' ||
+    name === 'manager' ||
+    name === 'shift manager'
+  )
+}
+
+function workerIsManager(worker) {
+  return Boolean(worker?.isManager || worker?.isOrgManager)
+}
+
+function workerIsAssignableStaff(worker) {
+  if (Object.prototype.hasOwnProperty.call(worker || {}, 'isInspector')) {
+    return Boolean(worker.isInspector)
+  }
+  return !workerIsManager(worker)
+}
+
 function workerHasRoles(worker, requiredRoleIds) {
   if (!requiredRoleIds.length) return true
   const certs = new Set(
     (worker.certifications || []).map((c) => String(c).trim().toLowerCase()),
   )
-  return requiredRoleIds.every((id) =>
-    certs.has(String(id || '').trim().toLowerCase()),
-  )
+  return requiredRoleIds.every((id) => {
+    if (isManagerRole(id)) return workerIsManager(worker)
+    return certs.has(String(id || '').trim().toLowerCase())
+  })
+}
+
+function slotRequiresManager(requiredRoleIds) {
+  return (requiredRoleIds || []).some((id) => isManagerRole(id))
 }
 
 function restOk(prevEndAbs, nextStart, minRestHours) {
@@ -162,14 +190,12 @@ export function generateRoster(input) {
   const models = [...(input.shiftModels || [])].sort(
     (a, b) => (a.order ?? 0) - (b.order ?? 0),
   )
+  // Workers always; managers included so slots that require manager roles can fill.
   const workers = (input.workers || []).filter((w) => {
     if (!w || !w.id || w.status === 'inactive' || w.status === 'archived') {
       return false
     }
-    if (Object.prototype.hasOwnProperty.call(w, 'isInspector')) {
-      return Boolean(w.isInspector)
-    }
-    return !(w.isManager || w.isOrgManager)
+    return workerIsAssignableStaff(w) || workerIsManager(w)
   })
   const coverageRules = input.coverageRules || []
   const availability = input.availability || []
@@ -319,6 +345,14 @@ export function generateRoster(input) {
   function canPlace(worker, slot, opts) {
     if (filledHas(slot.filled, worker.id)) return false
     if (workerBusyOnDate(worker.id, slot.date)) return false
+    // Manager-only staff only fill slots that explicitly require a manager role.
+    if (
+      workerIsManager(worker) &&
+      !workerIsAssignableStaff(worker) &&
+      !slotRequiresManager(slot.requiredRoleIds)
+    ) {
+      return false
+    }
     if (opts.requireRoles && !workerHasRoles(worker, slot.requiredRoleIds)) {
       return false
     }

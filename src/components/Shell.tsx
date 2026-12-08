@@ -37,6 +37,7 @@ import {
   FileSpreadsheet,
   CalendarRange,
   ArrowLeftRight,
+  Palmtree,
 } from 'lucide-react'
 import { ManagerBell } from './ManagerBell'
 import { audienceForModule, MODULE_LABELS } from '../auth'
@@ -95,19 +96,20 @@ const MANAGE: NavItem[] = [
 /** Shift-scheduling module only — no position/lane assignment surfaces. */
 const ROSTER_DAILY: NavItem[] = [
   { id: 'home', label: 'ראשי', icon: Home },
+  { id: 'rosterMyShifts', label: 'המשמרות שלי', icon: CalendarRange },
   { id: 'rosterWeek', label: 'לוח שבועי', icon: CalendarRange },
-  { id: 'rosterSwaps', label: 'החלפות', icon: ArrowLeftRight },
+  { id: 'rosterSwaps', label: 'בקשות', icon: ArrowLeftRight },
   { id: 'rosterHistory', label: 'היסטוריה', icon: History },
 ]
 
 const ROSTER_MANAGE: NavItem[] = [
   { id: 'workers', label: 'עובדים', icon: Users },
   { id: 'shiftModels', label: 'משמרות', icon: Clock },
-  { id: 'workerWindows', label: 'משמרות אישיות', icon: Timer },
   { id: 'rosterPeriods', label: 'תקופות סידור', icon: CalendarRange },
   { id: 'rosterCoverage', label: 'דרישות משמרת', icon: LayoutGrid },
   { id: 'rosterRoles', label: 'הסמכות', icon: BadgeCheck },
-  { id: 'rosterAvailability', label: 'אילוצי עובד', icon: CalendarX2 },
+  { id: 'rosterAvailability', label: 'אילוצים', icon: CalendarX2 },
+  { id: 'rosterVacation', label: 'חופשה', icon: Palmtree },
 ]
 
 const SETTINGS_NAV: NavItem = {
@@ -119,9 +121,9 @@ const SETTINGS_NAV: NavItem = {
 const MOBILE_PRIMARY: View[] = ['home', 'shift', 'workers', 'history']
 const ROSTER_MOBILE_PRIMARY: View[] = [
   'home',
-  'rosterWeek',
-  'workers',
-  'rosterHistory',
+  'rosterMyShifts',
+  'rosterAvailability',
+  'rosterSwaps',
 ]
 const MOBILE_MORE: View[] = [
   'incidents',

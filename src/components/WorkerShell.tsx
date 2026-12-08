@@ -2,14 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
+  ArrowLeftRight,
   Bell,
   BookOpen,
+  CalendarRange,
+  CalendarX2,
   CircleHelp,
   ClipboardList,
   History,
   KeyRound,
   LogOut,
   MoreHorizontal,
+  Palmtree,
   Phone,
   UserRound,
   Wallet,
@@ -31,18 +35,29 @@ import { BrandMark } from './BrandMark'
 import { ThemeToggle } from './ThemeToggle'
 import { UserAvatar } from './UserAvatar'
 
-const NAV_ITEMS: {
+type NavDef = {
   sub: string
   label: string
   icon: typeof ClipboardList
   end?: boolean
-}[] = [
+}
+
+const NAV_ITEMS: NavDef[] = [
   { sub: '', label: 'עכשיו', icon: ClipboardList, end: true },
   { sub: 'history', label: 'היסטוריה', icon: History },
   { sub: 'contacts', label: 'אנשי קשר', icon: Phone },
   { sub: 'faults', label: 'תקלות', icon: AlertTriangle },
   { sub: 'equipment', label: 'ציוד', icon: Package },
   { sub: 'briefings', label: 'תדריכים', icon: BookOpen },
+  { sub: 'profile', label: 'הפרופיל שלי', icon: UserRound },
+]
+
+/** Rostering portal — no position assignment; shifts / constraints / vacation / requests. */
+const ROSTER_NAV_ITEMS: NavDef[] = [
+  { sub: '', label: 'המשמרות שלי', icon: CalendarRange, end: true },
+  { sub: 'constraints', label: 'אילוצים', icon: CalendarX2 },
+  { sub: 'vacation', label: 'חופשה', icon: Palmtree },
+  { sub: 'requests', label: 'בקשות', icon: ArrowLeftRight },
   { sub: 'profile', label: 'הפרופיל שלי', icon: UserRound },
 ]
 
@@ -66,16 +81,34 @@ export function WorkerShell({
   const portalTitle = MODULE_PORTAL_LABELS[module]
   const departmentLabel = MODULE_LABELS[module]
   const homePath = workerPortalPath(module)
+  const orgHasRostering = Boolean(user?.modules?.rostering)
   const nav = useMemo(() => {
+    if (module === 'rostering') {
+      return ROSTER_NAV_ITEMS.map((item) => ({
+        ...item,
+        to: workerPortalPath(module, item.sub),
+      }))
+    }
     const items = [...NAV_ITEMS]
     if (module === 'inspectors') {
       items.splice(2, 0, { sub: 'pay', label: 'שכר', icon: Wallet })
+    }
+    // Work-schedule self-service (not position assignment) when rostering is on.
+    if (orgHasRostering) {
+      items.splice(
+        1,
+        0,
+        { sub: 'shifts', label: 'המשמרות שלי', icon: CalendarRange },
+        { sub: 'constraints', label: 'אילוצים', icon: CalendarX2 },
+        { sub: 'vacation', label: 'חופשה', icon: Palmtree },
+        { sub: 'requests', label: 'בקשות', icon: ArrowLeftRight },
+      )
     }
     return items.map((item) => ({
       ...item,
       to: workerPortalPath(module, item.sub),
     }))
-  }, [module])
+  }, [module, orgHasRostering])
 
   const mobilePrimary = useMemo(() => {
     if (nav.length <= 4) return nav

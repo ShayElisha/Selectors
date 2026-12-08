@@ -31,7 +31,7 @@ export function RosterSwapsPage() {
     () => enabledRosterDepartments(user?.modules),
     [user?.modules],
   )
-  const [department, setDepartment] = useState<RosterDepartment>('rostering')
+  const [department, setDepartment] = useState<RosterDepartment>('selectors')
   const [workers, setWorkers] = useState<RosterPoolWorker[]>([])
   const [items, setItems] = useState<RosterSwapRequest[]>([])
   const [fromWorkerId, setFromWorkerId] = useState('')

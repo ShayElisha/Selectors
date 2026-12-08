@@ -565,11 +565,26 @@ export async function requireWorkerActor(req) {
         ? 'security'
         : actor.modules?.selectors
           ? 'selectors'
-          : null)
+          : actor.modules?.rostering
+            ? 'rostering'
+            : null)
   if (!module || !actor.modules?.[module]) {
     throw httpError('המודול אינו פתוח', 403)
   }
   return { actor, org, scope: { orgId: String(org._id), module } }
+}
+
+/** Rostering DB scope for a signed-in worker (portal). */
+export async function requireWorkerRosteringScope(req) {
+  const { actor, org } = await requireWorkerActor(req)
+  if (!org.modules?.rostering && actor.module !== 'rostering') {
+    throw httpError('מודול סידור עבודה אינו פתוח בארגון', 403)
+  }
+  return {
+    actor,
+    org,
+    scope: { orgId: String(org._id), module: 'rostering' },
+  }
 }
 
 export async function getWorkerHome(req) {

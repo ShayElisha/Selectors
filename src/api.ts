@@ -1286,7 +1286,6 @@ export type RosterDepartment =
   | 'selectors'
   | 'inspectors'
   | 'security'
-  | 'rostering'
 
 export interface RosterPeriod {
   id: string
@@ -1339,9 +1338,22 @@ export interface RosterAvailability {
   id: string
   workerId: string
   date: string
-  kind: 'off' | 'prefer_off' | 'prefer_on' | 'must_work'
+  kind: 'off' | 'prefer_off' | 'prefer_on' | 'must_work' | 'vacation'
   shiftModelId?: string | null
   note?: string
+}
+
+export interface RosterMyShift {
+  id: string
+  date: string
+  shiftModelId: string
+  workerId: string
+  periodId?: string
+  periodName?: string | null
+  department?: RosterDepartment | null
+  periodStatus?: string | null
+  locked?: boolean
+  source?: string
 }
 
 export interface RosterReport {
@@ -1440,11 +1452,13 @@ export function fetchRosterAvailabilityRemote(query?: {
   from?: string
   to?: string
   workerId?: string
+  kind?: RosterAvailability['kind']
 }): Promise<{ revision: number; items: RosterAvailability[] }> {
   const params = new URLSearchParams()
   if (query?.from) params.set('from', query.from)
   if (query?.to) params.set('to', query.to)
   if (query?.workerId) params.set('workerId', query.workerId)
+  if (query?.kind) params.set('kind', query.kind)
   const qs = params.toString()
   return request(`/api/roster/availability${qs ? `?${qs}` : ''}`)
 }
@@ -1509,6 +1523,8 @@ export interface RosterPoolWorker {
   sourceModule: RosterDepartment
   certifications?: string[]
   status?: string
+  isInspector?: boolean
+  isManager?: boolean
 }
 
 export function fetchRosterPoolWorkersRemote(
@@ -1527,6 +1543,8 @@ export function fetchRosterPoolWorkersRemote(
   certificationsCatalog: string[]
   /** Per-module certification catalogs (roles for coverage). */
   certificationsByModule: Record<string, string[]>
+  /** Built-in manager roles available for coverage requirements. */
+  managerRoles: string[]
   items: RosterPoolWorker[]
 }> {
   const qs = department
@@ -1619,4 +1637,89 @@ export function updateRosterSwapRemote(
     method: 'PATCH',
     body: JSON.stringify(body),
   })
+}
+
+/** Worker portal — published shifts / constraints / vacation / swap requests. */
+export function fetchMyRosterShiftsRemote(): Promise<{
+  revision: number
+  items: RosterMyShift[]
+}> {
+  return request('/api/worker/roster/shifts')
+}
+
+export function fetchMyRosterAvailabilityRemote(): Promise<{
+  revision: number
+  items: RosterAvailability[]
+}> {
+  return request('/api/worker/roster/availability')
+}
+
+export function bulkUpsertMyRosterAvailabilityRemote(body: {
+  kind: RosterAvailability['kind']
+  date?: string
+  dateFrom?: string
+  dateTo?: string
+  weekdays?: number[]
+  shiftModelId?: string | null
+  note?: string
+}): Promise<{
+  revision: number
+  items: RosterAvailability[]
+  count: number
+}> {
+  return request('/api/worker/roster/availability/bulk', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteMyRosterAvailabilityRemote(
+  id: string,
+): Promise<{ revision: number; ok: boolean }> {
+  return request(`/api/worker/roster/availability/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function fetchMyRosterSwapsRemote(): Promise<{
+  revision: number
+  items: RosterSwapRequest[]
+}> {
+  return request('/api/worker/roster/swaps')
+}
+
+export function createMyRosterSwapRemote(body: {
+  toWorkerId: string
+  date: string
+  shiftModelId?: string
+  note?: string
+}): Promise<{ revision: number; item: RosterSwapRequest }> {
+  return request('/api/worker/roster/swaps', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function cancelMyRosterSwapRemote(
+  id: string,
+): Promise<{ revision: number; item: RosterSwapRequest }> {
+  return request(`/api/worker/roster/swaps/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST',
+    body: '{}',
+  })
+}
+
+export function fetchMyRosterPoolWorkersRemote(): Promise<{
+  revision: number
+  items: RosterPoolWorker[]
+}> {
+  return request('/api/worker/roster/workers')
+}
+
+/** Manager self-view of own published shifts. */
+export function fetchManagerMyRosterShiftsRemote(): Promise<{
+  revision: number
+  items: RosterMyShift[]
+}> {
+  return request('/api/roster/me/shifts')
 }

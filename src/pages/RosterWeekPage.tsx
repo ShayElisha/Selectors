@@ -70,7 +70,7 @@ export function RosterWeekPage() {
     if (department !== 'all' && poolModels.length > 0) {
       return resolveShiftModels(poolModels, department)
     }
-    if (department === 'all' || department === 'rostering' || department === module) {
+    if (department === 'all' || department === module) {
       return resolveShiftModels(data.shiftModels, module)
     }
     return defaultShiftModels(department)

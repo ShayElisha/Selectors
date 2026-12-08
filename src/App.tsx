@@ -68,6 +68,12 @@ import { RosterSwapsPage } from './pages/RosterSwapsPage'
 import { RosterWorkersPage } from './pages/RosterWorkersPage'
 import { RosterHistoryPage } from './pages/RosterHistoryPage'
 import { RosterRolesPage } from './pages/RosterRolesPage'
+import { RosterVacationPage } from './pages/RosterVacationPage'
+import { RosterMyShiftsPage } from './pages/RosterMyShiftsPage'
+import { WorkerRosterShiftsPage } from './pages/WorkerRosterShiftsPage'
+import { WorkerRosterConstraintsPage } from './pages/WorkerRosterConstraintsPage'
+import { WorkerRosterVacationPage } from './pages/WorkerRosterVacationPage'
+import { WorkerRosterRequestsPage } from './pages/WorkerRosterRequestsPage'
 import { isAppPath } from './routes'
 
 /** Position-assignment surfaces — blocked in the shift-scheduling module. */
@@ -88,6 +94,7 @@ const ROSTERING_BLOCKED_PREFIXES = [
   '/open-shifts',
   '/station-map',
   '/pay',
+  '/worker-windows',
 ]
 
 function isRosteringBlockedPath(path: string): boolean {
@@ -145,7 +152,16 @@ function ProtectedWorkerShell() {
     <WorkerPortalProvider>
       <WorkerShell module={homeModule}>
         <Routes>
-          <Route index element={<WorkerHomePage />} />
+          <Route
+            index
+            element={
+              homeModule === 'rostering' ? (
+                <WorkerRosterShiftsPage />
+              ) : (
+                <WorkerHomePage />
+              )
+            }
+          />
           <Route path="history" element={<WorkerHistoryPage />} />
           <Route path="contacts" element={<WorkerContactsPage />} />
           <Route path="faults" element={<WorkerFaultsPage />} />
@@ -156,6 +172,10 @@ function ProtectedWorkerShell() {
           <Route path="help" element={<WorkerHelpPage />} />
           <Route path="profile" element={<WorkerPortalProfilePage />} />
           <Route path="password" element={<ChangePasswordPage />} />
+          <Route path="shifts" element={<WorkerRosterShiftsPage />} />
+          <Route path="constraints" element={<WorkerRosterConstraintsPage />} />
+          <Route path="vacation" element={<WorkerRosterVacationPage />} />
+          <Route path="requests" element={<WorkerRosterRequestsPage />} />
           <Route
             path="*"
             element={<Navigate to={workerPortalHomePath(homeModule)} replace />}
@@ -227,8 +247,10 @@ function ProtectedShell() {
           <Route path="roster/periods/:periodId" element={<RosterBoardPage />} />
           <Route path="roster/coverage" element={<RosterCoveragePage />} />
           <Route path="roster/availability" element={<RosterAvailabilityPage />} />
+          <Route path="roster/vacation" element={<RosterVacationPage />} />
           <Route path="roster/week" element={<RosterWeekPage />} />
           <Route path="roster/swaps" element={<RosterSwapsPage />} />
+          <Route path="roster/my-shifts" element={<RosterMyShiftsPage />} />
           <Route path="roster/history" element={<RosterHistoryPage />} />
           <Route path="roster/roles" element={<RosterRolesPage />} />
           <Route

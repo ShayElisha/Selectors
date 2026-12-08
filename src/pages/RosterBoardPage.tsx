@@ -72,7 +72,7 @@ export function RosterBoardPage() {
   const readOnly = period?.status === 'archived'
   const models = useMemo(() => {
     if (poolModels.length > 0) return resolveShiftModels(poolModels, department)
-    if (department === 'rostering' || department === module) {
+    if (department === module) {
       return resolveShiftModels(data.shiftModels, module)
     }
     return defaultShiftModels(department)

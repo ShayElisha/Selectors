@@ -45,7 +45,7 @@ export function RosterAvailabilityPage() {
     () => enabledRosterDepartments(user?.modules),
     [user?.modules],
   )
-  const [department, setDepartment] = useState<RosterDepartment>('rostering')
+  const [department, setDepartment] = useState<RosterDepartment>('selectors')
   const [workers, setWorkers] = useState<RosterPoolWorker[]>([])
   const [poolModels, setPoolModels] = useState<
     Array<{
@@ -73,7 +73,7 @@ export function RosterAvailabilityPage() {
     if (poolModels.length > 0) {
       return resolveShiftModels(poolModels, department)
     }
-    if (department === 'rostering' || department === module) {
+    if (department === module) {
       return resolveShiftModels(data.shiftModels, module)
     }
     return defaultShiftModels(department)

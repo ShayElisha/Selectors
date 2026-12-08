@@ -9,6 +9,10 @@ import {
   rosterDepartmentLabel,
   type RosterDepartment,
 } from '../lib/rosterDepartments'
+import {
+  ROSTER_MANAGER_ROLES,
+  isRosterManagerRole,
+} from '../lib/rosterRoles'
 import { notify } from '../lib/notify'
 
 /**
@@ -23,6 +27,9 @@ export function RosterRolesPage() {
   )
   const [filter, setFilter] = useState<'all' | RosterDepartment>('all')
   const [byModule, setByModule] = useState<Record<string, string[]>>({})
+  const [managerRoles, setManagerRoles] = useState<string[]>([
+    ...ROSTER_MANAGER_ROLES,
+  ])
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
@@ -35,9 +42,15 @@ export function RosterRolesPage() {
         )
         if (cancelled) return
         setByModule(pool.certificationsByModule || {})
+        setManagerRoles(
+          Array.isArray(pool.managerRoles) && pool.managerRoles.length > 0
+            ? pool.managerRoles
+            : [...ROSTER_MANAGER_ROLES],
+        )
       } catch (e) {
         if (!cancelled) {
           setByModule({})
+          setManagerRoles([...ROSTER_MANAGER_ROLES])
           notify.error(
             e instanceof Error ? e.message : 'טעינת הסמכות מהמודולים נכשלה',
           )
@@ -52,7 +65,12 @@ export function RosterRolesPage() {
   }, [filter])
 
   const groups = useMemo(() => {
-    const entries = Object.entries(byModule).filter(([, names]) => names.length)
+    const entries = Object.entries(byModule)
+      .map(([mod, names]) => [
+        mod,
+        names.filter((name) => !isRosterManagerRole(name)),
+      ] as const)
+      .filter(([, names]) => names.length)
     if (filter !== 'all') {
       return entries.filter(([mod]) => mod === filter)
     }
@@ -108,11 +126,27 @@ export function RosterRolesPage() {
         </p>
       </SectionCard>
 
+      <SectionCard title="תפקידי מנהלים">
+        <ul className="flex flex-wrap gap-2">
+          {managerRoles.map((name) => (
+            <li
+              key={name}
+              className="rounded-xl border border-line/70 px-3 py-2 text-sm font-medium text-ink"
+            >
+              {name}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-[12px] text-ink-soft">
+          ניתן לדרוש אותם בדרישות כיסוי — האלגוריתם ישבץ מנהל למשבצת.
+        </p>
+      </SectionCard>
+
       <SectionCard
         title={
           loading
             ? 'טוען הסמכות…'
-            : `הסמכות מהמודולים${total ? ` · ${total}` : ''}`
+            : `הסמכות עובדים מהמודולים${total ? ` · ${total}` : ''}`
         }
       >
         {groups.length === 0 ? (

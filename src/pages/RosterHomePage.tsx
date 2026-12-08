@@ -49,7 +49,7 @@ export function RosterHomePage() {
   const [items, setItems] = useState<RosterPeriod[]>([])
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
-  const [department, setDepartment] = useState<RosterDepartment>('rostering')
+  const [department, setDepartment] = useState<RosterDepartment>('selectors')
 
   useEffect(() => {
     if (!departments.includes(department) && departments[0]) {
@@ -191,26 +191,29 @@ export function RosterHomePage() {
           <Link to="/roster/coverage" className="ui-btn ui-btn-ghost">
             דרישות משמרת
           </Link>
+          <Link to="/roster/my-shifts" className="ui-btn ui-btn-ghost">
+            המשמרות שלי
+          </Link>
           <Link to="/roster/roles" className="ui-btn ui-btn-ghost">
-            תפקידים
+            הסמכות
           </Link>
           <Link to="/roster/availability" className="ui-btn ui-btn-ghost">
-            אילוצי עובד
+            אילוצים
+          </Link>
+          <Link to="/roster/vacation" className="ui-btn ui-btn-ghost">
+            חופשה
           </Link>
           <Link to="/roster/history" className="ui-btn ui-btn-ghost">
             היסטוריה
           </Link>
           <Link to="/roster/swaps" className="ui-btn ui-btn-ghost">
-            בקשות החלפה
+            בקשות
           </Link>
           <Link to="/workers" className="ui-btn ui-btn-ghost">
             עובדים
           </Link>
           <Link to="/shift-models" className="ui-btn ui-btn-ghost">
             משמרות
-          </Link>
-          <Link to="/worker-windows" className="ui-btn ui-btn-ghost">
-            משמרות אישיות
           </Link>
           <Link to="/roster/periods" className="ui-btn ui-btn-ghost">
             תקופות

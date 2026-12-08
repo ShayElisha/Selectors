@@ -14,6 +14,10 @@ import {
   enabledRosterDepartments,
   rosterDepartmentLabel,
 } from '../lib/rosterDepartments'
+import {
+  ROSTER_MANAGER_ROLES,
+  isRosterManagerRole,
+} from '../lib/rosterRoles'
 import { notify } from '../lib/notify'
 
 const WEEKDAYS = [
@@ -59,7 +63,7 @@ export function RosterCoveragePage() {
     () => enabledRosterDepartments(user?.modules),
     [user?.modules],
   )
-  const [department, setDepartment] = useState<RosterDepartment>('rostering')
+  const [department, setDepartment] = useState<RosterDepartment>('selectors')
   const [poolModels, setPoolModels] = useState<
     Array<{
       id: string
@@ -74,7 +78,7 @@ export function RosterCoveragePage() {
     if (poolModels.length > 0) {
       return resolveShiftModels(poolModels, department)
     }
-    if (department === 'rostering' || department === module) {
+    if (department === module) {
       return resolveShiftModels(data.shiftModels, module)
     }
     return defaultShiftModels(department)
@@ -87,12 +91,21 @@ export function RosterCoveragePage() {
   const [dateTo, setDateTo] = useState('')
   const [selectedShifts, setSelectedShifts] = useState<string[]>([])
   const [selectedRoles, setSelectedRoles] = useState<string[]>([])
-  /** Role / certification names from the selected department's catalog. */
+  /** Certification names from the selected department's catalog. */
   const [roleNames, setRoleNames] = useState<string[]>([])
+  const [managerRoles, setManagerRoles] = useState<string[]>([
+    ...ROSTER_MANAGER_ROLES,
+  ])
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [requiredCount, setRequiredCount] = useState(2)
   const [preferredCount, setPreferredCount] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const certRoleNames = useMemo(
+    () => roleNames.filter((name) => !isRosterManagerRole(name)),
+    [roleNames],
+  )
 
   useEffect(() => {
     if (!departments.includes(department) && departments[0]) {
@@ -110,14 +123,19 @@ export function RosterCoveragePage() {
         const catalog = Array.isArray(pool.certificationsCatalog)
           ? pool.certificationsCatalog
           : []
+        const managers =
+          Array.isArray(pool.managerRoles) && pool.managerRoles.length > 0
+            ? pool.managerRoles
+            : [...ROSTER_MANAGER_ROLES]
         setRoleNames(catalog)
-        setSelectedRoles((prev) =>
-          prev.filter((name) => catalog.includes(name)),
-        )
+        setManagerRoles(managers)
+        const allowed = new Set([...catalog, ...managers])
+        setSelectedRoles((prev) => prev.filter((name) => allowed.has(name)))
       } catch {
         if (!cancelled) {
           setPoolModels([])
           setRoleNames([])
+          setManagerRoles([...ROSTER_MANAGER_ROLES])
         }
       }
     })()
@@ -160,8 +178,10 @@ export function RosterCoveragePage() {
       const saved = await saveRosterCoverageRemote(nextForDept, department)
       setItems(saved.items)
       notify.success(`דרישות ${rosterDepartmentLabel(department)} נשמרו`)
+      return true
     } catch (e) {
       notify.error(e instanceof Error ? e.message : 'שמירה נכשלה')
+      return false
     } finally {
       setBusy(false)
     }
@@ -187,7 +207,53 @@ export function RosterCoveragePage() {
     )
   }
 
-  const add = () => {
+  const resetForm = () => {
+    setEditingId(null)
+    setSelectedRoles([])
+    setRequiredCount(2)
+    setPreferredCount('')
+    setNote('')
+    setScopeMode('weekdays')
+    setWeekdays([0, 1, 2, 3, 4])
+    setDateFrom('')
+    setDateTo('')
+    setSelectedShifts(models[0] ? [models[0].id] : [])
+  }
+
+  const startEdit = (item: RosterCoverageRule) => {
+    setEditingId(item.id)
+    setDepartment(normalizeRosterDepartment(item.department || department))
+    if (item.dateFrom || item.dateTo) {
+      setScopeMode('range')
+      setDateFrom(item.dateFrom || '')
+      setDateTo(item.dateTo || '')
+      setWeekdays(
+        item.weekdays?.length
+          ? [...item.weekdays]
+          : [0, 1, 2, 3, 4, 5, 6],
+      )
+    } else {
+      setScopeMode('weekdays')
+      setDateFrom('')
+      setDateTo('')
+      setWeekdays(
+        item.weekdays?.length
+          ? [...item.weekdays]
+          : item.weekday != null
+            ? [item.weekday]
+            : [0, 1, 2, 3, 4],
+      )
+    }
+    setSelectedShifts([item.shiftModelId])
+    setSelectedRoles([...(item.requiredRoleIds || [])])
+    setRequiredCount(Math.max(0, Number(item.requiredCount) || 0))
+    setPreferredCount(
+      item.preferredCount == null ? '' : String(item.preferredCount),
+    )
+    setNote(item.note || '')
+  }
+
+  const saveRule = () => {
     if (selectedShifts.length === 0) {
       notify.error('בחרו לפחות משמרת אחת')
       return
@@ -210,13 +276,11 @@ export function RosterCoveragePage() {
         ? null
         : Math.max(requiredCount, Number(preferredCount) || requiredCount)
 
-    const created: RosterCoverageRule[] = selectedShifts.map((shiftModelId) => ({
-      id: crypto.randomUUID(),
+    const base = {
       department,
-      shiftModelId,
       requiredCount: Math.max(0, requiredCount),
       preferredCount: preferred,
-      date: null,
+      date: null as string | null,
       dateFrom: scopeMode === 'range' ? dateFrom : null,
       dateTo: scopeMode === 'range' ? dateTo : null,
       weekdays:
@@ -225,16 +289,36 @@ export function RosterCoveragePage() {
           : weekdays.length > 0 && weekdays.length < 7
             ? [...weekdays]
             : [],
-      weekday: null,
+      weekday: null as number | null,
       note: note.trim() || undefined,
-      // Store role names so algorithm can match worker.certifications.
       requiredRoleIds: [...selectedRoles],
-    }))
+    }
 
-    void persist([...visible, ...created])
+    if (editingId) {
+      const shiftModelId = selectedShifts[0]
+      const next = visible.map((item) =>
+        item.id === editingId
+          ? { ...item, ...base, shiftModelId, id: editingId }
+          : item,
+      )
+      void persist(next).then((ok) => {
+        if (ok) resetForm()
+      })
+      return
+    }
+
+    const created: RosterCoverageRule[] = selectedShifts.map((shiftModelId) => ({
+      id: crypto.randomUUID(),
+      shiftModelId,
+      ...base,
+    }))
+    void persist([...visible, ...created]).then((ok) => {
+      if (ok) resetForm()
+    })
   }
 
   const remove = (id: string) => {
+    if (editingId === id) resetForm()
     void persist(visible.filter((item) => item.id !== id))
   }
 
@@ -247,8 +331,8 @@ export function RosterCoveragePage() {
   return (
     <div className="space-y-4">
       <SectionCard
-        title="דרישות כיסוי לפי מחלקה"
-        subtitle="הגדירו כמה עובדים לכל משמרת — לימים מרובים, טווח תאריכים, או חזרה שבועית"
+        title={editingId ? 'עריכת דרישת כיסוי' : 'דרישות כיסוי לפי מחלקה'}
+        subtitle="הגדירו/ערכו כמה עובדים לכל משמרת — כולל תפקידי מנהלים והסמכות עובדים"
       >
         <div className="mb-4 max-w-xs">
           <FieldLabel htmlFor="cov-dept">מחלקה</FieldLabel>
@@ -419,21 +503,15 @@ export function RosterCoveragePage() {
           </div>
         </div>
 
-        <div className="mb-4 space-y-2">
-          <FieldLabel>
-            תפקידים נדרשים (מקטלוג {rosterDepartmentLabel(department)})
-          </FieldLabel>
-          {roleNames.length === 0 ? (
-            <p className="text-[12px] text-ink-soft">
-              אין הסמכות/תפקידים במחלקה זו — הגדירו בקטלוג ההסמכות של המחלקה.
-            </p>
-          ) : (
+        <div className="mb-4 space-y-3">
+          <div className="space-y-2">
+            <FieldLabel>תפקידי מנהלים</FieldLabel>
             <div className="flex flex-wrap gap-2">
-              {roleNames.map((name) => {
+              {managerRoles.map((name) => {
                 const on = selectedRoles.includes(name)
                 return (
                   <button
-                    key={name}
+                    key={`mgr:${name}`}
                     type="button"
                     className={`rounded-xl border px-3 py-2 text-sm ${
                       on
@@ -447,7 +525,37 @@ export function RosterCoveragePage() {
                 )
               })}
             </div>
-          )}
+          </div>
+          <div className="space-y-2">
+            <FieldLabel>
+              הסמכות עובדים ({rosterDepartmentLabel(department)})
+            </FieldLabel>
+            {certRoleNames.length === 0 ? (
+              <p className="text-[12px] text-ink-soft">
+                אין הסמכות במחלקה — הגדירו בקטלוג ההסמכות של המחלקה.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {certRoleNames.map((name) => {
+                  const on = selectedRoles.includes(name)
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      className={`rounded-xl border px-3 py-2 text-sm ${
+                        on
+                          ? 'border-brand bg-brand/10 font-semibold text-brand'
+                          : 'border-line/70 text-ink-soft'
+                      }`}
+                      onClick={() => toggleRole(name)}
+                    >
+                      {name}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-[auto_auto_1fr_auto] sm:items-end">
@@ -484,14 +592,26 @@ export function RosterCoveragePage() {
               placeholder="למשל עומס גבוה / סופ״ש"
             />
           </div>
-          <button
-            type="button"
-            className="ui-btn ui-btn-primary"
-            disabled={busy || selectedShifts.length === 0}
-            onClick={add}
-          >
-            הוספת דרישה
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="ui-btn ui-btn-primary"
+              disabled={busy || selectedShifts.length === 0}
+              onClick={saveRule}
+            >
+              {editingId ? 'שמירת עריכה' : 'הוספת דרישה'}
+            </button>
+            {editingId ? (
+              <button
+                type="button"
+                className="ui-btn ui-btn-ghost"
+                disabled={busy}
+                onClick={resetForm}
+              >
+                ביטול עריכה
+              </button>
+            ) : null}
+          </div>
         </div>
       </SectionCard>
 
@@ -506,7 +626,11 @@ export function RosterCoveragePage() {
             {visible.map((item) => (
               <li
                 key={item.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-line/70 px-3 py-3"
+                className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-3 ${
+                  editingId === item.id
+                    ? 'border-brand bg-brand/5'
+                    : 'border-line/70'
+                }`}
               >
                 <div className="text-sm">
                   <div className="font-medium text-ink">
@@ -526,14 +650,24 @@ export function RosterCoveragePage() {
                     {item.note ? ` · ${item.note}` : ''}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className="ui-btn ui-btn-ghost"
-                  disabled={busy}
-                  onClick={() => remove(item.id)}
-                >
-                  מחיקה
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn-ghost"
+                    disabled={busy}
+                    onClick={() => startEdit(item)}
+                  >
+                    עריכה
+                  </button>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn-ghost"
+                    disabled={busy}
+                    onClick={() => remove(item.id)}
+                  >
+                    מחיקה
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
