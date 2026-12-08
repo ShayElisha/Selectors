@@ -288,6 +288,8 @@ export async function listRosterPoolWorkers(scope, query = {}) {
     const workers = []
     const seen = new Set()
     const certSet = new Set()
+    /** @type {Record<string, string[]>} */
+    const certificationsByModule = {}
     let shiftModels = []
 
     for (const mod of modules) {
@@ -302,9 +304,13 @@ export async function listRosterPoolWorkers(scope, query = {}) {
       if (modules.length === 1 || requested) {
         shiftModels = Array.isArray(state.shiftModels) ? state.shiftModels : []
       }
+      const moduleCerts = new Set()
       for (const name of state.certificationsCatalog || []) {
         const label = String(name || '').trim()
-        if (label) certSet.add(label)
+        if (label) {
+          certSet.add(label)
+          moduleCerts.add(label)
+        }
       }
       for (const worker of state.workers || []) {
         if (worker.status === 'inactive' || worker.status === 'archived') continue
@@ -314,11 +320,17 @@ export async function listRosterPoolWorkers(scope, query = {}) {
         if (!id || seen.has(id)) continue
         seen.add(id)
         const certifications = Array.isArray(worker.certifications)
-          ? worker.certifications.filter(Boolean).map(String)
+          ? [
+              ...new Set(
+                worker.certifications
+                  .map((c) => String(c || '').trim())
+                  .filter(Boolean),
+              ),
+            ]
           : []
-        for (const cert of certifications) {
-          const label = String(cert || '').trim()
-          if (label) certSet.add(label)
+        for (const label of certifications) {
+          certSet.add(label)
+          moduleCerts.add(label)
         }
         workers.push({
           ...worker,
@@ -331,6 +343,9 @@ export async function listRosterPoolWorkers(scope, query = {}) {
           isManager: Boolean(worker.isManager || worker.isOrgManager),
         })
       }
+      certificationsByModule[mod] = [...moduleCerts].sort((a, b) =>
+        a.localeCompare(b, 'he'),
+      )
     }
 
     workers.sort((a, b) =>
@@ -350,6 +365,7 @@ export async function listRosterPoolWorkers(scope, query = {}) {
             ? defaultShiftModelsForDepartment(requested)
             : [],
       certificationsCatalog,
+      certificationsByModule,
       items: workers,
     }
   } catch (err) {

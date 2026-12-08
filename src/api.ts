@@ -1525,6 +1525,8 @@ export function fetchRosterPoolWorkersRemote(
   }>
   /** Certifications / roles catalog from that department's DB. */
   certificationsCatalog: string[]
+  /** Per-module certification catalogs (roles for coverage). */
+  certificationsByModule: Record<string, string[]>
   items: RosterPoolWorker[]
 }> {
   const qs = department

@@ -106,7 +106,7 @@ const ROSTER_MANAGE: NavItem[] = [
   { id: 'workerWindows', label: 'משמרות אישיות', icon: Timer },
   { id: 'rosterPeriods', label: 'תקופות סידור', icon: CalendarRange },
   { id: 'rosterCoverage', label: 'דרישות משמרת', icon: LayoutGrid },
-  { id: 'rosterRoles', label: 'תפקידים', icon: BadgeCheck },
+  { id: 'rosterRoles', label: 'הסמכות', icon: BadgeCheck },
   { id: 'rosterAvailability', label: 'אילוצי עובד', icon: CalendarX2 },
 ]
 

@@ -1,21 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  fetchRosterPoolWorkersRemote,
-  type RosterDepartment,
-} from '../api'
+import { fetchRosterPoolWorkersRemote } from '../api'
 import { useApp } from '../context/AppContext'
 import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
 import {
   normalizeRosterDepartment,
   enabledRosterDepartments,
   rosterDepartmentLabel,
+  type RosterDepartment,
 } from '../lib/rosterDepartments'
 import { notify } from '../lib/notify'
 
 /**
- * Read-only view of each department's certifications catalog
- * (managed in that department's certs module — used as coverage roles).
+ * Roles = certifications catalogs from the department modules
+ * (same source used when pulling the worker pool).
  */
 export function RosterRolesPage() {
   const { user } = useApp()
@@ -23,33 +21,25 @@ export function RosterRolesPage() {
     () => enabledRosterDepartments(user?.modules),
     [user?.modules],
   )
-  const [department, setDepartment] = useState<RosterDepartment>('rostering')
-  const [roleNames, setRoleNames] = useState<string[]>([])
+  const [filter, setFilter] = useState<'all' | RosterDepartment>('all')
+  const [byModule, setByModule] = useState<Record<string, string[]>>({})
   const [loading, setLoading] = useState(false)
-
-  useEffect(() => {
-    if (!departments.includes(department) && departments[0]) {
-      setDepartment(departments[0])
-    }
-  }, [departments, department])
 
   useEffect(() => {
     let cancelled = false
     void (async () => {
       setLoading(true)
       try {
-        const pool = await fetchRosterPoolWorkersRemote(department)
-        if (cancelled) return
-        setRoleNames(
-          Array.isArray(pool.certificationsCatalog)
-            ? pool.certificationsCatalog
-            : [],
+        const pool = await fetchRosterPoolWorkersRemote(
+          filter === 'all' ? undefined : filter,
         )
+        if (cancelled) return
+        setByModule(pool.certificationsByModule || {})
       } catch (e) {
         if (!cancelled) {
-          setRoleNames([])
+          setByModule({})
           notify.error(
-            e instanceof Error ? e.message : 'טעינת תפקידים מהמחלקה נכשלה',
+            e instanceof Error ? e.message : 'טעינת הסמכות מהמודולים נכשלה',
           )
         }
       } finally {
@@ -59,24 +49,44 @@ export function RosterRolesPage() {
     return () => {
       cancelled = true
     }
-  }, [department])
+  }, [filter])
+
+  const groups = useMemo(() => {
+    const entries = Object.entries(byModule).filter(([, names]) => names.length)
+    if (filter !== 'all') {
+      return entries.filter(([mod]) => mod === filter)
+    }
+    return entries.sort((a, b) =>
+      rosterDepartmentLabel(a[0]).localeCompare(
+        rosterDepartmentLabel(b[0]),
+        'he',
+      ),
+    )
+  }, [byModule, filter])
+
+  const total = useMemo(
+    () => groups.reduce((sum, [, names]) => sum + names.length, 0),
+    [groups],
+  )
 
   return (
     <div className="space-y-4">
       <SectionCard
-        title="תפקידים לכיסוי"
-        subtitle="התפקידים נלקחים מקטלוג ההסמכות של כל מחלקה — לא מנוהלים כאן בנפרד"
+        title="תפקידים = הסמכות מהמודולים"
+        subtitle="רשימת התפקידים לכיסוי נמשכת מקטלוג ההסמכות של כל מחלקה (סלקטורים / בודקים / מאבטחים / סידור)"
       >
         <div className="mb-4 max-w-xs">
           <FieldLabel htmlFor="role-dept">מחלקה</FieldLabel>
           <select
             id="role-dept"
             className="ui-field"
-            value={department}
-            onChange={(e) =>
-              setDepartment(normalizeRosterDepartment(e.target.value))
-            }
+            value={filter}
+            onChange={(e) => {
+              const v = e.target.value
+              setFilter(v === 'all' ? 'all' : normalizeRosterDepartment(v))
+            }}
           >
+            <option value="all">כל המודולים</option>
             {departments.map((id) => (
               <option key={id} value={id}>
                 {rosterDepartmentLabel(id)}
@@ -86,7 +96,12 @@ export function RosterRolesPage() {
         </div>
 
         <p className="text-[12px] text-ink-soft">
-          בחירת תפקידים לדרישות משמרת נעשית ב«דרישות משמרת» לפי המחלקה שנבחרה.{' '}
+          אותן הסמכות מופיעות אצל העובדים ברשימת העובדים, ובחירתן לדרישות משמרת
+          נעשית לפי מחלקה.{' '}
+          <Link to="/roster/workers" className="text-brand underline">
+            לרשימת עובדים
+          </Link>
+          {' · '}
           <Link to="/roster/coverage" className="text-brand underline">
             לדרישות משמרת
           </Link>
@@ -94,25 +109,40 @@ export function RosterRolesPage() {
       </SectionCard>
 
       <SectionCard
-        title={`קטלוג · ${rosterDepartmentLabel(department)}`}
-        subtitle={loading ? 'טוען…' : undefined}
+        title={
+          loading
+            ? 'טוען הסמכות…'
+            : `הסמכות מהמודולים${total ? ` · ${total}` : ''}`
+        }
       >
-        {roleNames.length === 0 ? (
+        {groups.length === 0 ? (
           <EmptyState
-            title="אין תפקידים/הסמכות במחלקה"
-            text="הוסיפו הסמכות במודול ההסמכות של המחלקה — הן יופיעו כאן ובכיסוי."
+            title="אין הסמכות במודולים"
+            text="הוסיפו הסמכות בקטלוג של כל מחלקה — הן יופיעו כאן כתפקידים לכיסוי."
           />
         ) : (
-          <ul className="space-y-2">
-            {roleNames.map((name) => (
-              <li
-                key={name}
-                className="rounded-xl border border-line/70 px-3 py-2 text-sm font-medium text-ink"
-              >
-                {name}
-              </li>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {groups.map(([mod, names]) => (
+              <div key={mod} className="rounded-xl border border-line/70 p-3">
+                <h3 className="mb-2 font-bold text-ink">
+                  {rosterDepartmentLabel(mod)}
+                  <span className="ms-1 font-normal text-ink-soft">
+                    ({names.length})
+                  </span>
+                </h3>
+                <ul className="space-y-1.5">
+                  {names.map((name) => (
+                    <li
+                      key={`${mod}:${name}`}
+                      className="rounded-lg border border-line/50 px-2.5 py-1.5 text-sm font-medium text-ink"
+                    >
+                      {name}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
       </SectionCard>
     </div>
