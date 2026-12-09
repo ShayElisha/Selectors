@@ -1434,7 +1434,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             setData(rebased)
             saveAppDataCache(rebased)
             conflictRetries += 1
-            if (conflictRetries >= 3) {
+            if (conflictRetries >= 6) {
               const conflictMessage =
                 'נתוני השרת השתנו שוב בזמן השמירה. השינוי המקומי נשמר במסך; נסה לשמור שוב בעוד רגע.'
               setError(conflictMessage)
@@ -1443,6 +1443,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
             }
             pendingSaveRef.current = rebased
             setError(null)
+            // Short backoff lets concurrent server writes settle before re-merging.
+            await new Promise<void>((resolve) =>
+              window.setTimeout(resolve, 150 * conflictRetries),
+            )
             // Silent auto-merge retry — avoid alarming toasts on routine races.
             continue
           }
