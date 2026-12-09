@@ -28,16 +28,19 @@ const STATUS_LABEL: Record<RosterSwapRequest['status'], string> = {
 
 export function RosterSwapsPage() {
   const { user, module } = useApp()
+  const isSelfScoped = module !== 'rostering'
   const departments = useMemo(
     () => enabledRosterDepartments(user?.modules),
     [user?.modules],
   )
   const [department, setDepartment] = useState<RosterDepartment>(() =>
-    module !== 'rostering' ? normalizeRosterDepartment(module) : 'selectors',
+    isSelfScoped ? normalizeRosterDepartment(module) : 'selectors',
   )
   const [workers, setWorkers] = useState<RosterPoolWorker[]>([])
   const [items, setItems] = useState<RosterSwapRequest[]>([])
-  const [fromWorkerId, setFromWorkerId] = useState('')
+  const [fromWorkerId, setFromWorkerId] = useState(() =>
+    isSelfScoped ? user?.id || '' : '',
+  )
   const [toWorkerId, setToWorkerId] = useState('')
   const [date, setDate] = useState('')
   const [note, setNote] = useState('')
@@ -56,11 +59,15 @@ export function RosterSwapsPage() {
         const data = await fetchRosterPoolWorkersRemote(department)
         if (cancelled) return
         setWorkers(data.items)
-        setFromWorkerId((prev) =>
-          data.items.some((w) => w.id === prev)
-            ? prev
-            : data.items[0]?.id || '',
-        )
+        if (isSelfScoped) {
+          setFromWorkerId(user?.id || '')
+        } else {
+          setFromWorkerId((prev) =>
+            data.items.some((w) => w.id === prev)
+              ? prev
+              : data.items[0]?.id || '',
+          )
+        }
         setToWorkerId((prev) =>
           data.items.some((w) => w.id === prev) ? prev : '',
         )
@@ -135,45 +142,60 @@ export function RosterSwapsPage() {
   const nameOf = (id: string) =>
     workers.find((w) => w.id === id)?.fullName || id
 
+  const visibleItems = useMemo(() => {
+    if (!isSelfScoped || !user?.id) return items
+    return items.filter(
+      (it) => it.fromWorkerId === user.id || it.toWorkerId === user.id,
+    )
+  }, [items, isSelfScoped, user?.id])
+
   return (
     <div className="space-y-4">
       <SectionCard
         title="בקשות החלפת משמרת"
-        subtitle="עובדים נמשכים ממסד הנתונים של המחלקה"
+        subtitle={
+          isSelfScoped
+            ? `החלפה עם חברי מחלקת ${rosterDepartmentLabel(department)} בלבד`
+            : 'עובדים נמשכים ממסד הנתונים של המחלקה'
+        }
       >
-        <div className="mb-3 max-w-xs">
-          <FieldLabel htmlFor="swap-dept">מחלקה</FieldLabel>
-          <select
-            id="swap-dept"
-            className="ui-field"
-            value={department}
-            onChange={(e) =>
-              setDepartment(normalizeRosterDepartment(e.target.value))
-            }
-          >
-            {departments.map((id) => (
-              <option key={id} value={id}>
-                {rosterDepartmentLabel(id)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_1fr_auto] lg:items-end">
-          <div>
-            <FieldLabel htmlFor="swap-from">מבקש להחליף</FieldLabel>
+        {!isSelfScoped ? (
+          <div className="mb-3 max-w-xs">
+            <FieldLabel htmlFor="swap-dept">מחלקה</FieldLabel>
             <select
-              id="swap-from"
+              id="swap-dept"
               className="ui-field"
-              value={fromWorkerId}
-              onChange={(e) => setFromWorkerId(e.target.value)}
+              value={department}
+              onChange={(e) =>
+                setDepartment(normalizeRosterDepartment(e.target.value))
+              }
             >
-              {workers.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.fullName}
+              {departments.map((id) => (
+                <option key={id} value={id}>
+                  {rosterDepartmentLabel(id)}
                 </option>
               ))}
             </select>
           </div>
+        ) : null}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_1fr_auto] lg:items-end">
+          {!isSelfScoped ? (
+            <div>
+              <FieldLabel htmlFor="swap-from">מבקש להחליף</FieldLabel>
+              <select
+                id="swap-from"
+                className="ui-field"
+                value={fromWorkerId}
+                onChange={(e) => setFromWorkerId(e.target.value)}
+              >
+                {workers.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.fullName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <div>
             <FieldLabel htmlFor="swap-to">עם</FieldLabel>
             <select
@@ -222,11 +244,11 @@ export function RosterSwapsPage() {
       </SectionCard>
 
       <SectionCard title="בקשות">
-        {items.length === 0 ? (
+        {visibleItems.length === 0 ? (
           <EmptyState title="אין בקשות" text="בקשות החלפה יופיעו כאן." />
         ) : (
           <ul className="space-y-2">
-            {items.map((item) => (
+            {visibleItems.map((item) => (
               <li
                 key={item.id}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/70 px-3 py-3 text-sm"

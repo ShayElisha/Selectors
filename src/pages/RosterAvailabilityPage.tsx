@@ -262,24 +262,26 @@ export function RosterAvailabilityPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          className={`ui-btn ${viewMode === 'personal' ? 'ui-btn-primary' : 'ui-btn-ghost'}`}
-          onClick={() => setViewMode('personal')}
-        >
-          האילוצים האישיים שלי
-        </button>
-        <button
-          type="button"
-          className={`ui-btn ${viewMode === 'team' ? 'ui-btn-primary' : 'ui-btn-ghost'}`}
-          onClick={() => setViewMode('team')}
-        >
-          ניהול אילוצי עובדים
-        </button>
-      </div>
+      {module === 'rostering' ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className={`ui-btn ${viewMode === 'personal' ? 'ui-btn-primary' : 'ui-btn-ghost'}`}
+            onClick={() => setViewMode('personal')}
+          >
+            האילוצים האישיים שלי
+          </button>
+          <button
+            type="button"
+            className={`ui-btn ${viewMode === 'team' ? 'ui-btn-primary' : 'ui-btn-ghost'}`}
+            onClick={() => setViewMode('team')}
+          >
+            ניהול אילוצי עובדים
+          </button>
+        </div>
+      ) : null}
 
-      {viewMode === 'personal' ? (
+      {module !== 'rostering' || viewMode === 'personal' ? (
         <AvailabilityGrid
           shiftModels={models}
           items={gridItems}

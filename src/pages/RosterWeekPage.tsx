@@ -50,7 +50,9 @@ export function RosterWeekPage() {
     () => enabledRosterDepartments(user?.modules),
     [user?.modules],
   )
-  const [department, setDepartment] = useState<RosterDepartment | 'all'>('all')
+  const [department, setDepartment] = useState<RosterDepartment | 'all'>(() =>
+    module !== 'rostering' ? normalizeRosterDepartment(module) : 'all',
+  )
   const [weekStart, setWeekStart] = useState(startOfWeekISO)
   const [period, setPeriod] = useState<RosterPeriod | null>(null)
   const [assignments, setAssignments] = useState<RosterAssignment[]>([])

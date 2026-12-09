@@ -124,8 +124,6 @@ const MANAGER_PERSONAL: NavItem[] = [
   { id: 'rosterVacation', label: 'הגשת חופשות', icon: Palmtree },
   { id: 'rosterSwaps', label: 'בקשות והחלפות', icon: ArrowLeftRight },
   { id: 'rosterAttendance', label: 'נוכחות מחלקות', icon: ClipboardPenLine },
-  { id: 'rosterShuttles', label: 'רשימת הסעות', icon: Briefcase },
-  { id: 'rosterReports', label: 'דוחות היעדרויות ואילוצים', icon: BarChart3 },
 ]
 
 const MANAGERS_NAV: NavItem = {

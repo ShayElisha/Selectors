@@ -19,14 +19,17 @@ import { notify } from '../lib/notify'
 
 /** Manager vacation board — availability rows with kind=vacation. */
 export function RosterVacationPage() {
-  const { user } = useApp()
+  const { user, module } = useApp()
+  const isSelfScoped = module !== 'rostering'
   const departments = useMemo(
     () => enabledRosterDepartments(user?.modules),
     [user?.modules],
   )
-  const [department, setDepartment] = useState<RosterDepartment>('selectors')
+  const [department, setDepartment] = useState<RosterDepartment>(() =>
+    isSelfScoped ? normalizeRosterDepartment(module) : 'selectors',
+  )
   const [workers, setWorkers] = useState<RosterPoolWorker[]>([])
-  const [workerId, setWorkerId] = useState('')
+  const [workerId, setWorkerId] = useState(() => (isSelfScoped ? user?.id || '' : ''))
   const [items, setItems] = useState<RosterAvailability[]>([])
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -46,11 +49,15 @@ export function RosterVacationPage() {
         const pool = await fetchRosterPoolWorkersRemote(department)
         if (cancelled) return
         setWorkers(pool.items)
-        setWorkerId((prev) =>
-          pool.items.some((w) => w.id === prev)
-            ? prev
-            : pool.items[0]?.id || '',
-        )
+        if (isSelfScoped) {
+          setWorkerId(user?.id || '')
+        } else {
+          setWorkerId((prev) =>
+            pool.items.some((w) => w.id === prev)
+              ? prev
+              : pool.items[0]?.id || '',
+          )
+        }
       } catch (e) {
         if (!cancelled) {
           notify.error(
@@ -127,38 +134,42 @@ export function RosterVacationPage() {
         subtitle="רישום ימי חופשה לעובדים — לא ישובצו בימים אלה"
       >
         <div className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <FieldLabel htmlFor="vac-dept">מחלקה</FieldLabel>
-            <select
-              id="vac-dept"
-              className="ui-field"
-              value={department}
-              onChange={(e) =>
-                setDepartment(normalizeRosterDepartment(e.target.value))
-              }
-            >
-              {departments.map((id) => (
-                <option key={id} value={id}>
-                  {rosterDepartmentLabel(id)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <FieldLabel htmlFor="vac-worker">עובד</FieldLabel>
-            <select
-              id="vac-worker"
-              className="ui-field"
-              value={workerId}
-              onChange={(e) => setWorkerId(e.target.value)}
-            >
-              {workers.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.fullName}
-                </option>
-              ))}
-            </select>
-          </div>
+          {!isSelfScoped ? (
+            <>
+              <div>
+                <FieldLabel htmlFor="vac-dept">מחלקה</FieldLabel>
+                <select
+                  id="vac-dept"
+                  className="ui-field"
+                  value={department}
+                  onChange={(e) =>
+                    setDepartment(normalizeRosterDepartment(e.target.value))
+                  }
+                >
+                  {departments.map((id) => (
+                    <option key={id} value={id}>
+                      {rosterDepartmentLabel(id)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="vac-worker">עובד</FieldLabel>
+                <select
+                  id="vac-worker"
+                  className="ui-field"
+                  value={workerId}
+                  onChange={(e) => setWorkerId(e.target.value)}
+                >
+                  {workers.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.fullName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
+          ) : null}
           <div>
             <FieldLabel htmlFor="vac-from">מתאריך</FieldLabel>
             <input
