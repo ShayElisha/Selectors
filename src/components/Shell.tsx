@@ -375,9 +375,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
     setView(id)
   }
 
-  const isRostering = module === 'rostering'
-  const dailyNav = isRostering ? ROSTER_DAILY : DAILY
+  const isManagersModule = view === 'managers'
+  const isRostering = !isManagersModule && module === 'rostering'
+  const dailyNav = isManagersModule
+    ? [MANAGERS_NAV]
+    : isRostering
+      ? ROSTER_DAILY
+      : DAILY
   const manageNav = useMemo(() => {
+    if (isManagersModule) {
+      return user?.isOrgManager ? [SETTINGS_NAV] : []
+    }
     if (isRostering) {
       return user?.isOrgManager ? [...ROSTER_MANAGE, MANAGERS_NAV] : ROSTER_MANAGE
     }
@@ -386,9 +394,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
       item.id === 'workers' ? { ...item, label: peopleLabel } : item,
     )
     return user?.isOrgManager ? [...items, SETTINGS_NAV, MANAGERS_NAV] : items
-  }, [isRostering, module, user?.isOrgManager])
+  }, [isManagersModule, isRostering, module, user?.isOrgManager])
   const reportNav = REPORTS.filter((item) => {
-    if (isRostering) return false
+    if (isManagersModule || isRostering) return false
     if (item.id === 'customsBrokers' || item.id === 'pay') return module === 'inspectors'
     return true
   })
@@ -438,7 +446,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     return items
   }, [isRostering, user?.isOrgManager])
   const canUsePersonalRoster =
-    !isRostering && Boolean(user?.isOrgManager || user?.modules?.rostering)
+    !isManagersModule && !isRostering && Boolean(user?.isOrgManager || user?.modules?.rostering)
   const morePersonal = useMemo(
     () => (canUsePersonalRoster ? MANAGER_PERSONAL : []),
     [canUsePersonalRoster],
@@ -572,9 +580,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 </h1>
                 <p className="mt-1 flex flex-wrap items-center gap-1.5 break-words text-[13px] text-ink-soft sm:text-sm">
                   <span>
-                    {module === 'rostering'
-                      ? `סידור משמרות לכל המחלקות`
-                      : `ניהול ושיבוץ עמדות ${MODULE_LABELS[module]}`}
+                    {isManagersModule
+                      ? 'ניהול מנהלים והרשאות מודולים'
+                      : module === 'rostering'
+                        ? `סידור משמרות לכל המחלקות`
+                        : `ניהול ושיבוץ עמדות ${MODULE_LABELS[module]}`}
                     {(orgProfile.name || user?.orgName)
                       ? ` · ${orgProfile.name || user?.orgName}`
                       : ''}
