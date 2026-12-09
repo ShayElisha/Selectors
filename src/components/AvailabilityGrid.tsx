@@ -116,7 +116,7 @@ export function AvailabilityGrid({
     <SectionCard
       title={title}
       subtitle={subtitle}
-      action={
+      actions={
         <div className="flex items-center gap-1.5">
           <button
             type="button"

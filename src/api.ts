@@ -1920,6 +1920,13 @@ export function cancelMyRosterSwapRemote(
 export function fetchMyRosterPoolWorkersRemote(): Promise<{
   revision: number
   items: RosterPoolWorker[]
+  shiftModels?: Array<{
+    id: string
+    name: string
+    startMinutes: number
+    endMinutes: number
+    order: number
+  }>
 }> {
   return request('/api/worker/roster/workers')
 }
