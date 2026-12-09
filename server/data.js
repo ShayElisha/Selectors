@@ -1368,6 +1368,24 @@ function targetForScope(scope) {
 
 let inspectorsMigration = null;
 
+/**
+ * One-time repair: the rostering module used to bump its counter on the app-data
+ * meta doc (`${orgId}:rostering`), overwriting `schema` to 'rostering'. That made
+ * readState treat the module as empty and every save conflict (409).
+ * The revision line itself stayed monotonic, so restoring the schema is safe.
+ */
+export async function repairRosteringMetaSchema() {
+  if (!operationalDbTargets().includes("rostering")) return;
+  const metaCol = await getMetaCollection("rostering");
+  const result = await metaCol.updateMany(
+    { _id: /:rostering$/, schema: "rostering" },
+    { $set: { schema: "collections" } },
+  );
+  if (result?.modifiedCount) {
+    console.log(`repairRosteringMetaSchema: restored ${result.modifiedCount} meta doc(s)`);
+  }
+}
+
 /** Attach the existing inspectors database to the original organization. */
 export async function migrateInspectorsDatabase() {
   if (!process.env.MONGODB_URI_INSPECTORS?.trim()) return;

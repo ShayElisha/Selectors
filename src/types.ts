@@ -538,3 +538,7 @@ export type View =
   | 'rosterHistory'
   | 'rosterRoles'
   | 'rosterSettings'
+  | 'rosterShuttles'
+  | 'rosterAttendance'
+  | 'rosterReports'
+  | 'managers'

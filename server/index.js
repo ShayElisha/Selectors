@@ -15,6 +15,7 @@ import {
   deleteShift,
   loginByPhone,
   migrateInspectorsDatabase,
+  repairRosteringMetaSchema,
   migrateLegacyTenancy,
   publicData,
   listHistoryPage,
@@ -44,6 +45,14 @@ import {
   createRosterSwap,
   createMySwap,
   cancelMySwap,
+  respondMySwap,
+  addSwapMessage,
+  getRosterShuttles,
+  sendRosterShuttlesEmail,
+  getRosterAttendance,
+  saveRosterAttendance,
+  getRosterCancellationsReport,
+  getRosterAvailabilityHistory,
   deleteAvailability,
   deleteMyAvailability,
   generateRosterPeriod,
@@ -83,7 +92,7 @@ import {
 } from './rostering.js'
 import { listSystemErrors, recordClientError, recordServerError } from './systemErrors.js'
 import { isSmtpConfigured, sendTestEmail } from './mail.js'
-import { changeOwnPassword, deleteOrganization, ensureOrgIndexes, extendOrganizationRestore, listOrganizations, loginEmailForIdentity, purgeOrganization, readOrgAssignmentSettings, recordSuccessfulLogin, refreshLoginIdentity, refreshManagerSession, registerOrganization, restoreOrganization, reviewOrganization, updateOrgAssignmentSettings, updateOrgProfile, updateOwnAvatar } from './orgs.js'
+import { changeOwnPassword, createStandaloneManager, deleteOrganization, disableOrgManager, ensureOrgIndexes, extendOrganizationRestore, listOrganizations, listOrgManagers, loginEmailForIdentity, purgeOrganization, readOrgAssignmentSettings, recordSuccessfulLogin, refreshLoginIdentity, refreshManagerSession, registerOrganization, restoreOrganization, reviewOrganization, updateManagerModules, updateOrgAssignmentSettings, updateOrgProfile, updateOwnAvatar } from './orgs.js'
 import {
   getWorkerContacts,
   getWorkerHome,
@@ -558,6 +567,141 @@ app.post('/api/worker/roster/swaps/:id/cancel', async (req, res) => {
   try {
     const { actor, scope } = await requireWorkerRosteringScope(req)
     res.json(await cancelMySwap(scope, actor, req.params.id))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/worker/roster/swaps/:id/respond', async (req, res) => {
+  try {
+    const { actor, scope } = await requireWorkerRosteringScope(req)
+    res.json(
+      await respondMySwap(scope, actor, req.params.id, req.body?.decision),
+    )
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/worker/roster/swaps/:id/messages', async (req, res) => {
+  try {
+    const { actor, scope } = await requireWorkerRosteringScope(req)
+    res.json(await addSwapMessage(scope, actor, req.params.id, req.body?.text))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/swaps/:id/messages', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(await addSwapMessage(scope, actor, req.params.id, req.body?.text))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/shuttles', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await getRosterShuttles(scope, req.query))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/roster/shuttles/send', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(await sendRosterShuttlesEmail(scope, req.body || {}, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/attendance', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await getRosterAttendance(scope, req.query))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.put('/api/roster/attendance', async (req, res) => {
+  try {
+    const { actor, scope } = await scopeForRequest(req)
+    res.json(await saveRosterAttendance(scope, req.body || {}, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/reports/cancellations', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await getRosterCancellationsReport(scope, req.query))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/reports/availability-history', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await getRosterAvailabilityHistory(scope, req.query))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/org/managers', async (req, res) => {
+  try {
+    const { actor } = await scopeForRequest(req)
+    if (!actor?.isOrgManager) {
+      res.status(403).json({ error: 'רק מנהל ארגון יכול לנהל הרשאות מנהלים' })
+      return
+    }
+    res.json(await listOrgManagers(actor.orgId))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/org/managers', async (req, res) => {
+  try {
+    const { actor } = await scopeForRequest(req)
+    if (!actor?.isOrgManager) {
+      res.status(403).json({ error: 'רק מנהל ארגון יכול להוסיף מנהלים' })
+      return
+    }
+    res.status(201).json(await createStandaloneManager(actor.orgId, req.body || {}, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.put('/api/org/managers/:id/modules', async (req, res) => {
+  try {
+    const { actor } = await scopeForRequest(req)
+    if (!actor?.isOrgManager) {
+      res.status(403).json({ error: 'רק מנהל ארגון יכול לעדכן גישה למודולים' })
+      return
+    }
+    res.json(await updateManagerModules(actor.orgId, req.params.id, req.body?.modules || {}, actor))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.delete('/api/org/managers/:id', async (req, res) => {
+  try {
+    const { actor } = await scopeForRequest(req)
+    if (!actor?.isOrgManager) {
+      res.status(403).json({ error: 'רק מנהל ארגון יכול להשבית מנהלים' })
+      return
+    }
+    res.json(await disableOrgManager(actor.orgId, req.params.id, actor))
   } catch (err) {
     sendError(res, err)
   }
@@ -2017,6 +2161,9 @@ async function start() {
   await ensureOrgIndexes()
   await migrateLegacyTenancy()
   await migrateInspectorsDatabase()
+  await repairRosteringMetaSchema().catch((err) =>
+    console.error('repairRosteringMetaSchema failed', err),
+  )
   
   // Removed automatic seeding - each org starts with empty worker windows
   // and configures them manually via the UI or by running:

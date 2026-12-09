@@ -83,6 +83,8 @@ export function RosterBoardPage() {
     shiftModelId: string
   } | null>(null)
   const [addWorkerId, setAddWorkerId] = useState('')
+  const [borrowMode, setBorrowMode] = useState(false)
+  const [borrowedWorkers, setBorrowedWorkers] = useState<RosterPoolWorker[]>([])
   const [versions, setVersions] = useState<RosterVersionMeta[]>([])
   const [showVersions, setShowVersions] = useState(false)
   const [dragPayload, setDragPayload] = useState<{
@@ -529,7 +531,9 @@ export function RosterBoardPage() {
       notify.error('העובד כבר משובץ במשמרת אחרת באותו יום')
       return
     }
-    const picked = workersById.get(addWorkerId)
+    const picked =
+      workersById.get(addWorkerId) ||
+      borrowedWorkers.find((w) => w.id === addWorkerId)
     const slotLocked = assignments.some(
       (item) =>
         item.date === adding.date &&
@@ -609,7 +613,7 @@ export function RosterBoardPage() {
             onClick={() => window.print()}
           >
             <Printer className="size-4" aria-hidden />
-            הדפסה
+            הדפסה / PDF לתלייה
           </button>
           <button
             type="button"
@@ -809,6 +813,24 @@ export function RosterBoardPage() {
             adding.shiftModelId
           }`}
         >
+          <div className="mb-3">
+            <label className="inline-flex items-center gap-2 text-xs text-ink-soft">
+              <input
+                type="checkbox"
+                checked={borrowMode}
+                onChange={(e) => {
+                  const next = e.target.checked
+                  setBorrowMode(next)
+                  if (next && borrowedWorkers.length === 0) {
+                    void fetchRosterPoolWorkersRemote(undefined)
+                      .then((res) => setBorrowedWorkers(res.items || []))
+                      .catch(() => undefined)
+                  }
+                }}
+              />
+              <span>השאלה זמנית ממחלקה אחרת (הצג עובדים מכל המחלקות)</span>
+            </label>
+          </div>
           <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
             <div>
               <FieldLabel htmlFor="add-worker">עובד</FieldLabel>
@@ -818,9 +840,15 @@ export function RosterBoardPage() {
                 value={addWorkerId}
                 onChange={(e) => setAddWorkerId(e.target.value)}
               >
-                {activeWorkers.map((w) => (
+                {(borrowMode && borrowedWorkers.length > 0
+                  ? borrowedWorkers
+                  : activeWorkers
+                ).map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.fullName}
+                    {borrowMode && w.department && w.department !== period?.department
+                      ? ` (השאלה מ־${rosterDepartmentLabel(w.department)})`
+                      : ''}
                   </option>
                 ))}
               </select>
@@ -845,11 +873,20 @@ export function RosterBoardPage() {
         </SectionCard>
       ) : null}
 
+      <div className="hidden print:block mb-4 border-b border-line pb-2 text-right">
+        <h1 className="text-xl font-bold">
+          סידור עבודה — {period?.department ? rosterDepartmentLabel(period.department) : ''}
+        </h1>
+        <p className="text-sm text-ink-soft">
+          תקופה: {period?.fromDate} עד {period?.toDate}
+        </p>
+      </div>
+
       <div className="overflow-x-auto rounded-xl border border-line/70 bg-card print:border-0">
         <table className="min-w-full text-sm">
           <thead>
             <tr className="border-b border-line/80 bg-surface/60 text-right">
-              <th className="px-3 py-2.5 font-semibold">תאריך</th>
+              <th className="px-3 py-2.5 font-semibold">תאריך ועומס</th>
               {models.map((model) => (
                 <th key={model.id} className="px-3 py-2.5 font-semibold">
                   {model.name}
@@ -858,13 +895,40 @@ export function RosterBoardPage() {
             </tr>
           </thead>
           <tbody>
-            {dates.map((date) => (
+            {dates.map((date) => {
+              let dayAssigned = 0
+              for (const m of models) {
+                dayAssigned += (bySlot.get(`${date}::${m.id}`) || []).length
+              }
+              const dayMissing = (report?.warnings || [])
+                .filter((u) => u.date === date && (u.missing || 0) > 0)
+                .reduce((sum, u) => sum + (u.missing || 0), 0)
+              const heatClass =
+                dayMissing > 0
+                  ? 'bg-hard/10 text-hard'
+                  : dayAssigned === 0
+                    ? 'bg-warn/15 text-ink'
+                    : 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+              const heatLabel =
+                dayMissing > 0
+                  ? `חסר (${dayMissing} חסרים)`
+                  : dayAssigned === 0
+                    ? 'ללא שיבוצים'
+                    : `מלא (${dayAssigned})`
+              return (
               <tr
                 key={date}
                 className="border-b border-line/70 align-top [&+&]:border-t-[color-mix(in_srgb,var(--color-line)_85%,var(--color-ink-soft))]"
               >
-                <td className="whitespace-nowrap px-3 py-3 text-ink-soft">
-                  <Ltr>{date}</Ltr>
+                <td className={`whitespace-nowrap px-3 py-3 ${heatClass || 'text-ink-soft'}`}>
+                  <div>
+                    <Ltr>{date}</Ltr>
+                  </div>
+                  {heatLabel ? (
+                    <div className="mt-1 text-[11px] font-medium print:hidden">
+                      {heatLabel}
+                    </div>
+                  ) : null}
                 </td>
                 {models.map((model) => {
                   const rows = bySlot.get(`${date}::${model.id}`) || []
@@ -977,7 +1041,8 @@ export function RosterBoardPage() {
                   )
                 })}
               </tr>
-            ))}
+              )
+            })}
           </tbody>
         </table>
       </div>

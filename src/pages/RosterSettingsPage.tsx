@@ -20,6 +20,10 @@ const DEFAULTS: RosterAlgorithmSettings = {
   checkCrossModuleConflicts: false,
   allowContiguousOvertime: true,
   maxDailyHours: 12,
+  constraintsDeadlineWeekday: null,
+  constraintsDeadlineHour: 18,
+  maxBlocksPerWeek: null,
+  maxConsecutiveDays: 6,
 }
 
 const ACTION_LABELS: Record<string, string> = {
@@ -152,6 +156,79 @@ export function RosterSettingsPage() {
               className="ui-field"
               value={settings.maxDailyHours}
               onChange={(e) => setNum('maxDailyHours', e.target.value)}
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="rs-dl-day">דדליין להגשת אילוצים (יום בשבוע)</FieldLabel>
+            <select
+              id="rs-dl-day"
+              className="ui-field"
+              value={
+                settings.constraintsDeadlineWeekday == null
+                  ? ''
+                  : String(settings.constraintsDeadlineWeekday)
+              }
+              onChange={(e) =>
+                setSettings((prev) => ({
+                  ...prev,
+                  constraintsDeadlineWeekday:
+                    e.target.value === '' ? null : Number(e.target.value),
+                }))
+              }
+            >
+              <option value="">ללא דדליין (פתוח תמיד)</option>
+              <option value="0">יום א׳</option>
+              <option value="1">יום ב׳</option>
+              <option value="2">יום ג׳</option>
+              <option value="3">יום ד׳</option>
+              <option value="4">יום ה׳</option>
+              <option value="5">יום ו׳</option>
+              <option value="6">שבת</option>
+            </select>
+          </div>
+          {settings.constraintsDeadlineWeekday != null ? (
+            <div>
+              <FieldLabel htmlFor="rs-dl-hour">שעת סגירת אילוצים (0–23)</FieldLabel>
+              <input
+                id="rs-dl-hour"
+                type="number"
+                min={0}
+                max={23}
+                className="ui-field"
+                value={settings.constraintsDeadlineHour}
+                onChange={(e) => setNum('constraintsDeadlineHour', e.target.value)}
+              />
+            </div>
+          ) : null}
+          <div>
+            <FieldLabel htmlFor="rs-max-blocks">מקס׳ חסימות לעובד בשבוע</FieldLabel>
+            <input
+              id="rs-max-blocks"
+              type="number"
+              min={0}
+              max={21}
+              placeholder="ללא הגבלה"
+              className="ui-field"
+              value={settings.maxBlocksPerWeek ?? ''}
+              onChange={(e) =>
+                setSettings((prev) => ({
+                  ...prev,
+                  maxBlocksPerWeek:
+                    e.target.value === '' ? null : Number(e.target.value),
+                }))
+              }
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="rs-max-days">מקס׳ ימי עבודה רצופים (מנוחה שבועית)</FieldLabel>
+            <input
+              id="rs-max-days"
+              type="number"
+              min={1}
+              max={14}
+              className="ui-field"
+              value={settings.maxConsecutiveDays}
+              onChange={(e) => setNum('maxConsecutiveDays', e.target.value)}
             />
           </div>
         </div>

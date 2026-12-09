@@ -160,6 +160,14 @@ function normalizeStaffKind(value) {
 function modulesForAccount(account, org) {
   const enabled = publicModules(org.modules)
   if (account?.isOrgManager) return enabled
+  if (account?.allowedModules && typeof account.allowedModules === 'object') {
+    return {
+      selectors: Boolean(enabled.selectors && account.allowedModules.selectors),
+      inspectors: Boolean(enabled.inspectors && account.allowedModules.inspectors),
+      security: Boolean(enabled.security && account.allowedModules.security),
+      rostering: Boolean(enabled.rostering && account.allowedModules.rostering),
+    }
+  }
   if (account?.staffKind === 'inspector') {
     return {
       selectors: false,
@@ -1665,4 +1673,166 @@ export async function changeOwnPassword(user, body) {
     details: 'החלפת סיסמה',
   })
   return { ok: true }
+}
+
+/** List all manager accounts in an organization (org managers + standalone/shift managers). */
+export async function listOrgManagers(orgId) {
+  const org = await getOrganization(orgId)
+  if (!org) throw httpError('הארגון לא נמצא', 404)
+  const col = await accounts()
+  const rows = await col
+    .find({ orgId: String(orgId), role: 'org_manager', status: { $ne: 'deleted' } })
+    .sort({ createdAt: 1 })
+    .toArray()
+  return {
+    orgModules: publicModules(org.modules),
+    items: rows.map((a) => ({
+      id: String(a._id),
+      fullName: String(a.fullName || ''),
+      phone: String(a.phone || ''),
+      email: String(a.email || ''),
+      status: String(a.status || 'active'),
+      isOrgManager: Boolean(a.isOrgManager),
+      managerOnly: Boolean(a.managerOnly),
+      staffKind: a.staffKind || null,
+      modules: modulesForAccount(a, org),
+    })),
+  }
+}
+
+/** Create a standalone manager account (not a worker) with custom module access. */
+export async function createStandaloneManager(orgId, body, actor) {
+  const org = await getOrganization(orgId)
+  if (!org) throw httpError('הארגון לא נמצא', 404)
+  const fullName = String(body?.fullName || '').trim()
+  const phone = normalizePhone(body?.phone)
+  const email = normalizeEmail(body?.email)
+  if (!fullName) throw httpError('שם מלא חסר')
+  if (!phone) throw httpError('מספר טלפון לא תקין')
+  if (!isValidEmail(email)) throw httpError('כתובת מייל לא תקינה')
+
+  const col = await accounts()
+  const existing = await col.findOne({ phone })
+  if (existing && String(existing.orgId) !== String(orgId)) {
+    throw httpError('מספר הטלפון משויך לארגון אחר', 409)
+  }
+
+  const enabled = publicModules(org.modules)
+  const rawMods = body?.modules || {}
+  const allowedModules = {
+    selectors: Boolean(enabled.selectors && rawMods.selectors),
+    inspectors: Boolean(enabled.inspectors && rawMods.inspectors),
+    security: Boolean(enabled.security && rawMods.security),
+    rostering: Boolean(enabled.rostering && rawMods.rostering),
+  }
+
+  const tempPassword = generateTempPassword()
+  const passwordHash = await hashPassword(tempPassword)
+  const now = new Date()
+
+  if (existing) {
+    await col.updateOne(
+      { _id: existing._id },
+      {
+        $set: {
+          fullName,
+          email,
+          role: 'org_manager',
+          status: 'active',
+          managerOnly: true,
+          allowedModules,
+          updatedAt: now,
+        },
+      },
+    )
+  } else {
+    await col.insertOne({
+      _id: randomUUID(),
+      orgId: String(orgId),
+      fullName,
+      phone,
+      email,
+      role: 'org_manager',
+      status: 'active',
+      isOrgManager: false,
+      managerOnly: true,
+      allowedModules,
+      passwordHash,
+      mustChangePassword: true,
+      passwordExpiresAt: tempPasswordExpiresAt(),
+      tokenVersion: 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+    void sendTempPasswordEmail({
+      to: email,
+      fullName,
+      tempPassword,
+      organizationName: org.name,
+    }).catch(() => undefined)
+  }
+
+  await appendAuditLog({
+    action: 'manager_create',
+    actor,
+    orgId: String(orgId),
+    module: actor?.module || 'selectors',
+    details: `הוספת מנהל ${fullName}`,
+  })
+  return listOrgManagers(orgId)
+}
+
+/** Update which modules a manager account can access. */
+export async function updateManagerModules(orgId, managerId, rawMods, actor) {
+  const org = await getOrganization(orgId)
+  if (!org) throw httpError('הארגון לא נמצא', 404)
+  const col = await accounts()
+  const existing = await col.findOne({ _id: String(managerId), orgId: String(orgId) })
+  if (!existing) throw httpError('המנהל לא נמצא', 404)
+  if (existing.isOrgManager) {
+    throw httpError('למנהל ארגון יש גישה לכל המודולים הפעילים בארגון', 400)
+  }
+  const enabled = publicModules(org.modules)
+  const allowedModules = {
+    selectors: Boolean(enabled.selectors && rawMods?.selectors),
+    inspectors: Boolean(enabled.inspectors && rawMods?.inspectors),
+    security: Boolean(enabled.security && rawMods?.security),
+    rostering: Boolean(enabled.rostering && rawMods?.rostering),
+  }
+  await col.updateOne(
+    { _id: existing._id },
+    { $set: { allowedModules, updatedAt: new Date() } },
+  )
+  await bumpAccountTokenVersion(existing._id)
+  await appendAuditLog({
+    action: 'manager_modules',
+    actor,
+    orgId: String(orgId),
+    module: actor?.module || 'selectors',
+    details: `עדכון מודולים למנהל ${existing.fullName || existing.phone}`,
+  })
+  return listOrgManagers(orgId)
+}
+
+/** Disable a standalone manager account. */
+export async function disableOrgManager(orgId, managerId, actor) {
+  const col = await accounts()
+  const existing = await col.findOne({ _id: String(managerId), orgId: String(orgId) })
+  if (!existing) throw httpError('המנהל לא נמצא', 404)
+  if (existing.isOrgManager) {
+    throw httpError('לא ניתן להשבית מנהל ארגון', 400)
+  }
+  await col.updateOne(
+    { _id: existing._id },
+    { $set: { status: 'disabled', updatedAt: new Date() } },
+  )
+  await bumpAccountTokenVersion(existing._id)
+  await appendAuditLog({
+    action: 'manager_disable',
+    actor,
+    orgId: String(orgId),
+    module: actor?.module || 'selectors',
+    details: `השבתת מנהל ${existing.fullName || existing.phone}`,
+  })
+  return listOrgManagers(orgId)
 }

@@ -343,4 +343,21 @@ describe('generateRoster', () => {
     })
     expect(disabled.assignments.length).toBe(1)
   })
+
+  it('prevents scheduling more than maxConsecutiveDays in a row', () => {
+    const result = generateRoster({
+      fromDate: '2026-12-06',
+      toDate: '2026-12-12', // 7 days
+      workers: [{ id: 'w1', fullName: 'עובד 1', status: 'active' }],
+      shiftModels: [
+        { id: 'morning', name: 'בוקר', startMinutes: 360, endMinutes: 870, order: 0 },
+      ],
+      coverageRules: [
+        { weekdays: [0, 1, 2, 3, 4, 5, 6], shiftModelId: 'morning', requiredCount: 1 },
+      ],
+      availability: [],
+      params: { maxShiftsPerWeek: 7, maxConsecutiveDays: 6, minRestHours: 8 },
+    })
+    expect(result.assignments.length).toBe(6)
+  })
 })

@@ -30,6 +30,11 @@ const KIND_LABEL: Record<string, string> = Object.fromEntries(
 
 export function WorkerRosterConstraintsPage() {
   const [items, setItems] = useState<RosterAvailability[]>([])
+  const [constraintsLock, setConstraintsLock] = useState<{
+    locked: boolean
+    deadlineLabel: string | null
+  }>({ locked: false, deadlineLabel: null })
+  const [maxBlocksPerWeek, setMaxBlocksPerWeek] = useState<number | null>(null)
   const [shiftModels, setShiftModels] = useState<AvailabilityShiftModel[]>(() =>
     defaultShiftModels('rostering'),
   )
@@ -50,6 +55,10 @@ export function WorkerRosterConstraintsPage() {
       fetchMyRosterPoolWorkersRemote().catch(() => null),
     ])
     setItems(data.items)
+    if (data.constraintsLock) {
+      setConstraintsLock(data.constraintsLock)
+    }
+    setMaxBlocksPerWeek(data.maxBlocksPerWeek ?? null)
     if (pool?.shiftModels && pool.shiftModels.length > 0) {
       setShiftModels(pool.shiftModels)
     }
@@ -122,11 +131,37 @@ export function WorkerRosterConstraintsPage() {
 
   return (
     <div className="space-y-4">
+      {constraintsLock.locked ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-ink"
+        >
+          <strong>מועד הגשת האילוצים הסתיים</strong>
+          {constraintsLock.deadlineLabel ? ` (${constraintsLock.deadlineLabel})` : ''}.
+          הטבלה נעולה לעריכה — לשינויים פנו למנהל.
+        </div>
+      ) : constraintsLock.deadlineLabel || maxBlocksPerWeek != null ? (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-xl border border-line/70 bg-surface/60 px-4 py-2.5 text-xs text-ink-soft">
+          {constraintsLock.deadlineLabel ? (
+            <span>
+              דדליין להגשת אילוצים:{' '}
+              <strong className="text-ink">{constraintsLock.deadlineLabel}</strong>
+            </span>
+          ) : null}
+          {maxBlocksPerWeek != null ? (
+            <span>
+              מגבלת חסימות:{' '}
+              <strong className="text-ink">עד {maxBlocksPerWeek} בשבוע</strong>
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
       <AvailabilityGrid
         shiftModels={shiftModels}
         items={items}
         onToggle={toggleCell}
-        busy={busy}
+        busy={busy || constraintsLock.locked}
         title="האילוצים האישיים שלי"
         subtitle="הכל מסומן בירוק (יכול) · לחיצה על משבצת מסמנת באדום (לא יכול) או מחזירה לירוק"
       />

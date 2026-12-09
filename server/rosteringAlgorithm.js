@@ -252,6 +252,10 @@ export function generateRoster(input) {
     4,
     Math.min(24, Number(params.maxDailyHours) || 12),
   )
+  const maxConsecutiveDays = Math.max(
+    1,
+    Math.min(14, Number(params.maxConsecutiveDays) || 6),
+  )
 
   const dates = toDateList(input.fromDate, input.toDate)
   const models = [...(input.shiftModels || [])].sort(
@@ -434,6 +438,21 @@ export function generateRoster(input) {
     return workerModelsOnDate(workerId, date).length > 0
   }
 
+  function consecutiveDaysIfPlaced(workerId, date) {
+    const idx = dates.indexOf(date)
+    if (idx < 0) return 1
+    let run = 1
+    for (let i = idx - 1; i >= 0; i--) {
+      if (workerBusyOnDate(workerId, dates[i])) run += 1
+      else break
+    }
+    for (let i = idx + 1; i < dates.length; i++) {
+      if (workerBusyOnDate(workerId, dates[i])) run += 1
+      else break
+    }
+    return run
+  }
+
   function canExtendOnDate(workerId, slot) {
     const existing = workerModelsOnDate(workerId, slot.date)
     if (existing.length === 0) return { ok: true, isExtension: false }
@@ -521,6 +540,12 @@ export function generateRoster(input) {
     }
     const isNight = span.overnight || slot.model.id === 'night'
     if (isNight && (nightStreak.get(worker.id) || 0) >= maxConsecutiveNights) {
+      return false
+    }
+    if (
+      !dayCheck.isExtension &&
+      consecutiveDaysIfPlaced(worker.id, slot.date) > maxConsecutiveDays
+    ) {
       return false
     }
     return true

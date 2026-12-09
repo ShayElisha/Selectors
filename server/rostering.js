@@ -3,6 +3,7 @@ import { getDb, getMetaCollection, mapDbError } from './db.js'
 import { readState } from './data.js'
 import { getOrganization } from './orgs.js'
 import { generateRoster } from './rosteringAlgorithm.js'
+import { sendMail } from './mail.js'
 
 const COLLECTIONS = {
   periods: 'roster_periods',
@@ -14,6 +15,7 @@ const COLLECTIONS = {
   versions: 'roster_versions',
   audit: 'audit_logs',
   settings: 'roster_settings',
+  attendance: 'roster_attendance',
 }
 
 const DEFAULT_ALGORITHM_SETTINGS = {
@@ -28,6 +30,13 @@ const DEFAULT_ALGORITHM_SETTINGS = {
   /** Allow contiguous overtime/extension shifts on the same day up to maxDailyHours. */
   allowContiguousOvertime: true,
   maxDailyHours: 12,
+  /** Optional weekly deadline for workers to submit/edit availability constraints (0=Sun..6=Sat, null=off). */
+  constraintsDeadlineWeekday: null,
+  constraintsDeadlineHour: 18,
+  /** Optional max number of 'off' blocks a worker can submit per week (null=unlimited). */
+  maxBlocksPerWeek: null,
+  /** Max consecutive working days before a mandatory rest day (default 6). */
+  maxConsecutiveDays: 6,
 }
 
 function httpError(message, status = 400) {
@@ -63,14 +72,15 @@ function strip(doc) {
 
 async function bumpRevision(scope) {
   const meta = await getMetaCollection('rostering')
-  const id = `${scope.orgId}:rostering`
+  // Separate doc from the app-data revision (`${orgId}:rostering`), which data.js owns.
+  const id = `${scope.orgId}:rostering-ops`
   const current = await meta.findOne({ _id: id })
   const revision = Number(current?.revision ?? 0) + 1
   await meta.updateOne(
     { _id: id },
     {
       $set: {
-        schema: 'rostering',
+        schema: 'rostering-ops',
         revision,
         updatedAt: new Date(),
       },
@@ -82,7 +92,7 @@ async function bumpRevision(scope) {
 
 async function currentRevision(scope) {
   const meta = await getMetaCollection('rostering')
-  const row = await meta.findOne({ _id: `${scope.orgId}:rostering` })
+  const row = await meta.findOne({ _id: `${scope.orgId}:rostering-ops` })
   return Number(row?.revision ?? 0)
 }
 
@@ -562,6 +572,57 @@ function normalizeAlgorithmSettings(raw = {}) {
       4,
       24,
     ),
+    constraintsDeadlineWeekday:
+      raw.constraintsDeadlineWeekday === null ||
+      raw.constraintsDeadlineWeekday === undefined ||
+      raw.constraintsDeadlineWeekday === ''
+        ? null
+        : num(raw.constraintsDeadlineWeekday, 3, 0, 6),
+    constraintsDeadlineHour: num(
+      raw.constraintsDeadlineHour,
+      DEFAULT_ALGORITHM_SETTINGS.constraintsDeadlineHour,
+      0,
+      23,
+    ),
+    maxBlocksPerWeek:
+      raw.maxBlocksPerWeek === null ||
+      raw.maxBlocksPerWeek === undefined ||
+      raw.maxBlocksPerWeek === ''
+        ? null
+        : num(raw.maxBlocksPerWeek, 3, 0, 21),
+    maxConsecutiveDays: num(
+      raw.maxConsecutiveDays,
+      DEFAULT_ALGORITHM_SETTINGS.maxConsecutiveDays,
+      1,
+      14,
+    ),
+  }
+}
+
+const HEB_WEEKDAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳']
+
+export function evaluateConstraintsDeadline(settings, now = new Date()) {
+  const wd = settings?.constraintsDeadlineWeekday
+  if (wd === null || wd === undefined || !Number.isInteger(Number(wd))) {
+    return { locked: false, deadlineLabel: null }
+  }
+  const dayNum = Math.max(0, Math.min(6, Number(wd)))
+  const hr = Math.max(0, Math.min(23, Number(settings?.constraintsDeadlineHour ?? 18)))
+  const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  sunday.setDate(sunday.getDate() - sunday.getDay())
+  const deadline = new Date(
+    sunday.getFullYear(),
+    sunday.getMonth(),
+    sunday.getDate() + dayNum,
+    hr,
+    0,
+    0,
+    0,
+  )
+  const hh = String(hr).padStart(2, '0')
+  return {
+    locked: now.getTime() >= deadline.getTime(),
+    deadlineLabel: `יום ${HEB_WEEKDAYS[dayNum]} בשעה ${hh}:00`,
   }
 }
 
@@ -1581,27 +1642,37 @@ export async function publishRosterPeriod(scope, periodId, actor) {
 }
 
 function normalizeSwap(raw) {
+  const kind = raw?.kind === 'join' ? 'join' : 'swap'
   const fromWorkerId = String(raw?.fromWorkerId || '').trim()
   const toWorkerId = String(raw?.toWorkerId || '').trim()
   const date = String(raw?.date || '').trim()
-  if (!fromWorkerId || !toWorkerId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+  if (!fromWorkerId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     throw httpError('בקשת החלפה לא תקינה')
   }
-  if (fromWorkerId === toWorkerId) {
-    throw httpError('לא ניתן להחליף עובד עם עצמו')
+  if (kind === 'swap') {
+    if (!toWorkerId) throw httpError('חסר עובד להחלפה')
+    if (fromWorkerId === toWorkerId) {
+      throw httpError('לא ניתן להחליף עובד עם עצמו')
+    }
   }
-  const status = ['pending', 'approved', 'rejected', 'cancelled'].includes(
-    raw?.status,
-  )
+  const status = [
+    'awaiting_peer',
+    'pending',
+    'approved',
+    'rejected',
+    'cancelled',
+  ].includes(raw?.status)
     ? raw.status
     : 'pending'
   return {
     id: String(raw?.id || randomUUID()),
+    kind,
     fromWorkerId,
-    toWorkerId,
+    toWorkerId: kind === 'join' ? null : toWorkerId,
     date,
     shiftModelId: raw?.shiftModelId ? String(raw.shiftModelId) : null,
     note: String(raw?.note || '').trim() || undefined,
+    messages: Array.isArray(raw?.messages) ? raw.messages : [],
     status,
     createdAt: raw?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -1657,9 +1728,13 @@ export async function updateRosterSwap(scope, id, body, actor) {
       ...scopeFilter(scope),
     })
     if (!existing) throw httpError('בקשת ההחלפה לא נמצאה', 404)
-    const status = ['pending', 'approved', 'rejected', 'cancelled'].includes(
-      body?.status,
-    )
+    const status = [
+      'awaiting_peer',
+      'pending',
+      'approved',
+      'rejected',
+      'cancelled',
+    ].includes(body?.status)
       ? body.status
       : existing.status
     const next = {
@@ -1938,12 +2013,72 @@ export async function listMyPublishedShifts(scope, actor) {
 export async function listMyAvailability(scope, actor, query = {}) {
   const workerId = actorWorkerId(actor)
   if (!workerId) throw httpError('לא זוהה עובד', 400)
-  return listAvailability(scope, { ...query, workerId })
+  const [res, settingsRes] = await Promise.all([
+    listAvailability(scope, { ...query, workerId }),
+    getRosterSettings(scope),
+  ])
+  return {
+    ...res,
+    constraintsLock: evaluateConstraintsDeadline(settingsRes.settings),
+    maxBlocksPerWeek: settingsRes.settings.maxBlocksPerWeek ?? null,
+  }
+}
+
+function weekStartIso(dateStr) {
+  const d = new Date(`${dateStr}T00:00:00Z`)
+  if (Number.isNaN(d.getTime())) return dateStr
+  d.setUTCDate(d.getUTCDate() - d.getUTCDay())
+  return d.toISOString().slice(0, 10)
 }
 
 export async function bulkUpsertMyAvailability(scope, actor, body) {
   const workerId = actorWorkerId(actor)
   if (!workerId) throw httpError('לא זוהה עובד', 400)
+  if (body?.kind !== 'vacation') {
+    const { settings } = await getRosterSettings(scope)
+    const lock = evaluateConstraintsDeadline(settings)
+    if (lock.locked) {
+      throw httpError(
+        `מועד הגשת האילוצים הסתיים (${lock.deadlineLabel}). לשינויים פנו למנהל.`,
+        403,
+      )
+    }
+    if (body?.kind === 'off' && settings.maxBlocksPerWeek != null) {
+      const cap = Number(settings.maxBlocksPerWeek)
+      const from = String(body?.dateFrom || body?.date || '').trim()
+      const to = String(body?.dateTo || body?.dateFrom || body?.date || '').trim()
+      const targetDates = []
+      if (/^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to)) {
+        const cur = new Date(`${from}T00:00:00Z`)
+        const end = new Date(`${to}T00:00:00Z`)
+        while (cur <= end && targetDates.length < 62) {
+          targetDates.push(cur.toISOString().slice(0, 10))
+          cur.setUTCDate(cur.getUTCDate() + 1)
+        }
+      }
+      if (targetDates.length > 0) {
+        const existing = await listAvailability(scope, { workerId })
+        const byWeek = new Map()
+        for (const item of existing.items || []) {
+          if (item.kind !== 'off') continue
+          const wk = weekStartIso(item.date)
+          const set = byWeek.get(wk) || new Set()
+          set.add(`${item.date}::${item.shiftModelId || '*'}`)
+          byWeek.set(wk, set)
+        }
+        const shiftKey = body?.shiftModelId ? String(body.shiftModelId) : '*'
+        for (const d of targetDates) {
+          const wk = weekStartIso(d)
+          const set = byWeek.get(wk) || new Set()
+          set.add(`${d}::${shiftKey}`)
+          byWeek.set(wk, set)
+          if (set.size > cap) {
+            throw httpError(`ניתן לסמן עד ${cap} חסימות בשבוע`, 400)
+          }
+        }
+      }
+    }
+  }
   return bulkUpsertAvailability(scope, { ...body, workerId })
 }
 
@@ -1960,6 +2095,16 @@ export async function deleteMyAvailability(scope, actor, id) {
     if (!existing) throw httpError('האילוץ לא נמצא', 404)
     if (String(existing.workerId) !== workerId) {
       throw httpError('אין הרשאה למחוק אילוץ של עובד אחר', 403)
+    }
+    if (existing.kind !== 'vacation') {
+      const { settings } = await getRosterSettings(scope)
+      const lock = evaluateConstraintsDeadline(settings)
+      if (lock.locked) {
+        throw httpError(
+          `מועד הגשת האילוצים הסתיים (${lock.deadlineLabel}). לשינויים פנו למנהל.`,
+          403,
+        )
+      }
     }
     return deleteAvailability(scope, id)
   } catch (err) {
@@ -1995,6 +2140,20 @@ export async function listMySwaps(scope, actor) {
 export async function createMySwap(scope, actor, body) {
   const workerId = actorWorkerId(actor)
   if (!workerId) throw httpError('לא זוהה עובד', 400)
+  const kind = body?.kind === 'join' ? 'join' : 'swap'
+  if (kind === 'join') {
+    return createRosterSwap(
+      scope,
+      {
+        ...body,
+        kind: 'join',
+        fromWorkerId: workerId,
+        toWorkerId: null,
+        status: 'pending',
+      },
+      actor,
+    )
+  }
   const toWorkerId = String(body?.toWorkerId || '').trim()
   if (!toWorkerId) throw httpError('חסר עובד להחלפה', 400)
   const pool = await listMyRosterPool(scope, actor)
@@ -2006,11 +2165,43 @@ export async function createMySwap(scope, actor, body) {
     scope,
     {
       ...body,
+      kind: 'swap',
       fromWorkerId: workerId,
-      status: 'pending',
+      status: 'awaiting_peer',
     },
     actor,
   )
+}
+
+export async function respondMySwap(scope, actor, id, decision) {
+  assertRosteringScope(scope)
+  const workerId = actorWorkerId(actor)
+  if (!workerId) throw httpError('לא זוהה עובד', 400)
+  const nextStatus =
+    decision === 'accept'
+      ? 'pending'
+      : decision === 'reject'
+        ? 'rejected'
+        : null
+  if (!nextStatus) throw httpError('פעולה לא תקינה', 400)
+  try {
+    const db = await getDb('rostering')
+    const existing = await db.collection(COLLECTIONS.swaps).findOne({
+      _id: `${scope.orgId}:rostering:${id}`,
+      ...scopeFilter(scope),
+    })
+    if (!existing) throw httpError('בקשת ההחלפה לא נמצאה', 404)
+    if (String(existing.toWorkerId) !== workerId) {
+      throw httpError('רק העובד המחליף יכול לאשר או לדחות בשלב זה', 403)
+    }
+    if (existing.status !== 'awaiting_peer') {
+      throw httpError('הבקשה כבר טופלה', 409)
+    }
+    return updateRosterSwap(scope, id, { status: nextStatus }, actor)
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
 }
 
 export async function cancelMySwap(scope, actor, id) {
@@ -2027,7 +2218,7 @@ export async function cancelMySwap(scope, actor, id) {
     if (String(existing.fromWorkerId) !== workerId) {
       throw httpError('ניתן לבטל רק בקשה שפתחתם', 403)
     }
-    if (existing.status !== 'pending') {
+    if (existing.status !== 'pending' && existing.status !== 'awaiting_peer') {
       throw httpError('ניתן לבטל רק בקשה ממתינה', 409)
     }
     return updateRosterSwap(scope, id, { status: 'cancelled' }, actor)
@@ -2157,6 +2348,476 @@ export async function updateRosterWorkerProfile(scope, workerId, body, actor) {
     return getRosterWorker(scope, id, department)
   } catch (err) {
     if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+/** Add a short chat message to a swap request (peer workers or manager). */
+export async function addSwapMessage(scope, actor, id, textRaw) {
+  assertRosteringScope(scope)
+  const text = String(textRaw || '').trim()
+  if (!text) throw httpError('הודעה ריקה')
+  if (text.length > 500) throw httpError('ההודעה ארוכה מדי')
+  try {
+    const db = await getDb('rostering')
+    const existing = await db.collection(COLLECTIONS.swaps).findOne({
+      _id: `${scope.orgId}:rostering:${id}`,
+      ...scopeFilter(scope),
+    })
+    if (!existing) throw httpError('בקשת ההחלפה לא נמצאה', 404)
+    const workerId = actorWorkerId(actor)
+    const isManager = actor?.role === 'org_manager'
+    if (
+      !isManager &&
+      String(existing.fromWorkerId) !== workerId &&
+      String(existing.toWorkerId) !== workerId
+    ) {
+      throw httpError('אין הרשאה להגיב בבקשה זו', 403)
+    }
+    const msg = {
+      id: randomUUID(),
+      senderId: String(workerId || actor?.id || 'manager'),
+      senderName: String(actor?.fullName || (isManager ? 'מנהל' : 'עובד')),
+      text,
+      createdAt: new Date().toISOString(),
+    }
+    const prevMessages = Array.isArray(existing.messages) ? existing.messages : []
+    const next = {
+      ...strip(existing),
+      messages: [...prevMessages.slice(-49), msg],
+      updatedAt: new Date().toISOString(),
+    }
+    await db
+      .collection(COLLECTIONS.swaps)
+      .replaceOne({ _id: existing._id }, stamp(next, scope))
+    const revision = await bumpRevision(scope)
+    return { revision, item: next }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+/**
+ * Group assigned workers for a date + shift by city for shuttle dispatch.
+ */
+export async function getRosterShuttles(scope, query = {}) {
+  assertRosteringScope(scope)
+  const date = String(query.date || '').trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw httpError('נא לבחור תאריך תקין')
+  }
+  const department = query.department && query.department !== 'all'
+    ? normalizeDepartment(query.department)
+    : 'all'
+  const shiftModelId = String(query.shiftModelId || '').trim() || null
+  try {
+    const db = await getDb('rostering')
+    const periodFilter = {
+      ...scopeFilter(scope),
+      status: { $ne: 'archived' },
+      fromDate: { $lte: date },
+      toDate: { $gte: date },
+      ...(department !== 'all' ? { department } : {}),
+    }
+    const periods = await db.collection(COLLECTIONS.periods).find(periodFilter).toArray()
+    const periodIds = periods.map((p) => p.id)
+    const periodDeptById = new Map(periods.map((p) => [p.id, p.department]))
+
+    const assignRows = periodIds.length
+      ? await db
+          .collection(COLLECTIONS.assignments)
+          .find({
+            ...scopeFilter(scope),
+            periodId: { $in: periodIds },
+            date,
+            ...(shiftModelId ? { shiftModelId } : {}),
+          })
+          .toArray()
+      : []
+
+    // Enrich with worker city/address/apartment/phone from enabled department DBs.
+    const org = await getOrganization(scope.orgId)
+    const enabled = orgEnabledModules(org?.modules)
+    const deptsToLoad =
+      department !== 'all'
+        ? [department]
+        : ROSTER_DEPARTMENTS.filter((d) => enabled[d])
+
+    const workerCardMap = new Map()
+    for (const dept of deptsToLoad) {
+      if (!enabled[dept]) continue
+      const st = await readState({ orgId: scope.orgId, module: dept }).catch(() => null)
+      for (const w of st?.workers || []) {
+        workerCardMap.set(String(w.id), {
+          fullName: String(w.fullName || '').trim(),
+          phone: String(w.phone || '').trim(),
+          city: String(w.city || '').trim() || 'ללא עיר',
+          address: String(w.address || '').trim(),
+          apartment: String(w.apartment || '').trim(),
+          department: dept,
+        })
+      }
+    }
+
+    const byCity = new Map()
+    const seen = new Set()
+    for (const row of assignRows) {
+      const wid = String(row.workerId || '')
+      if (!wid || seen.has(`${wid}:${row.shiftModelId}`)) continue
+      seen.add(`${wid}:${row.shiftModelId}`)
+      const card = workerCardMap.get(wid)
+      const city = card?.city || 'ללא עיר'
+      const entry = {
+        workerId: wid,
+        fullName: card?.fullName || String(row.workerName || wid),
+        phone: card?.phone || '',
+        city,
+        address: card?.address || '',
+        apartment: card?.apartment || '',
+        department: card?.department || periodDeptById.get(row.periodId) || department,
+        shiftModelId: row.shiftModelId,
+      }
+      const list = byCity.get(city) || []
+      list.push(entry)
+      byCity.set(city, list)
+    }
+
+    const groups = [...byCity.entries()]
+      .sort(([a], [b]) => (a === 'ללא עיר' ? 1 : b === 'ללא עיר' ? -1 : a.localeCompare(b, 'he')))
+      .map(([city, workers]) => ({
+        city,
+        workers: workers.sort((a, b) => a.fullName.localeCompare(b.fullName, 'he')),
+      }))
+
+    return {
+      date,
+      department,
+      shiftModelId,
+      totalWorkers: groups.reduce((s, g) => s + g.workers.length, 0),
+      groups,
+    }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+export async function sendRosterShuttlesEmail(scope, body, actor) {
+  assertRosteringScope(scope)
+  const to = String(body?.to || '').trim()
+  if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    throw httpError('כתובת מייל לא תקינה לחברת ההסעות')
+  }
+  const data = await getRosterShuttles(scope, {
+    date: body?.date,
+    department: body?.department,
+    shiftModelId: body?.shiftModelId,
+  })
+  const lines = [
+    `רשימת הסעות לתאריך ${data.date}${data.shiftModelId ? ` · משמרת ${data.shiftModelId}` : ''}`,
+    `סה״כ נוסעים: ${data.totalWorkers}`,
+    '',
+  ]
+  const htmlTables = data.groups
+    .map(
+      (g) =>
+        `<h3 style="margin:14px 0 6px">${g.city} (${g.workers.length})</h3>
+         <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-family:sans-serif;font-size:13px">
+           <thead><tr style="background:#f5f2eb"><th>שם</th><th>טלפון</th><th>כתובת</th><th>דירה</th></tr></thead>
+           <tbody>${g.workers
+             .map(
+               (w) =>
+                 `<tr><td>${w.fullName}</td><td>${w.phone || '—'}</td><td>${w.address || '—'}</td><td>${w.apartment || '—'}</td></tr>`,
+             )
+             .join('')}</tbody>
+         </table>`,
+    )
+    .join('')
+
+  for (const g of data.groups) {
+    lines.push(`=== ${g.city} (${g.workers.length}) ===`)
+    for (const w of g.workers) {
+      lines.push(
+        `- ${w.fullName} | ${w.phone || '-'} | ${w.address || '-'}${w.apartment ? ` דירה ${w.apartment}` : ''}`,
+      )
+    }
+    lines.push('')
+  }
+
+  await sendMail({
+    to,
+    subject: `רשימת הסעות — ${data.date}${data.shiftModelId ? ` (${data.shiftModelId})` : ''}`,
+    text: lines.join('\n'),
+    html: `<div dir="rtl" style="font-family:sans-serif">
+      <h2>רשימת הסעות לתאריך ${data.date}</h2>
+      <p>סה״כ נוסעים: <strong>${data.totalWorkers}</strong>${body?.note ? ` · ${String(body.note).trim()}` : ''}</p>
+      ${htmlTables || '<p>אין נוסעים משובצים לתאריך זה.</p>'}
+    </div>`,
+  })
+  await writeAudit(scope, {
+    action: 'shuttles_email',
+    actor,
+    details: { to, date: data.date, totalWorkers: data.totalWorkers },
+  })
+  return { ok: true, sentTo: to, totalWorkers: data.totalWorkers }
+}
+
+/**
+ * Attendance tracking across all departments for a date, with manager approval.
+ */
+export async function getRosterAttendance(scope, query = {}) {
+  assertRosteringScope(scope)
+  const date = String(query.date || new Date().toISOString().slice(0, 10)).trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw httpError('תאריך לא תקין')
+  const department = query.department && query.department !== 'all'
+    ? normalizeDepartment(query.department)
+    : 'all'
+  try {
+    const db = await getDb('rostering')
+    const periods = await db
+      .collection(COLLECTIONS.periods)
+      .find({
+        ...scopeFilter(scope),
+        status: { $ne: 'archived' },
+        fromDate: { $lte: date },
+        toDate: { $gte: date },
+        ...(department !== 'all' ? { department } : {}),
+      })
+      .toArray()
+    const periodIds = periods.map((p) => p.id)
+    const periodDeptById = new Map(periods.map((p) => [p.id, p.department]))
+
+    const assignments = periodIds.length
+      ? await db
+          .collection(COLLECTIONS.assignments)
+          .find({
+            ...scopeFilter(scope),
+            periodId: { $in: periodIds },
+            date,
+          })
+          .toArray()
+      : []
+
+    const existingRows = await db
+      .collection(COLLECTIONS.attendance)
+      .find({
+        ...scopeFilter(scope),
+        date,
+        ...(department !== 'all' ? { department } : {}),
+      })
+      .toArray()
+    const byKey = new Map(
+      existingRows.map((r) => [`${r.workerId}::${r.shiftModelId}`, strip(r)]),
+    )
+
+    const items = assignments.map((a) => {
+      const key = `${a.workerId}::${a.shiftModelId}`
+      const saved = byKey.get(key)
+      const dept = periodDeptById.get(a.periodId) || department
+      return {
+        id: saved?.id || `${date}:${a.shiftModelId}:${a.workerId}`,
+        date,
+        department: dept,
+        shiftModelId: a.shiftModelId,
+        workerId: a.workerId,
+        workerName: a.workerName || a.workerId,
+        status: saved?.status || 'pending',
+        note: saved?.note || '',
+        approvedBy: saved?.approvedBy || null,
+        approvedAt: saved?.approvedAt || null,
+      }
+    })
+
+    return { date, department, items }
+  } catch (err) {
+    if (err.status) throw err
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+export async function saveRosterAttendance(scope, body, actor) {
+  assertRosteringScope(scope)
+  const date = String(body?.date || '').trim()
+  const workerId = String(body?.workerId || '').trim()
+  const shiftModelId = String(body?.shiftModelId || '').trim()
+  const department = normalizeDepartment(body?.department || 'selectors')
+  const status = ['present', 'late', 'absent', 'cancelled', 'pending'].includes(
+    body?.status,
+  )
+    ? body.status
+    : 'present'
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !workerId || !shiftModelId) {
+    throw httpError('נתוני נוכחות חסרים')
+  }
+  const id = `${date}:${shiftModelId}:${workerId}`
+  const doc = {
+    id,
+    date,
+    department,
+    shiftModelId,
+    workerId,
+    workerName: String(body?.workerName || workerId),
+    status,
+    note: String(body?.note || '').trim() || undefined,
+    approvedBy: actor?.fullName || actor?.id || 'מנהל',
+    approvedAt: new Date().toISOString(),
+  }
+  try {
+    const db = await getDb('rostering')
+    await db
+      .collection(COLLECTIONS.attendance)
+      .replaceOne({ _id: `${scope.orgId}:rostering:${id}` }, stamp(doc, scope), {
+        upsert: true,
+      })
+    const revision = await bumpRevision(scope)
+    return { revision, item: doc }
+  } catch (err) {
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+/**
+ * Cancellations & absences report by shift and weekday.
+ */
+export async function getRosterCancellationsReport(scope, query = {}) {
+  assertRosteringScope(scope)
+  const fromDate = String(query.fromDate || '').trim()
+  const toDate = String(query.toDate || '').trim()
+  const department = query.department && query.department !== 'all'
+    ? normalizeDepartment(query.department)
+    : 'all'
+  try {
+    const db = await getDb('rostering')
+    const filter = {
+      ...scopeFilter(scope),
+      status: { $in: ['absent', 'cancelled', 'late'] },
+      ...(department !== 'all' ? { department } : {}),
+      ...(fromDate && toDate ? { date: { $gte: fromDate, $lte: toDate } } : {}),
+    }
+    const rows = await db.collection(COLLECTIONS.attendance).find(filter).toArray()
+    const byShift = new Map()
+    const byWeekday = Array.from({ length: 7 }, (_, i) => ({
+      weekday: i,
+      label: HEB_WEEKDAYS[i],
+      absent: 0,
+      cancelled: 0,
+      late: 0,
+      total: 0,
+    }))
+    let totalAbsent = 0
+    let totalCancelled = 0
+    let totalLate = 0
+
+    for (const r of rows) {
+      const s = r.status
+      if (s === 'absent') totalAbsent += 1
+      if (s === 'cancelled') totalCancelled += 1
+      if (s === 'late') totalLate += 1
+
+      const sh = byShift.get(r.shiftModelId) || {
+        shiftModelId: r.shiftModelId,
+        absent: 0,
+        cancelled: 0,
+        late: 0,
+        total: 0,
+      }
+      sh[s] = (sh[s] || 0) + 1
+      sh.total += 1
+      byShift.set(r.shiftModelId, sh)
+
+      const d = new Date(`${r.date}T12:00:00Z`)
+      if (!Number.isNaN(d.getTime())) {
+        const wd = byWeekday[d.getUTCDay()]
+        wd[s] = (wd[s] || 0) + 1
+        wd.total += 1
+      }
+    }
+
+    return {
+      total: rows.length,
+      totalAbsent,
+      totalCancelled,
+      totalLate,
+      byShift: [...byShift.values()].sort((a, b) => b.total - a.total),
+      byWeekday,
+      recent: rows.slice(0, 50).map(strip),
+    }
+  } catch (err) {
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+/**
+ * Monthly availability block history per worker (total, weekend, night).
+ */
+export async function getRosterAvailabilityHistory(scope, query = {}) {
+  assertRosteringScope(scope)
+  const month = String(query.month || new Date().toISOString().slice(0, 7)).trim()
+  if (!/^\d{4}-\d{2}$/.test(month)) throw httpError('חודש לא תקין (YYYY-MM)')
+  const fromDate = `${month}-01`
+  const toDate = `${month}-31`
+  try {
+    const db = await getDb('rostering')
+    const rows = await db
+      .collection(COLLECTIONS.availability)
+      .find({
+        ...scopeFilter(scope),
+        kind: { $in: ['off', 'prefer_off'] },
+        date: { $gte: fromDate, $lte: toDate },
+      })
+      .toArray()
+
+    const byWorker = new Map()
+    for (const r of rows) {
+      const wid = String(r.workerId || '')
+      if (!wid) continue
+      const entry = byWorker.get(wid) || {
+        workerId: wid,
+        totalBlocks: 0,
+        weekendBlocks: 0,
+        nightBlocks: 0,
+      }
+      entry.totalBlocks += 1
+      const d = new Date(`${r.date}T12:00:00Z`)
+      if (!Number.isNaN(d.getTime())) {
+        const dow = d.getUTCDay()
+        if (dow === 5 || dow === 6) entry.weekendBlocks += 1
+      }
+      if (
+        r.shiftModelId === 'night' ||
+        String(r.shiftModelId || '').toLowerCase().includes('night')
+      ) {
+        entry.nightBlocks += 1
+      }
+      byWorker.set(wid, entry)
+    }
+
+    // Resolve worker names from enabled departments
+    const org = await getOrganization(scope.orgId)
+    const enabled = orgEnabledModules(org?.modules)
+    const nameMap = new Map()
+    for (const dept of ROSTER_DEPARTMENTS) {
+      if (!enabled[dept]) continue
+      const st = await readState({ orgId: scope.orgId, module: dept }).catch(() => null)
+      for (const w of st?.workers || []) {
+        nameMap.set(String(w.id), {
+          fullName: String(w.fullName || w.id),
+          department: dept,
+        })
+      }
+    }
+
+    const items = [...byWorker.values()]
+      .map((row) => ({
+        ...row,
+        fullName: nameMap.get(row.workerId)?.fullName || row.workerId,
+        department: nameMap.get(row.workerId)?.department || 'selectors',
+      }))
+      .sort((a, b) => b.totalBlocks - a.totalBlocks)
+
+    return { month, items }
+  } catch (err) {
     throw mapDbError(err, 'rostering')
   }
 }

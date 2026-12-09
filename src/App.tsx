@@ -71,6 +71,10 @@ import { RosterRolesPage } from './pages/RosterRolesPage'
 import { RosterVacationPage } from './pages/RosterVacationPage'
 import { RosterMyShiftsPage } from './pages/RosterMyShiftsPage'
 import { RosterSettingsPage } from './pages/RosterSettingsPage'
+import { RosterShuttlesPage } from './pages/RosterShuttlesPage'
+import { RosterAttendancePage } from './pages/RosterAttendancePage'
+import { RosterReportsPage } from './pages/RosterReportsPage'
+import { ManagersPortalPage } from './pages/ManagersPortalPage'
 import { RosterWorkerFilePage } from './pages/RosterWorkerFilePage'
 import { WorkerRosterShiftsPage } from './pages/WorkerRosterShiftsPage'
 import { WorkerRosterConstraintsPage } from './pages/WorkerRosterConstraintsPage'
@@ -256,6 +260,10 @@ function ProtectedShell() {
           <Route path="roster/history" element={<RosterHistoryPage />} />
           <Route path="roster/roles" element={<RosterRolesPage />} />
           <Route path="roster/settings" element={<RosterSettingsPage />} />
+          <Route path="roster/shuttles" element={<RosterShuttlesPage />} />
+          <Route path="roster/attendance" element={<RosterAttendancePage />} />
+          <Route path="roster/reports" element={<RosterReportsPage />} />
+          <Route path="managers" element={<ManagersPortalPage />} />
           <Route
             path="roster/workers/:workerId"
             element={<RosterWorkerFilePage />}

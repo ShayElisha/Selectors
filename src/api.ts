@@ -1353,6 +1353,10 @@ export interface RosterAlgorithmSettings {
   checkCrossModuleConflicts: boolean
   allowContiguousOvertime: boolean
   maxDailyHours: number
+  constraintsDeadlineWeekday: number | null
+  constraintsDeadlineHour: number
+  maxBlocksPerWeek: number | null
+  maxConsecutiveDays: number
 }
 
 export interface RosterVersionMeta {
@@ -1631,14 +1635,24 @@ export function deleteRosterAvailabilityRemote(
   })
 }
 
+export interface RosterSwapMessage {
+  id: string
+  senderId: string
+  senderName: string
+  text: string
+  createdAt: string
+}
+
 export interface RosterSwapRequest {
   id: string
+  kind?: 'swap' | 'join'
   fromWorkerId: string
-  toWorkerId: string
+  toWorkerId: string | null
   date: string
   shiftModelId?: string | null
   note?: string
-  status: 'pending' | 'approved' | 'rejected' | 'cancelled'
+  messages?: RosterSwapMessage[]
+  status: 'awaiting_peer' | 'pending' | 'approved' | 'rejected' | 'cancelled'
   createdAt?: string
   updatedAt?: string
 }
@@ -1646,6 +1660,7 @@ export interface RosterSwapRequest {
 export interface RosterPoolWorker {
   id: string
   fullName: string
+  department?: RosterDepartment
   phone?: string
   email?: string
   city?: string
@@ -1858,6 +1873,8 @@ export function fetchMyRosterShiftsRemote(): Promise<{
 export function fetchMyRosterAvailabilityRemote(): Promise<{
   revision: number
   items: RosterAvailability[]
+  constraintsLock?: { locked: boolean; deadlineLabel: string | null }
+  maxBlocksPerWeek?: number | null
 }> {
   return request('/api/worker/roster/availability')
 }
@@ -1897,7 +1914,8 @@ export function fetchMyRosterSwapsRemote(): Promise<{
 }
 
 export function createMyRosterSwapRemote(body: {
-  toWorkerId: string
+  kind?: 'swap' | 'join'
+  toWorkerId?: string
   date: string
   shiftModelId?: string
   note?: string
@@ -1914,6 +1932,16 @@ export function cancelMyRosterSwapRemote(
   return request(`/api/worker/roster/swaps/${encodeURIComponent(id)}/cancel`, {
     method: 'POST',
     body: '{}',
+  })
+}
+
+export function respondMyRosterSwapRemote(
+  id: string,
+  decision: 'accept' | 'reject',
+): Promise<{ revision: number; item: RosterSwapRequest }> {
+  return request(`/api/worker/roster/swaps/${encodeURIComponent(id)}/respond`, {
+    method: 'POST',
+    body: JSON.stringify({ decision }),
   })
 }
 
@@ -1937,4 +1965,229 @@ export function fetchManagerMyRosterShiftsRemote(): Promise<{
   items: RosterMyShift[]
 }> {
   return request('/api/roster/me/shifts')
+}
+
+export function addMyRosterSwapMessageRemote(
+  id: string,
+  text: string,
+): Promise<{ revision: number; item: RosterSwapRequest }> {
+  return request(`/api/worker/roster/swaps/${encodeURIComponent(id)}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  })
+}
+
+export function addRosterSwapMessageRemote(
+  id: string,
+  text: string,
+): Promise<{ revision: number; item: RosterSwapRequest }> {
+  return request(`/api/roster/swaps/${encodeURIComponent(id)}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  })
+}
+
+export interface ShuttleWorkerEntry {
+  workerId: string
+  fullName: string
+  phone: string
+  city: string
+  address: string
+  apartment: string
+  department: RosterDepartment | 'all'
+  shiftModelId: string
+}
+
+export interface ShuttleCityGroup {
+  city: string
+  workers: ShuttleWorkerEntry[]
+}
+
+export function fetchRosterShuttlesRemote(params: {
+  date: string
+  department?: RosterDepartment | 'all'
+  shiftModelId?: string
+}): Promise<{
+  date: string
+  department: RosterDepartment | 'all'
+  shiftModelId: string | null
+  totalWorkers: number
+  groups: ShuttleCityGroup[]
+}> {
+  const sp = new URLSearchParams({ date: params.date })
+  if (params.department) sp.set('department', params.department)
+  if (params.shiftModelId) sp.set('shiftModelId', params.shiftModelId)
+  return request(`/api/roster/shuttles?${sp.toString()}`)
+}
+
+export function sendRosterShuttlesEmailRemote(body: {
+  to: string
+  date: string
+  department?: RosterDepartment | 'all'
+  shiftModelId?: string
+  note?: string
+}): Promise<{ ok: boolean; sentTo: string; totalWorkers: number }> {
+  return request('/api/roster/shuttles/send', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export type AttendanceStatus = 'pending' | 'present' | 'late' | 'absent' | 'cancelled'
+
+export interface RosterAttendanceRow {
+  id: string
+  date: string
+  department: RosterDepartment
+  shiftModelId: string
+  workerId: string
+  workerName: string
+  status: AttendanceStatus
+  note: string
+  approvedBy: string | null
+  approvedAt: string | null
+}
+
+export function fetchRosterAttendanceRemote(params: {
+  date: string
+  department?: RosterDepartment | 'all'
+}): Promise<{
+  date: string
+  department: RosterDepartment | 'all'
+  items: RosterAttendanceRow[]
+}> {
+  const sp = new URLSearchParams({ date: params.date })
+  if (params.department) sp.set('department', params.department)
+  return request(`/api/roster/attendance?${sp.toString()}`)
+}
+
+export function saveRosterAttendanceRemote(body: {
+  date: string
+  department: RosterDepartment
+  shiftModelId: string
+  workerId: string
+  workerName: string
+  status: AttendanceStatus
+  note?: string
+}): Promise<{ revision: number; item: RosterAttendanceRow }> {
+  return request('/api/roster/attendance', {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  })
+}
+
+export interface CancellationsReportResponse {
+  total: number
+  totalAbsent: number
+  totalCancelled: number
+  totalLate: number
+  byShift: Array<{
+    shiftModelId: string
+    absent: number
+    cancelled: number
+    late: number
+    total: number
+  }>
+  byWeekday: Array<{
+    weekday: number
+    label: string
+    absent: number
+    cancelled: number
+    late: number
+    total: number
+  }>
+  recent: RosterAttendanceRow[]
+}
+
+export function fetchRosterCancellationsReportRemote(params?: {
+  fromDate?: string
+  toDate?: string
+  department?: RosterDepartment | 'all'
+}): Promise<CancellationsReportResponse> {
+  const sp = new URLSearchParams()
+  if (params?.fromDate) sp.set('fromDate', params.fromDate)
+  if (params?.toDate) sp.set('toDate', params.toDate)
+  if (params?.department) sp.set('department', params.department)
+  const qs = sp.toString()
+  return request(`/api/roster/reports/cancellations${qs ? `?${qs}` : ''}`)
+}
+
+export interface AvailabilityHistoryRow {
+  workerId: string
+  fullName: string
+  department: RosterDepartment
+  totalBlocks: number
+  weekendBlocks: number
+  nightBlocks: number
+}
+
+export function fetchRosterAvailabilityHistoryRemote(
+  month: string,
+): Promise<{ month: string; items: AvailabilityHistoryRow[] }> {
+  return request(
+    `/api/roster/reports/availability-history?month=${encodeURIComponent(month)}`,
+  )
+}
+
+export interface OrgManagerAccount {
+  id: string
+  fullName: string
+  phone: string
+  email: string
+  status: string
+  isOrgManager: boolean
+  managerOnly: boolean
+  staffKind: string | null
+  modules: {
+    selectors: boolean
+    inspectors: boolean
+    security: boolean
+    rostering: boolean
+  }
+}
+
+export function fetchOrgManagersRemote(): Promise<{
+  orgModules: OrgManagerAccount['modules']
+  items: OrgManagerAccount[]
+}> {
+  return request('/api/org/managers')
+}
+
+export function createOrgManagerRemote(body: {
+  fullName: string
+  phone: string
+  email: string
+  modules: OrgManagerAccount['modules']
+}): Promise<{
+  orgModules: OrgManagerAccount['modules']
+  items: OrgManagerAccount[]
+}> {
+  return request('/api/org/managers', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function updateOrgManagerModulesRemote(
+  id: string,
+  modules: OrgManagerAccount['modules'],
+): Promise<{
+  orgModules: OrgManagerAccount['modules']
+  items: OrgManagerAccount[]
+}> {
+  return request(`/api/org/managers/${encodeURIComponent(id)}/modules`, {
+    method: 'PUT',
+    body: JSON.stringify({ modules }),
+  })
+}
+
+export function disableOrgManagerRemote(
+  id: string,
+): Promise<{
+  orgModules: OrgManagerAccount['modules']
+  items: OrgManagerAccount[]
+}> {
+  return request(`/api/org/managers/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
 }

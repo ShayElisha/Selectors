@@ -110,16 +110,29 @@ const ROSTER_MANAGE: NavItem[] = [
   { id: 'rosterRoles', label: 'הסמכות', icon: BadgeCheck },
   { id: 'rosterAvailability', label: 'אילוצים', icon: CalendarX2 },
   { id: 'rosterVacation', label: 'חופשה', icon: Palmtree },
+  { id: 'rosterAttendance', label: 'נוכחות', icon: ClipboardPenLine },
+  { id: 'rosterShuttles', label: 'הסעות', icon: Briefcase },
+  { id: 'rosterReports', label: 'דוחות סידור', icon: BarChart3 },
   { id: 'rosterSettings', label: 'הגדרות אלגוריתם', icon: SlidersHorizontal },
 ]
 
-/** Personal worker-like pages exposed in manager modules (my shifts, blocks, vacations, swaps). */
+/** Personal worker-like & cross-module roster pages exposed in manager modules. */
 const MANAGER_PERSONAL: NavItem[] = [
   { id: 'rosterMyShifts', label: 'המשמרות שלי', icon: CalendarRange },
+  { id: 'rosterWeek', label: 'משמרות שבועיות', icon: Table2 },
   { id: 'rosterAvailability', label: 'חסימות ואילוצים', icon: CalendarX2 },
   { id: 'rosterVacation', label: 'הגשת חופשות', icon: Palmtree },
   { id: 'rosterSwaps', label: 'בקשות והחלפות', icon: ArrowLeftRight },
+  { id: 'rosterAttendance', label: 'נוכחות מחלקות', icon: ClipboardPenLine },
+  { id: 'rosterShuttles', label: 'רשימת הסעות', icon: Briefcase },
+  { id: 'rosterReports', label: 'דוחות היעדרויות ואילוצים', icon: BarChart3 },
 ]
+
+const MANAGERS_NAV: NavItem = {
+  id: 'managers',
+  label: 'ניהול מנהלים',
+  icon: KeyRound,
+}
 
 const SETTINGS_NAV: NavItem = {
   id: 'settings',
@@ -368,13 +381,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const dailyNav = isRostering ? ROSTER_DAILY : DAILY
   const manageNav = useMemo(() => {
     if (isRostering) {
-      return ROSTER_MANAGE
+      return user?.isOrgManager ? [...ROSTER_MANAGE, MANAGERS_NAV] : ROSTER_MANAGE
     }
     const peopleLabel = MODULE_LABELS[module]
     const items = MANAGE.map((item) =>
       item.id === 'workers' ? { ...item, label: peopleLabel } : item,
     )
-    return user?.isOrgManager ? [...items, SETTINGS_NAV] : items
+    return user?.isOrgManager ? [...items, SETTINGS_NAV, MANAGERS_NAV] : items
   }, [isRostering, module, user?.isOrgManager])
   const reportNav = REPORTS.filter((item) => {
     if (isRostering) return false

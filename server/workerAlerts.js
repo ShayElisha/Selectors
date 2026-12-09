@@ -1,6 +1,7 @@
 import { listOrganizations } from './orgs.js'
 import { readState } from './data.js'
 import { upsertTargetedWorkerNotice } from './workerNotices.js'
+import { sendMail } from './mail.js'
 
 const IL_TZ = 'Asia/Jerusalem'
 
@@ -226,9 +227,50 @@ export async function runShiftReminderPass(opts = {}) {
         for (const shift of state.history || []) {
           if (shift?.signOff) continue
           const minutes = minutesUntilStart(shift, models, now)
+          const bounds = shiftBounds(shift.shiftType, models)
+          const windowLabel = bounds.name
+          const deptLabel =
+            module === 'inspectors'
+              ? 'בודקים'
+              : module === 'security'
+                ? 'מאבטחים'
+                : 'סלקטורים'
+          // Window ~115–125 minutes before start: 2-hour email reminder (idempotent).
+          if (minutes >= 115 && minutes <= 125) {
+            const hh = String(Math.floor((bounds.start % 1440) / 60)).padStart(2, '0')
+            const mm = String(bounds.start % 60).padStart(2, '0')
+            const workersById = new Map(
+              (state.workers || []).map((w) => [String(w.id), w]),
+            )
+            for (const workerId of assignedWorkerIds(shift)) {
+              const marker = await upsertTargetedWorkerNotice(
+                {
+                  id: `email2h:${scope.orgId}:${scope.module}:${shift.id}:${workerId}`,
+                  title: 'תזכורת: המשמרת בעוד שעתיים',
+                  body: `המשמרת שלכם במחלקת ${deptLabel} (${windowLabel}) מתחילה בשעה ${hh}:${mm} (${shift.date}).`,
+                  kind: 'reminder',
+                  targetWorkerIds: [workerId],
+                  authorName: 'תזכורת משמרת',
+                },
+                scope,
+              )
+              if (marker) {
+                scopeCreated += 1
+                created += 1
+                const w = workersById.get(String(workerId))
+                const email = String(w?.email || '').trim()
+                if (email && email.includes('@')) {
+                  void sendMail({
+                    to: email,
+                    subject: `תזכורת משמרת בעוד שעתיים — ${deptLabel} (${hh}:${mm})`,
+                    text: `שלום ${w?.fullName || ''},\n\nהמשמרת שלך במחלקת ${deptLabel} (${windowLabel}) בתאריך ${shift.date} מתחילה בשעה ${hh}:${mm}.\nבהצלחה!`,
+                  }).catch(() => undefined)
+                }
+              }
+            }
+          }
           // Window ~55–65 minutes before start (cron every 5–10 min).
           if (minutes < 55 || minutes > 65) continue
-          const windowLabel = shiftBounds(shift.shiftType, models).name
           for (const workerId of assignedWorkerIds(shift)) {
             const notice = await upsertTargetedWorkerNotice(
               {

@@ -18,7 +18,8 @@ import {
 import { notify } from '../lib/notify'
 
 const STATUS_LABEL: Record<RosterSwapRequest['status'], string> = {
-  pending: 'ממתין',
+  awaiting_peer: 'ממתין לעובד המחליף',
+  pending: 'ממתין לאישור סידור עבודה',
   approved: 'אושר',
   rejected: 'נדחה',
   cancelled: 'בוטל',
@@ -232,10 +233,13 @@ export function RosterSwapsPage() {
               >
                 <div>
                   <div className="font-medium text-ink">
-                    {nameOf(item.fromWorkerId)} ↔ {nameOf(item.toWorkerId)}
+                    {item.kind === 'join'
+                      ? `בקשת הצטרפות למשמרת — ${nameOf(item.fromWorkerId)}`
+                      : `${nameOf(item.fromWorkerId)} ↔ ${nameOf(item.toWorkerId || '')}`}
                   </div>
                   <div className="text-[12px] text-ink-soft">
                     {item.date}
+                    {item.shiftModelId ? ` · ${item.shiftModelId}` : ''}
                     {item.note ? ` · ${item.note}` : ''}
                     {' · '}
                     {STATUS_LABEL[item.status]}
