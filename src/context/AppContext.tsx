@@ -1387,6 +1387,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resolveFlight = resolve
       rejectFlight = reject
     })
+    // Prevent unhandledrejection when no concurrent caller awaits persistFlightRef.
+    flight.catch(() => undefined)
     persistFlightRef.current = flight
     setSyncing(true)
     let failed: unknown = null
