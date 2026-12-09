@@ -1995,6 +1995,13 @@ export async function listMySwaps(scope, actor) {
 export async function createMySwap(scope, actor, body) {
   const workerId = actorWorkerId(actor)
   if (!workerId) throw httpError('לא זוהה עובד', 400)
+  const toWorkerId = String(body?.toWorkerId || '').trim()
+  if (!toWorkerId) throw httpError('חסר עובד להחלפה', 400)
+  const pool = await listMyRosterPool(scope, actor)
+  const sameDept = (pool.items || []).some((w) => String(w.id) === toWorkerId)
+  if (!sameDept) {
+    throw httpError('ניתן להחליף משמרת רק עם חבר מהמחלקה שלך', 403)
+  }
   return createRosterSwap(
     scope,
     {

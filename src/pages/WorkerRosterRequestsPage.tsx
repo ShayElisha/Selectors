@@ -87,7 +87,7 @@ export function WorkerRosterRequestsPage() {
     <div className="space-y-4">
       <SectionCard
         title="בקשת החלפה"
-        subtitle="בקשה להחלפת משמרת עם עובד אחר"
+        subtitle="ניתן להחליף משמרת רק עם חברי המחלקה שלך"
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <div>

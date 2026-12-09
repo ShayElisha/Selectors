@@ -3,9 +3,15 @@ import {
   bulkUpsertMyRosterAvailabilityRemote,
   deleteMyRosterAvailabilityRemote,
   fetchMyRosterAvailabilityRemote,
+  fetchMyRosterPoolWorkersRemote,
   type RosterAvailability,
 } from '../api'
+import {
+  AvailabilityGrid,
+  type AvailabilityShiftModel,
+} from '../components/AvailabilityGrid'
 import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
+import { defaultShiftModels } from '../lib/shiftModels'
 import { notify } from '../lib/notify'
 
 const KINDS: {
@@ -24,6 +30,9 @@ const KIND_LABEL: Record<string, string> = Object.fromEntries(
 
 export function WorkerRosterConstraintsPage() {
   const [items, setItems] = useState<RosterAvailability[]>([])
+  const [shiftModels, setShiftModels] = useState<AvailabilityShiftModel[]>(() =>
+    defaultShiftModels('rostering'),
+  )
   const [kind, setKind] = useState<(typeof KINDS)[number]['id']>('prefer_off')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -36,8 +45,37 @@ export function WorkerRosterConstraintsPage() {
   )
 
   const reload = async () => {
-    const data = await fetchMyRosterAvailabilityRemote()
+    const [data, pool] = await Promise.all([
+      fetchMyRosterAvailabilityRemote(),
+      fetchMyRosterPoolWorkersRemote().catch(() => null),
+    ])
     setItems(data.items)
+    if (pool?.shiftModels && pool.shiftModels.length > 0) {
+      setShiftModels(pool.shiftModels)
+    }
+  }
+
+  const toggleCell = async (
+    date: string,
+    shiftModelId: string,
+    currentlyBlocked: boolean,
+    existingId?: string,
+  ) => {
+    try {
+      if (currentlyBlocked && existingId) {
+        await deleteMyRosterAvailabilityRemote(existingId)
+      } else {
+        await bulkUpsertMyRosterAvailabilityRemote({
+          kind: 'off',
+          dateFrom: date,
+          dateTo: date,
+          shiftModelId,
+        })
+      }
+      await reload()
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : 'עדכון זמינות נכשל')
+    }
   }
 
   useEffect(() => {
@@ -84,8 +122,17 @@ export function WorkerRosterConstraintsPage() {
 
   return (
     <div className="space-y-4">
+      <AvailabilityGrid
+        shiftModels={shiftModels}
+        items={items}
+        onToggle={toggleCell}
+        busy={busy}
+        title="האילוצים האישיים שלי"
+        subtitle="הכל מסומן בירוק (יכול) · לחיצה על משבצת מסמנת באדום (לא יכול) או מחזירה לירוק"
+      />
+
       <SectionCard
-        title="אילוצים"
+        title="אילוצים לפי טווח תאריכים"
         subtitle="סמנו העדפות וימי אי־זמינות — חופשה נרשמת בדף «חופשה»"
       >
         <div className="grid gap-3 sm:grid-cols-2">

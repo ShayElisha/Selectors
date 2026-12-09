@@ -9,6 +9,7 @@ import {
   type RosterPoolWorker,
 } from '../api'
 import { useApp } from '../context/AppContext'
+import { AvailabilityGrid } from '../components/AvailabilityGrid'
 import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
 import { defaultShiftModels, resolveShiftModels } from '../lib/shiftModels'
 import {
@@ -45,7 +46,12 @@ export function RosterAvailabilityPage() {
     () => enabledRosterDepartments(user?.modules),
     [user?.modules],
   )
-  const [department, setDepartment] = useState<RosterDepartment>('selectors')
+  const [viewMode, setViewMode] = useState<'personal' | 'team'>(() =>
+    module !== 'rostering' ? 'personal' : 'team',
+  )
+  const [department, setDepartment] = useState<RosterDepartment>(() =>
+    module !== 'rostering' ? normalizeRosterDepartment(module) : 'selectors',
+  )
   const [workers, setWorkers] = useState<RosterPoolWorker[]>([])
   const [poolModels, setPoolModels] = useState<
     Array<{
@@ -219,12 +225,86 @@ export function RosterAvailabilityPage() {
     return models.find((m) => m.id === id)?.name || id
   }
 
+  const myWorkerId = user?.id || ''
+  const activeGridWorkerId = viewMode === 'personal' ? myWorkerId : workerId
+  const gridItems = useMemo(
+    () => items.filter((it) => it.workerId === activeGridWorkerId),
+    [items, activeGridWorkerId],
+  )
+
+  const toggleGridCell = async (
+    cellDate: string,
+    cellShiftModelId: string,
+    currentlyBlocked: boolean,
+    existingId?: string,
+  ) => {
+    if (!activeGridWorkerId) {
+      notify.error('לא זוהה עובד לשמירה')
+      return
+    }
+    try {
+      if (currentlyBlocked && existingId) {
+        await deleteRosterAvailabilityRemote(existingId)
+      } else {
+        await bulkUpsertRosterAvailabilityRemote({
+          workerId: activeGridWorkerId,
+          kind: 'off',
+          dateFrom: cellDate,
+          dateTo: cellDate,
+          shiftModelId: cellShiftModelId,
+        })
+      }
+      await reload()
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : 'עדכון זמינות נכשל')
+    }
+  }
+
   return (
     <div className="space-y-4">
-      <SectionCard
-        title="הזנת אילוצים ידנית לעובד"
-        subtitle="בחרו עובד מהמחלקה והגדירו חסימות / העדפות ליום או לטווח תאריכים"
-      >
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className={`ui-btn ${viewMode === 'personal' ? 'ui-btn-primary' : 'ui-btn-ghost'}`}
+          onClick={() => setViewMode('personal')}
+        >
+          האילוצים האישיים שלי
+        </button>
+        <button
+          type="button"
+          className={`ui-btn ${viewMode === 'team' ? 'ui-btn-primary' : 'ui-btn-ghost'}`}
+          onClick={() => setViewMode('team')}
+        >
+          ניהול אילוצי עובדים
+        </button>
+      </div>
+
+      {viewMode === 'personal' ? (
+        <AvailabilityGrid
+          shiftModels={models}
+          items={gridItems}
+          onToggle={toggleGridCell}
+          busy={busy}
+          title="האילוצים האישיים שלי"
+          subtitle="הכל מסומן בירוק (יכול) · לחיצה על משבצת מסמנת באדום (לא יכול) או מחזירה לירוק"
+        />
+      ) : (
+        <>
+          {workerId ? (
+            <AvailabilityGrid
+              shiftModels={models}
+              items={gridItems}
+              onToggle={toggleGridCell}
+              busy={busy}
+              title={`טבלת זמינות — ${nameOf(workerId)}`}
+              subtitle="ירוק = יכול · לחיצה על משבצת מסמנת באדום (לא יכול) או מחזירה לירוק"
+            />
+          ) : null}
+
+          <SectionCard
+            title="הזנת אילוצים ידנית לעובד"
+            subtitle="בחרו עובד מהמחלקה והגדירו חסימות / העדפות ליום או לטווח תאריכים"
+          >
         <div className="mb-4 grid gap-3 sm:grid-cols-2">
           <div>
             <FieldLabel htmlFor="av-dept">מחלקה</FieldLabel>
@@ -464,6 +544,8 @@ export function RosterAvailabilityPage() {
           </ul>
         )}
       </SectionCard>
+        </>
+      )}
     </div>
   )
 }

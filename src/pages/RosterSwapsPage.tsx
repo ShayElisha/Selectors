@@ -26,12 +26,14 @@ const STATUS_LABEL: Record<RosterSwapRequest['status'], string> = {
 
 
 export function RosterSwapsPage() {
-  const { user } = useApp()
+  const { user, module } = useApp()
   const departments = useMemo(
     () => enabledRosterDepartments(user?.modules),
     [user?.modules],
   )
-  const [department, setDepartment] = useState<RosterDepartment>('selectors')
+  const [department, setDepartment] = useState<RosterDepartment>(() =>
+    module !== 'rostering' ? normalizeRosterDepartment(module) : 'selectors',
+  )
   const [workers, setWorkers] = useState<RosterPoolWorker[]>([])
   const [items, setItems] = useState<RosterSwapRequest[]>([])
   const [fromWorkerId, setFromWorkerId] = useState('')
