@@ -1316,6 +1316,9 @@ export interface RosterAssignment {
   source: 'algorithm' | 'manual' | 'locked'
   locked: boolean
   scoreNote?: string
+  /** Optional per-assignment hour overrides (HH:MM) for extending/shortening a shift. */
+  overrideStartTime?: string
+  overrideEndTime?: string
 }
 
 export interface RosterCoverageRule {
@@ -2190,4 +2193,50 @@ export function disableOrgManagerRemote(
   return request(`/api/org/managers/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   })
+}
+
+export interface RosterShiftOverlapWorker {
+  workerId: string
+  workerName: string
+  shiftModelId: string
+  shiftModelName: string
+  assignedStart: string
+  assignedEnd: string
+  overlapStart: string
+  overlapEnd: string
+  overlapMinutes: number
+  relation: 'exact' | 'continuing' | 'late_join' | 'partial' | 'extended'
+  badge: string
+}
+
+export interface RosterHourlyHeadcount {
+  hour: string
+  count: number
+  continuingCount: number
+}
+
+export interface RosterShiftOverlapResponse {
+  date: string
+  department: RosterDepartment
+  startTime: string
+  endTime: string
+  workers: RosterShiftOverlapWorker[]
+  hourlyHeadcount: RosterHourlyHeadcount[]
+}
+
+export function fetchRosterShiftOverlapRemote(params: {
+  date: string
+  department: RosterDepartment
+  startTime: string
+  endTime: string
+  shiftModelId?: string
+}): Promise<RosterShiftOverlapResponse> {
+  const sp = new URLSearchParams({
+    date: params.date,
+    department: params.department,
+    startTime: params.startTime,
+    endTime: params.endTime,
+  })
+  if (params.shiftModelId) sp.set('shiftModelId', params.shiftModelId)
+  return request(`/api/roster/shift-overlap?${sp.toString()}`)
 }

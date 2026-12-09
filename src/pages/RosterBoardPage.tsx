@@ -57,6 +57,8 @@ type DraftEdit = {
   workerId: string
   date: string
   shiftModelId: string
+  overrideStartTime?: string
+  overrideEndTime?: string
 }
 
 export function RosterBoardPage() {
@@ -439,6 +441,8 @@ export function RosterBoardPage() {
       workerId: row.workerId,
       date: row.date,
       shiftModelId: row.shiftModelId,
+      overrideStartTime: row.overrideStartTime ?? '',
+      overrideEndTime: row.overrideEndTime ?? '',
     })
   }
 
@@ -479,6 +483,8 @@ export function RosterBoardPage() {
             certifications: picked?.certifications || [],
             date: editing.date,
             shiftModelId: editing.shiftModelId,
+            overrideStartTime: editing.overrideStartTime?.trim() || undefined,
+            overrideEndTime: editing.overrideEndTime?.trim() || undefined,
             source: 'manual' as const,
             id: `${editing.date}:${editing.shiftModelId}:${editing.workerId}`,
           }
@@ -785,6 +791,34 @@ export function RosterBoardPage() {
                 ))}
               </select>
             </div>
+            <div>
+              <FieldLabel htmlFor="edit-override-start">התחלה מותאמת</FieldLabel>
+              <input
+                id="edit-override-start"
+                type="time"
+                className="ui-field w-28"
+                value={editing.overrideStartTime ?? ''}
+                onChange={(e) =>
+                  setEditing((prev) =>
+                    prev ? { ...prev, overrideStartTime: e.target.value } : prev,
+                  )
+                }
+              />
+            </div>
+            <div>
+              <FieldLabel htmlFor="edit-override-end">סיום / הארכה</FieldLabel>
+              <input
+                id="edit-override-end"
+                type="time"
+                className="ui-field w-28"
+                value={editing.overrideEndTime ?? ''}
+                onChange={(e) =>
+                  setEditing((prev) =>
+                    prev ? { ...prev, overrideEndTime: e.target.value } : prev,
+                  )
+                }
+              />
+            </div>
             <button
               type="button"
               className="ui-btn ui-btn-primary"
@@ -1002,6 +1036,15 @@ export function RosterBoardPage() {
                                 displayName={worker.fullName}
                                 unresolved={worker.unresolved}
                                 debugId={worker.rawId}
+                                hoursBadge={
+                                  row.overrideStartTime && row.overrideEndTime
+                                    ? `${row.overrideStartTime}–${row.overrideEndTime}`
+                                    : row.overrideEndTime
+                                      ? `עד ${row.overrideEndTime}`
+                                      : row.overrideStartTime
+                                        ? `מ-${row.overrideStartTime}`
+                                        : undefined
+                                }
                                 locked={chipLocked}
                                 disabled={readOnly || busy}
                                 draggable={

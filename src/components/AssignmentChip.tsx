@@ -32,6 +32,8 @@ type AssignmentChipProps = {
   onDelete: () => void
   /** Raw id for tooltip when unresolved. */
   debugId?: string
+  /** Optional override hours badge (e.g. "עד 18:00"). */
+  hoursBadge?: string
 }
 
 function ChipActionButton({
@@ -81,6 +83,7 @@ export function AssignmentChip({
   onToggleLock,
   onDelete,
   debugId,
+  hoursBadge,
 }: AssignmentChipProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -167,6 +170,12 @@ export function AssignmentChip({
       >
         {displayName}
       </span>
+
+      {hoursBadge ? (
+        <span className="shrink-0 rounded-md bg-brand/10 px-1.5 py-0.5 text-[10px] font-bold text-brand ring-1 ring-brand/25">
+          {hoursBadge}
+        </span>
+      ) : null}
 
       {locked ? (
         <Lock

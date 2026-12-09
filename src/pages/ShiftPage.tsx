@@ -31,6 +31,12 @@ import {
   needsAfternoonNightRecovery,
 } from '../algorithm'
 import { MODULE_LABELS, peopleLabelsForModule } from '../auth'
+import {
+  fetchRosterShiftOverlapRemote,
+  type RosterDepartment,
+  type RosterShiftOverlapResponse,
+  type RosterShiftOverlapWorker,
+} from '../api'
 import { useApp } from '../context/AppContext'
 import {
   assessBoardQualityAlert,
@@ -647,6 +653,54 @@ export function ShiftPage() {
       models: shiftModels,
     })
   }, [draft, data.history, data.workerWindowPresets, shiftModels])
+
+  const [rosterOverlap, setRosterOverlap] =
+    useState<RosterShiftOverlapResponse | null>(null)
+
+  useEffect(() => {
+    const mod = user?.module
+    if (
+      !draft?.date ||
+      (mod !== 'selectors' && mod !== 'inspectors' && mod !== 'security')
+    ) {
+      setRosterOverlap(null)
+      return
+    }
+    const model = shiftModels.find((item) => item.id === draft.shiftType)
+    if (!model) {
+      setRosterOverlap(null)
+      return
+    }
+    const fmtMin = (m: number) => {
+      const norm = ((m % 1440) + 1440) % 1440
+      return `${String(Math.floor(norm / 60)).padStart(2, '0')}:${String(norm % 60).padStart(2, '0')}`
+    }
+    let cancelled = false
+    fetchRosterShiftOverlapRemote({
+      date: draft.date,
+      department: mod as RosterDepartment,
+      startTime: fmtMin(model.startMinutes),
+      endTime: fmtMin(model.endMinutes),
+      shiftModelId: model.id,
+    })
+      .then((res) => {
+        if (!cancelled) setRosterOverlap(res)
+      })
+      .catch(() => {
+        if (!cancelled) setRosterOverlap(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [draft?.date, draft?.shiftType, user?.module, shiftModels])
+
+  const rosterOverlapByWorkerId = useMemo(() => {
+    const map = new Map<string, RosterShiftOverlapWorker>()
+    for (const w of rosterOverlap?.workers ?? []) {
+      map.set(w.workerId, w)
+    }
+    return map
+  }, [rosterOverlap])
 
   const handleAutoAssign = async () => {
     if (assigning) return
@@ -1407,6 +1461,62 @@ export function ShiftPage() {
                       מנהל משמרת מהבוקר
                     </button>
                   ) : null}
+                  {rosterOverlap && rosterOverlap.workers.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const rosterIds = new Set(shiftRoster.map((w) => w.id))
+                        const matched = rosterOverlap.workers.filter((rw) =>
+                          rosterIds.has(rw.workerId),
+                        )
+                        if (matched.length === 0) {
+                          notify.info('אין עובדים תואמים מהסידור ברשימת העובדים')
+                          return
+                        }
+                        const merged = [
+                          ...new Set([
+                            ...draft.presentWorkerIds,
+                            ...matched.map((m) => m.workerId),
+                          ]),
+                        ]
+                        const presets = data.workerWindowPresets ?? []
+                        const nextWindows: Record<string, string> = {
+                          ...(draft.workerWindows ?? {}),
+                        }
+                        const toMin = (hhmm: string) => {
+                          const [h, m] = hhmm.split(':').map(Number)
+                          return (h || 0) * 60 + (m || 0)
+                        }
+                        for (const rw of matched) {
+                          if (rw.relation !== 'exact' && !nextWindows[rw.workerId]) {
+                            const sMin = toMin(rw.overlapStart)
+                            const eMin = toMin(rw.overlapEnd)
+                            const preset = presets.find(
+                              (p) =>
+                                (p.start % 1440) === sMin &&
+                                (p.end % 1440) === eMin,
+                            )
+                            if (preset) nextWindows[rw.workerId] = preset.id
+                          }
+                        }
+                        applyPresentSelection(merged, {
+                          workerWindows: nextWindows,
+                        })
+                        const overlapCount = matched.filter(
+                          (m) => m.relation !== 'exact',
+                        ).length
+                        notify.success(
+                          overlapCount > 0
+                            ? `נמשכו ${matched.length} עובדים מהסידור (מתוכם ${overlapCount} ממשיכים/חופפים)`
+                            : `נמשכו ${matched.length} עובדים מסידור העבודה`,
+                        )
+                      }}
+                      className="ui-btn ui-btn-primary min-h-9 !px-2.5 !py-1 text-xs"
+                      title="משוך את כל העובדים ששובצו בסידור העבודה ושעותיהם חופפות למשמרת זו (כולל ממשיכים)"
+                    >
+                      מהסידור ({rosterOverlap.workers.length})
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => setAllActiveWorkers(false)}
@@ -1427,6 +1537,42 @@ export function ShiftPage() {
                     הוסף מאורח
                   </button>
                 </div>
+                {rosterOverlap && rosterOverlap.workers.length > 0 && rosterOverlap.hourlyHeadcount.length > 0 ? (
+                  <div className="rounded-xl border border-line bg-surface/60 px-3 py-2 text-xs">
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-ink">
+                        מצבת שעות מהסידור ({rosterOverlap.startTime}–{rosterOverlap.endTime})
+                      </span>
+                      <span className="text-[11px] text-ink-soft">
+                        סה״כ {rosterOverlap.workers.length} עובדים חופפים
+                        {rosterOverlap.workers.some((w) => w.relation === 'continuing' || w.relation === 'extended')
+                          ? ` · ${rosterOverlap.workers.filter((w) => w.relation === 'continuing' || w.relation === 'extended').length} ממשיכים`
+                          : ''}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {rosterOverlap.hourlyHeadcount.map((slot) => (
+                        <span
+                          key={slot.hour}
+                          className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2 py-0.5 text-[11px]"
+                          title={
+                            slot.continuingCount > 0
+                              ? `${slot.count} עובדים (${slot.continuingCount} ממשיכים)`
+                              : `${slot.count} עובדים`
+                          }
+                        >
+                          <span className="font-semibold text-ink-soft">{slot.hour}</span>
+                          <span className="font-extrabold text-ink">{slot.count}</span>
+                          {slot.continuingCount > 0 ? (
+                            <span className="text-[10px] font-bold text-brand">
+                              (+{slot.continuingCount})
+                            </span>
+                          ) : null}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
                 <div className="relative">
                   <Search
                     className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-soft"
@@ -1545,6 +1691,26 @@ export function ShiftPage() {
                                   היה בבוקר היום
                                 </span>
                               ) : null}
+                              {(() => {
+                                const ro = rosterOverlapByWorkerId.get(w.id)
+                                if (!ro) return null
+                                const cls =
+                                  ro.relation === 'continuing' || ro.relation === 'extended'
+                                    ? 'bg-brand/10 text-brand ring-brand/25'
+                                    : ro.relation === 'late_join'
+                                      ? 'bg-accent-soft text-accent ring-accent/25'
+                                      : ro.relation === 'partial'
+                                        ? 'bg-warn-soft text-warn ring-warn/25'
+                                        : 'bg-surface text-ink-soft ring-line'
+                                return (
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ring-1 ${cls}`}
+                                    title={`סידור עבודה: ${ro.shiftModelName} (${ro.assignedStart}–${ro.assignedEnd}) · חופף ${ro.overlapStart}–${ro.overlapEnd}`}
+                                  >
+                                    {ro.badge}
+                                  </span>
+                                )
+                              })()}
                             </span>
                             {w.isInspector ? (
                               <span className="mt-0.5 flex flex-wrap gap-1">

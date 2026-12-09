@@ -499,6 +499,12 @@ function normalizeAssignment(raw) {
         ),
       ]
     : undefined
+  const overrideStartTime = /^\d{2}:\d{2}$/.test(String(raw?.overrideStartTime || '').trim())
+    ? String(raw.overrideStartTime).trim()
+    : undefined
+  const overrideEndTime = /^\d{2}:\d{2}$/.test(String(raw?.overrideEndTime || '').trim())
+    ? String(raw.overrideEndTime).trim()
+    : undefined
   return {
     id: String(raw?.id || `${date}:${shiftModelId}:${workerId}`),
     periodId: String(raw?.periodId || ''),
@@ -507,6 +513,8 @@ function normalizeAssignment(raw) {
     workerId,
     workerName: raw?.workerName ? String(raw.workerName).trim() : undefined,
     ...(certifications ? { certifications } : {}),
+    ...(overrideStartTime ? { overrideStartTime } : {}),
+    ...(overrideEndTime ? { overrideEndTime } : {}),
     roleId: raw?.roleId ? String(raw.roleId) : undefined,
     source: ['algorithm', 'manual', 'locked'].includes(raw?.source)
       ? raw.source
@@ -2817,6 +2825,208 @@ export async function getRosterAvailabilityHistory(scope, query = {}) {
       .sort((a, b) => b.totalBlocks - a.totalBlocks)
 
     return { month, items }
+  } catch (err) {
+    throw mapDbError(err, 'rostering')
+  }
+}
+
+function parseHhMmToMin(value) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(value || '').trim())
+  if (!m) return null
+  const hh = Number(m[1])
+  const mm = Number(m[2])
+  if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+    return null
+  }
+  return hh * 60 + mm
+}
+
+function formatMinToHhMm(totalMin) {
+  const norm = ((totalMin % 1440) + 1440) % 1440
+  const hh = String(Math.floor(norm / 60)).padStart(2, '0')
+  const mm = String(norm % 60).padStart(2, '0')
+  return `${hh}:${mm}`
+}
+
+function spanFromHhMm(startStr, endStr) {
+  const s = parseHhMmToMin(startStr)
+  const e = parseHhMmToMin(endStr)
+  if (s === null || e === null) return null
+  return { start: s, end: e <= s ? e + 1440 : e }
+}
+
+function spanFromModel(model) {
+  if (!model) return null
+  if (
+    Number.isFinite(Number(model.startMinutes)) &&
+    Number.isFinite(Number(model.endMinutes))
+  ) {
+    const s = Number(model.startMinutes)
+    const e = Number(model.endMinutes)
+    return { start: s, end: e <= s ? e + 1440 : e }
+  }
+  return spanFromHhMm(model.startTime, model.endTime)
+}
+
+/**
+ * Return all workers assigned in the rostering module for `date` & `department`
+ * whose shift hours overlap with `[startTime, endTime]`, plus hourly headcount.
+ */
+export async function getRosterShiftOverlap(scope, query = {}) {
+  assertRosteringScope(scope)
+  const date = String(query.date || '').trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw httpError('תאריך לא תקין')
+  const department = normalizeDepartment(query.department)
+  const targetSpan = spanFromHhMm(query.startTime, query.endTime)
+  if (!targetSpan) throw httpError('שעות משמרת לא תקינות')
+  const targetShiftModelId = query.shiftModelId ? String(query.shiftModelId).trim() : null
+
+  try {
+    const db = await getDb('rostering')
+    const [rosterState, deptState, periods] = await Promise.all([
+      readState({ orgId: scope.orgId, module: 'rostering' }).catch(() => null),
+      readState({ orgId: scope.orgId, module: department }).catch(() => null),
+      db
+        .collection(COLLECTIONS.periods)
+        .find({
+          ...scopeFilter(scope),
+          department,
+          status: { $ne: 'archived' },
+          fromDate: { $lte: date },
+          toDate: { $gte: date },
+        })
+        .toArray(),
+    ])
+
+    const modelById = new Map()
+    for (const m of deptState?.shiftModels || []) {
+      if (m?.id) modelById.set(String(m.id), m)
+    }
+    for (const m of rosterState?.shiftModels || []) {
+      if (m?.id) modelById.set(String(m.id), m)
+    }
+
+    const periodIds = periods.map((p) => p.id)
+    const assignments = periodIds.length
+      ? await db
+          .collection(COLLECTIONS.assignments)
+          .find({
+            ...scopeFilter(scope),
+            periodId: { $in: periodIds },
+            date,
+          })
+          .toArray()
+      : []
+
+    const workersById = new Map()
+    for (const a of assignments) {
+      const model = modelById.get(String(a.shiftModelId))
+      const baseSpan = spanFromModel(model)
+      const startOverride = a.overrideStartTime
+        ? parseHhMmToMin(a.overrideStartTime)
+        : null
+      const endOverride = a.overrideEndTime
+        ? parseHhMmToMin(a.overrideEndTime)
+        : null
+      let aSpan = baseSpan
+      if (baseSpan && (startOverride !== null || endOverride !== null)) {
+        const s = startOverride !== null ? startOverride : baseSpan.start
+        const rawE = endOverride !== null ? endOverride : baseSpan.end % 1440
+        aSpan = { start: s, end: rawE <= s ? rawE + 1440 : rawE }
+      }
+      if (!aSpan) continue
+
+      const overlapStart = Math.max(targetSpan.start, aSpan.start)
+      const overlapEnd = Math.min(targetSpan.end, aSpan.end)
+      if (overlapEnd <= overlapStart) continue
+
+      const overlapMinutes = overlapEnd - overlapStart
+      const exactMatch =
+        (targetShiftModelId && String(a.shiftModelId) === targetShiftModelId) ||
+        (aSpan.start === targetSpan.start && aSpan.end === targetSpan.end)
+
+      let relation = 'exact'
+      let badge = 'בסידור'
+      if (exactMatch) {
+        relation = 'exact'
+        badge = 'בסידור'
+      } else if (aSpan.start < targetSpan.start && aSpan.end >= targetSpan.end) {
+        relation = 'extended'
+        badge = 'משמרת ארוכה'
+      } else if (aSpan.start < targetSpan.start && aSpan.end < targetSpan.end) {
+        relation = 'continuing'
+        badge = `ממשיך עד ${formatMinToHhMm(overlapEnd)}`
+      } else if (aSpan.start > targetSpan.start && aSpan.end >= targetSpan.end) {
+        relation = 'late_join'
+        badge = `מצטרף ב-${formatMinToHhMm(overlapStart)}`
+      } else if (aSpan.start === targetSpan.start && aSpan.end < targetSpan.end) {
+        relation = 'partial'
+        badge = `עד ${formatMinToHhMm(overlapEnd)}`
+      } else {
+        relation = 'partial'
+        badge = `${formatMinToHhMm(overlapStart)}–${formatMinToHhMm(overlapEnd)}`
+      }
+
+      const candidate = {
+        workerId: String(a.workerId),
+        workerName: String(a.workerName || a.workerId),
+        shiftModelId: String(a.shiftModelId),
+        shiftModelName: String(model?.name || a.shiftModelId),
+        assignedStart: formatMinToHhMm(aSpan.start),
+        assignedEnd: formatMinToHhMm(aSpan.end),
+        overlapStart: formatMinToHhMm(overlapStart),
+        overlapEnd: formatMinToHhMm(overlapEnd),
+        overlapStartMin: overlapStart,
+        overlapEndMin: overlapEnd,
+        overlapMinutes,
+        relation,
+        badge,
+      }
+
+      const prev = workersById.get(candidate.workerId)
+      if (!prev || candidate.overlapMinutes > prev.overlapMinutes) {
+        workersById.set(candidate.workerId, candidate)
+      }
+    }
+
+    const workers = [...workersById.values()].sort((a, b) => {
+      const order = { exact: 0, extended: 1, continuing: 2, late_join: 3, partial: 4 }
+      const diff = (order[a.relation] ?? 9) - (order[b.relation] ?? 9)
+      return diff !== 0 ? diff : a.workerName.localeCompare(b.workerName, 'he')
+    })
+
+    // Build hourly headcount across [targetSpan.start, targetSpan.end)
+    const hourlyHeadcount = []
+    const firstHour = Math.floor(targetSpan.start / 60) * 60
+    for (let t = firstHour; t < targetSpan.end; t += 60) {
+      const slotStart = Math.max(t, targetSpan.start)
+      const slotEnd = Math.min(t + 60, targetSpan.end)
+      if (slotEnd <= slotStart) continue
+      let count = 0
+      let continuingCount = 0
+      for (const w of workers) {
+        if (w.overlapStartMin < slotEnd && w.overlapEndMin > slotStart) {
+          count += 1
+          if (w.relation === 'continuing' || w.relation === 'extended') {
+            continuingCount += 1
+          }
+        }
+      }
+      hourlyHeadcount.push({
+        hour: formatMinToHhMm(slotStart),
+        count,
+        continuingCount,
+      })
+    }
+
+    return {
+      date,
+      department,
+      startTime: formatMinToHhMm(targetSpan.start),
+      endTime: formatMinToHhMm(targetSpan.end),
+      workers: workers.map(({ overlapStartMin: _s, overlapEndMin: _e, ...rest }) => rest),
+      hourlyHeadcount,
+    }
   } catch (err) {
     throw mapDbError(err, 'rostering')
   }

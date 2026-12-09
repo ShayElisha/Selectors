@@ -53,6 +53,7 @@ import {
   saveRosterAttendance,
   getRosterCancellationsReport,
   getRosterAvailabilityHistory,
+  getRosterShiftOverlap,
   deleteAvailability,
   deleteMyAvailability,
   generateRosterPeriod,
@@ -650,6 +651,15 @@ app.get('/api/roster/reports/availability-history', async (req, res) => {
   try {
     const { scope } = await scopeForRequest(req)
     res.json(await getRosterAvailabilityHistory(scope, req.query))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/roster/shift-overlap', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await getRosterShiftOverlap(scope, req.query))
   } catch (err) {
     sendError(res, err)
   }
