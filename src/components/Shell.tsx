@@ -612,21 +612,43 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     ] as const
                   )
                     .filter(([id]) => user.modules[id])
-                    .map(([id, label]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        aria-pressed={module === id}
-                        onClick={() => setModule(id)}
-                        className={`h-7 rounded-full px-2.5 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:px-3 sm:text-xs ${
-                          module === id
-                            ? 'bg-brand text-white shadow-sm'
-                            : 'text-ink-soft hover:bg-card/80 hover:text-ink'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
+                    .map(([id, label]) => {
+                      const active = view !== 'managers' && module === id
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            setModule(id)
+                            if (view === 'managers') {
+                              setView('home')
+                            }
+                          }}
+                          className={`h-7 rounded-full px-2.5 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:px-3 sm:text-xs ${
+                            active
+                              ? 'bg-brand text-white shadow-sm'
+                              : 'text-ink-soft hover:bg-card/80 hover:text-ink'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      )
+                    })}
+                  {user.isOrgManager ? (
+                    <button
+                      type="button"
+                      aria-pressed={view === 'managers'}
+                      onClick={() => setView('managers')}
+                      className={`h-7 rounded-full px-2.5 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:px-3 sm:text-xs ${
+                        view === 'managers'
+                          ? 'bg-brand text-white shadow-sm'
+                          : 'text-ink-soft hover:bg-card/80 hover:text-ink'
+                      }`}
+                    >
+                      מנהלים
+                    </button>
+                  ) : null}
                 </div>
               )}
           </div>
