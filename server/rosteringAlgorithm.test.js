@@ -285,4 +285,62 @@ describe('generateRoster', () => {
       ),
     ).toBe(true)
   })
+
+  it('allows contiguous overtime extension up to maxDailyHours and prefers continuing worker', () => {
+    const extModels = [
+      { id: 'morning', name: 'בוקר', startMinutes: 360, endMinutes: 870, order: 0 }, // 06:00-14:30 (8.5h)
+      { id: 'ext_a', name: 'הארכת א', startMinutes: 870, endMinutes: 1080, order: 1 }, // 14:30-18:00 (3.5h, total 12h)
+    ]
+    const result = generateRoster({
+      fromDate: '2026-12-07',
+      toDate: '2026-12-07',
+      workers: [{ id: 'w1', fullName: 'עובד 1', status: 'active' }],
+      shiftModels: extModels,
+      coverageRules: [
+        { weekday: 1, shiftModelId: 'morning', requiredCount: 1 },
+        { weekday: 1, shiftModelId: 'ext_a', requiredCount: 1 },
+      ],
+      availability: [],
+      params: { allowContiguousOvertime: true, maxDailyHours: 12 },
+    })
+    expect(result.assignments.length).toBe(2)
+    expect(result.assignments.every((a) => a.workerId === 'w1')).toBe(true)
+  })
+
+  it('blocks contiguous overtime when exceeding maxDailyHours or disabled', () => {
+    const extModels = [
+      { id: 'morning', name: 'בוקר', startMinutes: 360, endMinutes: 870, order: 0 }, // 8.5h
+      { id: 'ext_long', name: 'הארכה ארוכה', startMinutes: 870, endMinutes: 1140, order: 1 }, // 4.5h -> total 13h
+    ]
+    const overCap = generateRoster({
+      fromDate: '2026-12-07',
+      toDate: '2026-12-07',
+      workers: [{ id: 'w1', fullName: 'עובד 1', status: 'active' }],
+      shiftModels: extModels,
+      coverageRules: [
+        { weekday: 1, shiftModelId: 'morning', requiredCount: 1 },
+        { weekday: 1, shiftModelId: 'ext_long', requiredCount: 1 },
+      ],
+      availability: [],
+      params: { allowContiguousOvertime: true, maxDailyHours: 12 },
+    })
+    expect(overCap.assignments.length).toBe(1)
+
+    const disabled = generateRoster({
+      fromDate: '2026-12-07',
+      toDate: '2026-12-07',
+      workers: [{ id: 'w1', fullName: 'עובד 1', status: 'active' }],
+      shiftModels: [
+        { id: 'morning', name: 'בוקר', startMinutes: 360, endMinutes: 870, order: 0 },
+        { id: 'ext_a', name: 'הארכת א', startMinutes: 870, endMinutes: 1080, order: 1 },
+      ],
+      coverageRules: [
+        { weekday: 1, shiftModelId: 'morning', requiredCount: 1 },
+        { weekday: 1, shiftModelId: 'ext_a', requiredCount: 1 },
+      ],
+      availability: [],
+      params: { allowContiguousOvertime: false, maxDailyHours: 12 },
+    })
+    expect(disabled.assignments.length).toBe(1)
+  })
 })

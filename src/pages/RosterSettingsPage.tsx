@@ -18,6 +18,8 @@ const DEFAULTS: RosterAlgorithmSettings = {
   preferenceWeight: 2,
   keepLockedDefault: true,
   checkCrossModuleConflicts: false,
+  allowContiguousOvertime: true,
+  maxDailyHours: 12,
 }
 
 const ACTION_LABELS: Record<string, string> = {
@@ -140,9 +142,37 @@ export function RosterSettingsPage() {
               onChange={(e) => setNum('preferenceWeight', e.target.value)}
             />
           </div>
+          <div>
+            <FieldLabel htmlFor="rs-max-daily">תקרת שעות יומית להארכות (שעות)</FieldLabel>
+            <input
+              id="rs-max-daily"
+              type="number"
+              min={4}
+              max={24}
+              className="ui-field"
+              value={settings.maxDailyHours}
+              onChange={(e) => setNum('maxDailyHours', e.target.value)}
+            />
+          </div>
         </div>
 
         <div className="mt-4 space-y-3">
+          <label className="flex items-start gap-2 text-sm text-ink">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={settings.allowContiguousOvertime}
+              onChange={(e) =>
+                setSettings((prev) => ({
+                  ...prev,
+                  allowContiguousOvertime: e.target.checked,
+                }))
+              }
+            />
+            <span>
+              אפשר הארכות / משמרות מיוחדות רצופות באותו יום (עד תקרת השעות היומית)
+            </span>
+          </label>
           <label className="flex items-start gap-2 text-sm text-ink">
             <input
               type="checkbox"

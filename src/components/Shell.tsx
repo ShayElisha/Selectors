@@ -113,6 +113,14 @@ const ROSTER_MANAGE: NavItem[] = [
   { id: 'rosterSettings', label: 'הגדרות אלגוריתם', icon: SlidersHorizontal },
 ]
 
+/** Personal worker-like pages exposed in manager modules (my shifts, blocks, vacations, swaps). */
+const MANAGER_PERSONAL: NavItem[] = [
+  { id: 'rosterMyShifts', label: 'המשמרות שלי', icon: CalendarRange },
+  { id: 'rosterAvailability', label: 'חסימות ואילוצים', icon: CalendarX2 },
+  { id: 'rosterVacation', label: 'הגשת חופשות', icon: Palmtree },
+  { id: 'rosterSwaps', label: 'בקשות והחלפות', icon: ArrowLeftRight },
+]
+
 const SETTINGS_NAV: NavItem = {
   id: 'settings',
   label: 'הגדרות שיבוץ',
@@ -285,7 +293,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   } = useApp()
   const [moreOpen, setMoreOpen] = useState(false)
   const [moreSection, setMoreSection] = useState<
-    'root' | 'operations' | 'reports' | 'manage' | 'settings'
+    'root' | 'operations' | 'reports' | 'manage' | 'personal' | 'settings'
   >('root')
   const [profileOpen, setProfileOpen] = useState(false)
   const [avatarBusy, setAvatarBusy] = useState(false)
@@ -418,6 +426,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
     if (user?.isOrgManager) items.push(SETTINGS_NAV)
     return items
   }, [isRostering, user?.isOrgManager])
+  const canUsePersonalRoster =
+    !isRostering && Boolean(user?.isOrgManager || user?.modules?.rostering)
+  const morePersonal = useMemo(
+    () => (canUsePersonalRoster ? MANAGER_PERSONAL : []),
+    [canUsePersonalRoster],
+  )
   const moreCategories = useMemo(
     () =>
       [
@@ -445,6 +459,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
           items: moreManage,
         },
         {
+          id: 'personal' as const,
+          label: 'אישי',
+          hint: 'המשמרות שלי, חסימות וחופשות',
+          icon: CalendarRange,
+          items: morePersonal,
+        },
+        {
           id: 'settings' as const,
           label: 'הגדרות',
           hint: 'הגדרות שיבוץ ועזרה',
@@ -452,7 +473,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           items: moreSettings,
         },
       ].filter((category) => category.items.length > 0),
-    [isRostering, moreOperations, moreReports, moreManage, moreSettings],
+    [isRostering, moreOperations, moreReports, moreManage, morePersonal, moreSettings],
   )
   const activeMoreCategory = moreCategories.find((category) =>
     category.items.some((item) => item.id === view),
@@ -460,6 +481,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const operationsActive = OPERATIONS.some((item) => item.id === view)
   const reportsActive = reportNav.some((item) => item.id === view)
   const manageActive = manageNav.some((item) => item.id === view)
+  const personalActive = MANAGER_PERSONAL.some((item) => item.id === view)
 
   useEffect(() => {
     if (!moreOpen) setMoreSection('root')
@@ -855,6 +877,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
             activeView={view}
             onNavigate={go}
           />
+          {canUsePersonalRoster ? (
+            <NavMenu
+              label="אישי"
+              icon={CalendarRange}
+              items={MANAGER_PERSONAL}
+              active={personalActive}
+              activeView={view}
+              onNavigate={go}
+            />
+          ) : null}
           <span className="mx-1 h-5 w-px shrink-0 bg-line/80" aria-hidden />
           <button
             type="button"

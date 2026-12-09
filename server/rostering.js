@@ -25,6 +25,9 @@ const DEFAULT_ALGORITHM_SETTINGS = {
   keepLockedDefault: true,
   /** Optional: block workers already scheduled in another module that day. */
   checkCrossModuleConflicts: false,
+  /** Allow contiguous overtime/extension shifts on the same day up to maxDailyHours. */
+  allowContiguousOvertime: true,
+  maxDailyHours: 12,
 }
 
 function httpError(message, status = 400) {
@@ -548,6 +551,16 @@ function normalizeAlgorithmSettings(raw = {}) {
     checkCrossModuleConflicts: Boolean(
       raw.checkCrossModuleConflicts ??
         DEFAULT_ALGORITHM_SETTINGS.checkCrossModuleConflicts,
+    ),
+    allowContiguousOvertime:
+      raw.allowContiguousOvertime === undefined
+        ? DEFAULT_ALGORITHM_SETTINGS.allowContiguousOvertime
+        : Boolean(raw.allowContiguousOvertime),
+    maxDailyHours: num(
+      raw.maxDailyHours,
+      DEFAULT_ALGORITHM_SETTINGS.maxDailyHours,
+      4,
+      24,
     ),
   }
 }

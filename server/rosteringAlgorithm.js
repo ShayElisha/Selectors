@@ -247,6 +247,11 @@ export function generateRoster(input) {
   const maxConsecutiveNights = Number(params.maxConsecutiveNights) || 3
   const balanceWeight = Number(params.balanceWeight) || 3
   const preferenceWeight = Number(params.preferenceWeight) || 2
+  const allowContiguousOvertime = params.allowContiguousOvertime !== false
+  const maxDailyHours = Math.max(
+    4,
+    Math.min(24, Number(params.maxDailyHours) || 12),
+  )
 
   const dates = toDateList(input.fromDate, input.toDate)
   const models = [...(input.shiftModels || [])].sort(
@@ -314,7 +319,12 @@ export function generateRoster(input) {
     bumpWeek(workerId, slot.date, 1)
     const span = shiftSpan(slot.model)
     const dayBase = dates.indexOf(slot.date) * 24 * 60
-    lastEndAbs.set(workerId, dayBase + span.end)
+    const prevEnd = lastEndAbs.get(workerId)
+    const nextEnd = dayBase + span.end
+    lastEndAbs.set(
+      workerId,
+      prevEnd == null ? nextEnd : Math.max(prevEnd, nextEnd),
+    )
     if (span.overnight || slot.model.id === 'night') {
       nightStreak.set(workerId, (nightStreak.get(workerId) || 0) + 1)
     } else {
@@ -411,12 +421,40 @@ export function generateRoster(input) {
     return filled.some((row) => row.workerId === workerId)
   }
 
-  function workerBusyOnDate(workerId, date) {
+  function workerModelsOnDate(workerId, date) {
+    const out = []
     for (const model of models) {
       const other = bySlot.get(slotKey(date, model.id)) || []
-      if (other.some((row) => row.workerId === workerId)) return true
+      if (other.some((row) => row.workerId === workerId)) out.push(model)
     }
-    return false
+    return out
+  }
+
+  function workerBusyOnDate(workerId, date) {
+    return workerModelsOnDate(workerId, date).length > 0
+  }
+
+  function canExtendOnDate(workerId, slot) {
+    const existing = workerModelsOnDate(workerId, slot.date)
+    if (existing.length === 0) return { ok: true, isExtension: false }
+    if (!allowContiguousOvertime) return { ok: false, isExtension: false }
+    const span = shiftSpan(slot.model)
+    let totalMinutes = span.end - span.start
+    let contiguous = false
+    for (const otherModel of existing) {
+      const oSpan = shiftSpan(otherModel)
+      if (span.start < oSpan.end && oSpan.start < span.end) {
+        return { ok: false, isExtension: false }
+      }
+      if (span.start === oSpan.end || oSpan.start === span.end) {
+        contiguous = true
+      }
+      totalMinutes += oSpan.end - oSpan.start
+    }
+    if (!contiguous || totalMinutes > maxDailyHours * 60) {
+      return { ok: false, isExtension: false }
+    }
+    return { ok: true, isExtension: true }
   }
 
   /**
@@ -431,7 +469,8 @@ export function generateRoster(input) {
    */
   function canPlace(worker, slot, opts) {
     if (filledHas(slot.filled, worker.id)) return false
-    if (workerBusyOnDate(worker.id, slot.date)) return false
+    const dayCheck = canExtendOnDate(worker.id, slot)
+    if (!dayCheck.ok) return false
     // Manager-only staff only fill slots that explicitly require a manager role.
     if (
       workerIsManager(worker) &&
@@ -474,7 +513,10 @@ export function generateRoster(input) {
         : slot.minRestHours != null
           ? Number(slot.minRestHours)
           : opts.minRestHours
-    if (!restOk(lastEndAbs.get(worker.id), startAbs, restHours)) {
+    if (
+      !dayCheck.isExtension &&
+      !restOk(lastEndAbs.get(worker.id), startAbs, restHours)
+    ) {
       return false
     }
     const isNight = span.overnight || slot.model.id === 'night'
@@ -500,6 +542,14 @@ export function generateRoster(input) {
     if (avail.mustWork) s += preferenceWeight * 4
     if (avail.preferOn) s += preferenceWeight * 2
     if (avail.preferOff) s -= preferenceWeight * 3
+    const existingSameDay = workerModelsOnDate(worker.id, slot.date)
+    if (existingSameDay.length > 0) {
+      const span = shiftSpan(slot.model)
+      const dur = span.end - span.start
+      // Short/special extension shifts prefer workers continuing from the adjacent shift;
+      // full-length shifts prefer fresh workers unless short-staffed.
+      s += dur <= 360 ? 6 : -4
+    }
     const unmet = unmetRoleNeeds(slot.filled, slot.requiredRoles, workersById)
     for (const role of unmet) {
       if (workerMatchesRole(worker, role.name)) s += 8 + role.missing

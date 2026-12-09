@@ -38,10 +38,11 @@ function authHeaders(): HeadersInit {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const headers = {
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...authHeaders(),
-    ...(init?.headers ?? {}),
+    ...(authHeaders() as Record<string, string>),
+    ...(path.startsWith('/api/roster/') ? { 'X-App-Module': 'rostering' } : {}),
+    ...((init?.headers as Record<string, string>) ?? {}),
   }
   let res = await fetch(path, { ...init, headers, credentials: 'same-origin' })
   if (res.status === 304) {
@@ -1350,6 +1351,8 @@ export interface RosterAlgorithmSettings {
   preferenceWeight: number
   keepLockedDefault: boolean
   checkCrossModuleConflicts: boolean
+  allowContiguousOvertime: boolean
+  maxDailyHours: number
 }
 
 export interface RosterVersionMeta {
