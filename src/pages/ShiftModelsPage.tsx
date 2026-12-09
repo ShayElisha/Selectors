@@ -40,20 +40,28 @@ export function ShiftModelsPage() {
     const trimmed = name.trim()
     const startMinutes = parseClock(start)
     const endMinutes = parseClock(end)
-    if (trimmed.length < 2) {
-      setError('נא להזין שם משמרת')
+    if (trimmed.length < 1) {
+      const msg = 'נא להזין שם משמרת'
+      setError(msg)
+      notify.error(msg)
       return
     }
     if (models.some((model) => model.name === trimmed)) {
-      setError('כבר יש משמרת בשם הזה')
+      const msg = 'כבר יש משמרת בשם הזה'
+      setError(msg)
+      notify.error(msg)
       return
     }
     if (startMinutes == null || endMinutes == null) {
-      setError('שעות לא תקינות')
+      const msg = 'שעות לא תקינות'
+      setError(msg)
+      notify.error(msg)
       return
     }
     if (startMinutes === endMinutes) {
-      setError('שעת ההתחלה והסיום לא יכולות להיות זהות')
+      const msg = 'שעת ההתחלה והסיום לא יכולות להיות זהות'
+      setError(msg)
+      notify.error(msg)
       return
     }
     persist([
@@ -89,11 +97,24 @@ export function ShiftModelsPage() {
     notify.success('המשמרת נמחקה')
   }
 
+  const pageTitle =
+    module === 'rostering'
+      ? 'משמרות לכלל המחלקות'
+      : module === 'inspectors'
+        ? 'משמרות הבודקים'
+        : module === 'security'
+          ? 'משמרות המאבטחים'
+          : 'משמרות הסלקטורים'
+  const pageSubtitle =
+    module === 'rostering'
+      ? 'השעות כאן קובעות את המשמרות לסידור העבודה בכל המחלקות'
+      : 'השעות כאן קובעות את השיבוץ, הדף הראשי וההיסטוריה של המודול הזה בלבד'
+
   return (
     <div className="space-y-4">
       <SectionCard
-        title={module === 'inspectors' ? 'משמרות הבודקים' : 'משמרות הסלקטורים'}
-        subtitle="השעות כאן קובעות את השיבוץ, הדף הראשי וההיסטוריה של המודול הזה בלבד"
+        title={pageTitle}
+        subtitle={pageSubtitle}
       >
         {models.length === 0 ? (
           <EmptyState title="אין משמרות" text="הוסיפו משמרת כדי להתחיל לשבץ." />
