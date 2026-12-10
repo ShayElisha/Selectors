@@ -1541,20 +1541,52 @@ export function RosterBoardPage() {
                               (sum, w) => sum + (w.missing || 0),
                               0,
                             )
-                            const effectiveReq = Math.max(required, rows.length + warnMissing)
-                            const missingCount = Math.max(0, effectiveReq - rows.length)
+                            // Include overlapping special-shift coverage numerically inside regular shift count.
+                            let specialExtra = 0
+                            if (!model.isSpecial) {
+                              const mStart = model.startMinutes
+                              const mEnd =
+                                model.endMinutes <= mStart
+                                  ? model.endMinutes + 1440
+                                  : model.endMinutes
+                              const mDur = Math.max(1, mEnd - mStart)
+                              let coveredMins = 0
+                              for (const sm of models) {
+                                if (!sm.isSpecial) continue
+                                const sStart = sm.startMinutes
+                                const sEnd =
+                                  sm.endMinutes <= sStart
+                                    ? sm.endMinutes + 1440
+                                    : sm.endMinutes
+                                const overlap =
+                                  Math.min(mEnd, sEnd) - Math.max(mStart, sStart)
+                                if (overlap <= 0) continue
+                                const spCount = (bySlot.get(`${date}::${sm.id}`) || []).length
+                                coveredMins += overlap * spCount
+                              }
+                              specialExtra = Math.floor(coveredMins / mDur)
+                            }
+                            const effectiveCount = rows.length + specialExtra
+                            const effectiveReq = Math.max(
+                              required,
+                              effectiveCount + warnMissing,
+                            )
+                            const missingCount = Math.max(0, effectiveReq - effectiveCount)
                             const ratio =
                               effectiveReq > 0
-                                ? Math.min(100, Math.round((rows.length / effectiveReq) * 100))
-                                : rows.length > 0
+                                ? Math.min(
+                                    100,
+                                    Math.round((effectiveCount / effectiveReq) * 100),
+                                  )
+                                : effectiveCount > 0
                                   ? 100
                                   : 0
                             const toneBar =
                               missingCount > 0
                                 ? 'bg-hard'
-                                : target > required && rows.length < target
+                                : target > required && effectiveCount < target
                                   ? 'bg-warn'
-                                  : rows.length > 0
+                                  : effectiveCount > 0
                                     ? 'bg-ok'
                                     : 'bg-line'
                             const dropCheck = dragDropCheck(
@@ -1625,17 +1657,22 @@ export function RosterBoardPage() {
                                   <div className="mb-1.5 flex items-center justify-between gap-1.5 print:hidden">
                                     <div className="flex min-w-0 flex-1 items-center gap-1.5">
                                       <span
+                                        title={
+                                          specialExtra > 0
+                                            ? `${rows.length} רגילות + ${specialExtra} מהשלמות מיוחדות`
+                                            : undefined
+                                        }
                                         className={`tabular-nums text-[11px] font-bold ${
                                           missingCount > 0
                                             ? 'text-hard'
-                                            : rows.length > 0
+                                            : effectiveCount > 0
                                               ? 'text-ink-soft'
                                               : 'text-ink-soft/60'
                                         }`}
                                       >
                                         {effectiveReq > 0
-                                          ? `${rows.length}/${effectiveReq}`
-                                          : `${rows.length}`}
+                                          ? `${effectiveCount}/${effectiveReq}`
+                                          : `${effectiveCount}`}
                                       </span>
                                       {effectiveReq > 0 ? (
                                         <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2">
