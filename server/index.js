@@ -1,6 +1,7 @@
 import 'dotenv/config'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
+import { gzip } from 'node:zlib'
 import cors from 'cors'
 import express from 'express'
 import helmet from 'helmet'
@@ -27,6 +28,7 @@ import {
   updateShiftHandoff,
   deleteShiftHandoff,
   readState,
+  readPublicStateEncoded,
   clientRevisionIsCurrent,
   recordSelfHeal,
   restoreShiftVersion,
@@ -170,6 +172,32 @@ import {
 const PORT = Number(process.env.PORT || 3001)
 
 const app = express()
+app.use((req, res, next) => {
+  const acceptEncoding = String(req.headers['accept-encoding'] || '')
+  if (!acceptEncoding.includes('gzip')) return next()
+  const origJson = res.json.bind(res)
+  res.json = (body) => {
+    if (res.headersSent) return res
+    const raw = Buffer.from(JSON.stringify(body), 'utf8')
+    if (raw.length < 1024) {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      return res.end(raw)
+    }
+    gzip(raw, { level: 6 }, (err, compressed) => {
+      if (res.headersSent) return
+      if (err) {
+        return origJson(body)
+      }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      res.setHeader('Content-Encoding', 'gzip')
+      res.setHeader('Vary', 'Accept-Encoding')
+      res.setHeader('Content-Length', String(compressed.length))
+      res.end(compressed)
+    })
+    return res
+  }
+  next()
+})
 app.set('trust proxy', 1)
 app.use(
   helmet({
@@ -1418,7 +1446,18 @@ app.get('/api/data', async (req, res) => {
       res.json({ unchanged: true, revision: known })
       return
     }
-    res.json(publicData(await readState(scope)))
+    const encoded = await readPublicStateEncoded(scope)
+    const acceptsGzip = String(req.headers['accept-encoding'] || '').includes('gzip')
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
+    if (acceptsGzip && encoded.gzip) {
+      res.setHeader('Content-Encoding', 'gzip')
+      res.setHeader('Vary', 'Accept-Encoding')
+      res.setHeader('Content-Length', String(encoded.gzip.length))
+      res.end(encoded.gzip)
+      return
+    }
+    res.setHeader('Content-Length', String(encoded.json.length))
+    res.end(encoded.json)
   } catch (err) {
     sendError(res, err)
   }

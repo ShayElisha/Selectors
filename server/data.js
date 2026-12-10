@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import {
   getAuditCollection,
   getDb,
@@ -984,15 +985,24 @@ async function loadCompleteHistory(scope, historyRevision, target) {
   if (cached?.revision === Number(historyRevision)) return cached.promise;
 
   const promise = (async () => {
-    const items = [];
-    let offset = 0;
-    let total = 0;
-    do {
-      const page = await listHistoryPage(scope, { limit: 60, offset });
-      items.push(...page.items);
-      total = page.total;
-      offset += page.items.length;
-    } while (offset < total);
+    const pageSize = 60;
+    const first = await listHistoryPage(scope, { limit: pageSize, offset: 0 });
+    const total = first.total;
+    if (first.items.length >= total || first.items.length === 0) {
+      return first.items;
+    }
+    const offsets = [];
+    for (let offset = first.items.length; offset < total; offset += pageSize) {
+      offsets.push(offset);
+    }
+    // Fetch remaining pages in parallel instead of sequentially.
+    const rest = await Promise.all(
+      offsets.map((offset) =>
+        listHistoryPage(scope, { limit: pageSize, offset, skipCount: true }),
+      ),
+    );
+    const items = [...first.items];
+    for (const page of rest) items.push(...page.items);
     return items;
   })();
   historyCache.set(key, { revision: Number(historyRevision), promise });
@@ -1023,6 +1033,7 @@ async function assembleState(
     shiftModels,
     workerWindowPresets,
     incidents,
+    history,
   ] = await Promise.all([
     read(MODEL_COLLECTIONS.workers),
     read(MODEL_COLLECTIONS.lanes),
@@ -1033,18 +1044,11 @@ async function assembleState(
     read(MODEL_COLLECTIONS.shiftModels),
     read(MODEL_COLLECTIONS.workerWindowPresets),
     read(MODEL_COLLECTIONS.incidents),
+    scope?.orgId
+      ? loadCompleteHistory(scope, historyRevision, target)
+      : read(MODEL_COLLECTIONS.shifts),
   ]);
-  const history = scope?.orgId
-    ? await loadCompleteHistory(scope, historyRevision, target)
-    : await read(MODEL_COLLECTIONS.shifts);
-  
-  console.log('assembleState - workerWindowPresets loaded:', {
-    scope,
-    target,
-    rawCount: workerWindowPresets.length,
-    presets: workerWindowPresets.slice(0, 3),
-  });
-  
+
   return normalizeData(
     {
       workers: fromOrderedDocs(workers),
@@ -1528,6 +1532,8 @@ export async function importUnscopedInspectorModels(scope) {
 
 const stateCache = new Map();
 const historyCache = new Map();
+const stateInFlight = new Map();
+const publicEncodedCache = new Map();
 const workerPortalCache = new Map();
 /** Soft TTL only used for logging/metrics; matching revision always hits. */
 const STATE_CACHE_MS = 120_000;
@@ -1585,10 +1591,12 @@ function shiftDocId(scope, id) {
 export function invalidateStateCache(scope) {
   if (!scope?.orgId) {
     stateCache.clear();
+    publicEncodedCache.clear();
     workerPortalCache.clear();
     return;
   }
   stateCache.delete(stateCacheKey(scope));
+  publicEncodedCache.delete(stateCacheKey(scope));
   const prefix = `${stateCacheKey(scope)}:wp:`;
   for (const key of [...workerPortalCache.keys()]) {
     if (key.startsWith(prefix)) workerPortalCache.delete(key);
@@ -1626,17 +1634,47 @@ export async function readState(scope) {
       cached.at = Date.now();
       return cached.state;
     }
-    const state = await assembleState(
-      meta.revision,
-      undefined,
-      scope,
-      target,
-      meta.historyRevision ?? meta.revision,
-    );
-    stateCache.set(key, { at: Date.now(), revision, state });
-    return state;
+    const flightKey = `${key}:${revision}`;
+    const existingFlight = stateInFlight.get(flightKey);
+    if (existingFlight) return existingFlight;
+    const promise = (async () => {
+      const state = await assembleState(
+        meta.revision,
+        undefined,
+        scope,
+        target,
+        meta.historyRevision ?? meta.revision,
+      );
+      stateCache.set(key, { at: Date.now(), revision, state });
+      return state;
+    })();
+    stateInFlight.set(flightKey, promise);
+    try {
+      return await promise;
+    } finally {
+      if (stateInFlight.get(flightKey) === promise) {
+        stateInFlight.delete(flightKey);
+      }
+    }
   }
   return emptyState();
+}
+
+/**
+ * Returns pre-serialized JSON & gzip buffers for GET /api/data, cached by
+ * (scope, revision) so repeat reads skip worker PII decryption and JSON.stringify.
+ */
+export async function readPublicStateEncoded(scope) {
+  const state = await readState(scope);
+  const key = stateCacheKey(scope);
+  const revision = Number(state?.revision ?? 0);
+  const cached = publicEncodedCache.get(key);
+  if (cached && cached.revision === revision) return cached;
+  const json = Buffer.from(JSON.stringify(publicData(state)), "utf8");
+  const gzip = json.length >= 1024 ? gzipSync(json, { level: 6 }) : null;
+  const entry = { revision, json, gzip };
+  publicEncodedCache.set(key, entry);
+  return entry;
 }
 
 /**
@@ -1830,13 +1868,15 @@ export async function listHistoryPage(scope, query = {}) {
     if (query.to) filter.date.$lte = String(query.to);
   }
   const col = db.collection(MODEL_COLLECTIONS.shifts);
-  const total = await col.countDocuments(filter);
-  const docs = await col
-    .find(filter)
-    .sort({ date: -1, updatedAt: -1 })
-    .skip(offset)
-    .limit(limit)
-    .toArray();
+  const [total, docs] = await Promise.all([
+    query.skipCount ? Promise.resolve(0) : col.countDocuments(filter),
+    col
+      .find(filter)
+      .sort({ date: -1, updatedAt: -1 })
+      .skip(offset)
+      .limit(limit)
+      .toArray(),
+  ]);
   return { total, offset, limit, items: fromOrderedDocs(docs) };
 }
 

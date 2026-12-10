@@ -1160,16 +1160,19 @@ export async function getRosterPeriodBundle(scope, periodId) {
   assertRosteringScope(scope)
   try {
     const db = await getDb('rostering')
-    const period = await db
-      .collection(COLLECTIONS.periods)
-      .findOne({ _id: `${scope.orgId}:rostering:${periodId}` })
+    const [period, assignments, revision] = await Promise.all([
+      db
+        .collection(COLLECTIONS.periods)
+        .findOne({ _id: `${scope.orgId}:rostering:${periodId}` }),
+      db
+        .collection(COLLECTIONS.assignments)
+        .find({ ...scopeFilter(scope), periodId: String(periodId) })
+        .toArray(),
+      currentRevision(scope),
+    ])
     if (!period) throw httpError('תקופת הסידור לא נמצאה', 404)
-    const assignments = await db
-      .collection(COLLECTIONS.assignments)
-      .find({ ...scopeFilter(scope), periodId: String(periodId) })
-      .toArray()
     return {
-      revision: await currentRevision(scope),
+      revision,
       period: strip(period),
       assignments: assignments.map(strip),
     }
