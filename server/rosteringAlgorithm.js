@@ -363,10 +363,9 @@ export function generateRoster(input) {
     const alreadyWorkingToday = workerBusyOnDate(workerId, slot.date)
     slot.filled.push(assignment)
     loadCount.set(workerId, (loadCount.get(workerId) || 0) + 1)
+    bumpWeek(workerId, slot.date, 1)
     if (alreadyWorkingToday) {
       bumpExtWeek(workerId, slot.date, 1)
-    } else {
-      bumpWeek(workerId, slot.date, 1)
     }
     const span = shiftSpan(slot.model)
     const dayBase = dates.indexOf(slot.date) * 24 * 60
@@ -392,10 +391,9 @@ export function generateRoster(input) {
     if (idx < 0) return null
     const [removed] = slot.filled.splice(idx, 1)
     loadCount.set(workerId, Math.max(0, (loadCount.get(workerId) || 0) - 1))
+    bumpWeek(workerId, slot.date, -1)
     if (workerBusyOnDate(workerId, slot.date)) {
       bumpExtWeek(workerId, slot.date, -1)
-    } else {
-      bumpWeek(workerId, slot.date, -1)
     }
     // Rebuild lastEnd / night streak for this worker from remaining assignments.
     rebuildWorkerTimeline(workerId)
@@ -434,17 +432,17 @@ export function generateRoster(input) {
     }
   }
 
-  // Seed counters from locked rows (same-day extensions count as 1 work day + 1 extension).
+  // Seed counters from locked rows.
   const seededDays = new Set()
   for (const [, rows] of bySlot) {
     for (const row of rows) {
       loadCount.set(row.workerId, (loadCount.get(row.workerId) || 0) + 1)
+      bumpWeek(row.workerId, row.date, 1)
       const dayKey = `${row.workerId}::${row.date}`
       if (seededDays.has(dayKey)) {
         bumpExtWeek(row.workerId, row.date, 1)
       } else {
         seededDays.add(dayKey)
-        bumpWeek(row.workerId, row.date, 1)
       }
     }
   }
@@ -608,7 +606,7 @@ export function generateRoster(input) {
     if (avail.mustOff) return false
     if (!opts.allowPreferOff && avail.preferOff && !avail.mustWork) return false
     const week = weekCount.get(`${worker.id}::${weekKey(slot.date)}`) || 0
-    if (!dayCheck.isExtension && week >= opts.maxShiftsPerWeek) return false
+    if (week >= opts.maxShiftsPerWeek) return false
     if (dayCheck.isExtension) {
       // Hard weekly cap: at most 4 long/extended shifts per worker per week.
       const extWeek = extensionCount.get(`${worker.id}::${weekKey(slot.date)}`) || 0
