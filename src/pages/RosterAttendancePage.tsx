@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  CheckCircle2,
+  Clock,
+  Hourglass,
+  UserCheck,
+  UserX,
+} from 'lucide-react'
+import {
   fetchRosterAttendanceRemote,
   saveRosterAttendanceRemote,
   type AttendanceStatus,
@@ -7,7 +14,16 @@ import {
   type RosterDepartment,
 } from '../api'
 import { useApp } from '../context/AppContext'
-import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
+import {
+  AvatarInitials,
+  Badge,
+  CompactEmpty,
+  PageHeader,
+  SkeletonList,
+  StatTile,
+  type Tone,
+} from '../components/DesignSystem'
+import { FieldLabel, Ltr, SectionCard } from '../components/ui'
 import {
   enabledRosterDepartments,
   rosterDepartmentLabel,
@@ -16,16 +32,13 @@ import { notify } from '../lib/notify'
 
 const STATUS_META: Record<
   AttendanceStatus,
-  { label: string; badge: string }
+  { label: string; tone: Tone }
 > = {
-  pending: { label: 'ממתין לאישור', badge: 'bg-surface text-ink-soft border-line' },
-  present: {
-    label: 'נוכח',
-    badge: 'bg-emerald-500/15 text-emerald-800 border-emerald-500/40 dark:text-emerald-200',
-  },
-  late: { label: 'איחור', badge: 'bg-warn/15 text-ink border-warn/40' },
-  absent: { label: 'נעדר', badge: 'bg-hard/15 text-hard border-hard/40' },
-  cancelled: { label: 'ביטל', badge: 'bg-hard/15 text-hard border-hard/40' },
+  pending: { label: 'ממתין לאישור', tone: 'neutral' },
+  present: { label: 'נוכח', tone: 'ok' },
+  late: { label: 'איחור', tone: 'warn' },
+  absent: { label: 'נעדר', tone: 'hard' },
+  cancelled: { label: 'ביטל', tone: 'hard' },
 }
 
 export function RosterAttendancePage() {
@@ -95,12 +108,19 @@ export function RosterAttendancePage() {
   }, [items])
 
   return (
-    <div className="space-y-4">
-      <SectionCard
+    <div className="space-y-6">
+      <PageHeader
         title="נוכחות לכלל המחלקות"
-        subtitle="אישור נוכחות ע״י מנהלים ומעקב ישיר בסידור העבודה ובדוח ההיעדרויות"
-      >
-        <div className="grid gap-3 sm:grid-cols-2">
+        description="אישור נוכחות יומי ע״י מנהלים וסנכרון אוטומטי לדוחות ההיעדרויות"
+        badge={
+          <Badge tone="brand">
+            <Ltr>{date}</Ltr>
+          </Badge>
+        }
+      />
+
+      <SectionCard title="סינון יומי">
+        <div className="grid gap-3 sm:grid-cols-2 lg:max-w-xl">
           <div>
             <FieldLabel htmlFor="att-date">תאריך</FieldLabel>
             <input
@@ -130,79 +150,111 @@ export function RosterAttendancePage() {
             </select>
           </div>
         </div>
-
-        <div className="mt-4 flex flex-wrap gap-2 text-xs">
-          <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 font-medium text-emerald-800 dark:text-emerald-200">
-            נוכחים: {counts.present}
-          </span>
-          <span className="rounded-full border border-warn/40 bg-warn/15 px-3 py-1 font-medium text-ink">
-            איחורים: {counts.late}
-          </span>
-          <span className="rounded-full border border-hard/40 bg-hard/15 px-3 py-1 font-medium text-hard">
-            נעדרים / ביטולים: {counts.absent}
-          </span>
-          <span className="rounded-full border border-line bg-surface px-3 py-1 font-medium text-ink-soft">
-            ממתינים לאישור: {counts.pending}
-          </span>
-        </div>
       </SectionCard>
 
-      <SectionCard title={`משובצים לתאריך ${date} (${items.length})`}>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatTile
+          label="נוכחים"
+          value={counts.present}
+          icon={CheckCircle2}
+          tone="ok"
+        />
+        <StatTile
+          label="איחורים"
+          value={counts.late}
+          icon={Clock}
+          tone="warn"
+        />
+        <StatTile
+          label="נעדרים / ביטולים"
+          value={counts.absent}
+          icon={UserX}
+          tone="hard"
+        />
+        <StatTile
+          label="ממתינים לאישור"
+          value={counts.pending}
+          icon={Hourglass}
+          tone="neutral"
+        />
+      </div>
+
+      <SectionCard
+        title={`משובצים (${items.length})`}
+        subtitle="סמנו את סטטוס הנוכחות לכל עובד"
+      >
         {loading ? (
-          <p className="text-sm text-ink-soft">טוען…</p>
+          <SkeletonList rows={4} />
         ) : items.length === 0 ? (
-          <EmptyState
+          <CompactEmpty
+            icon={UserCheck}
             title="אין משובצים לתאריך זה"
-            text="לא נמצאו שיבוצים פעילים במחלקה ובתאריך שנבחרו."
+            hint="לא נמצאו שיבוצים פעילים במחלקה ובתאריך שנבחרו."
           />
         ) : (
-          <div className="divide-y divide-line/60">
-            {items.map((row) => {
-              const meta = STATUS_META[row.status]
-              const disabled = savingId === row.id
-              return (
-                <div
-                  key={row.id}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-ink">{row.workerName}</span>
-                      <span className="text-xs text-ink-soft">
+          <div className="-mx-4 overflow-x-auto sm:-mx-6">
+            <table className="ui-table w-full min-w-[640px] border-collapse text-sm">
+              <thead>
+                <tr>
+                  <th className="ps-4 sm:ps-6">עובד</th>
+                  <th>מחלקה · משמרת</th>
+                  <th>סטטוס</th>
+                  <th className="pe-4 text-end sm:pe-6">סימון מהיר</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((row) => {
+                  const meta = STATUS_META[row.status]
+                  const disabled = savingId === row.id
+                  return (
+                    <tr key={row.id}>
+                      <td className="ps-4 sm:ps-6">
+                        <div className="flex items-center gap-2.5">
+                          <AvatarInitials name={row.workerName} size="sm" />
+                          <div>
+                            <div className="font-semibold text-ink">
+                              {row.workerName}
+                            </div>
+                            {row.approvedBy ? (
+                              <div className="text-[11px] text-ink-soft">
+                                אושר ע״י {row.approvedBy}
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="text-ink-soft">
                         {rosterDepartmentLabel(row.department)} · {row.shiftModelId}
-                      </span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${meta.badge}`}
-                      >
-                        {meta.label}
-                      </span>
-                    </div>
-                    {row.approvedBy ? (
-                      <div className="mt-0.5 text-[11px] text-ink-muted">
-                        אושר ע״י {row.approvedBy}
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(['present', 'late', 'absent', 'cancelled'] as const).map(
-                      (st) => (
-                        <button
-                          key={st}
-                          type="button"
-                          disabled={disabled}
-                          className={`ui-btn px-2.5 py-1 text-xs ${
-                            row.status === st ? 'ui-btn-primary' : 'ui-btn-ghost'
-                          }`}
-                          onClick={() => void mark(row, st)}
-                        >
-                          {STATUS_META[st].label}
-                        </button>
-                      ),
-                    )}
-                  </div>
-                </div>
-              )
-            })}
+                      </td>
+                      <td>
+                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                      </td>
+                      <td className="pe-4 text-end sm:pe-6">
+                        <div className="inline-flex flex-wrap justify-end gap-1">
+                          {(['present', 'late', 'absent', 'cancelled'] as const).map(
+                            (st) => (
+                              <button
+                                key={st}
+                                type="button"
+                                disabled={disabled}
+                                className={`ui-btn ui-btn-sm ${
+                                  row.status === st
+                                    ? 'ui-btn-primary'
+                                    : 'ui-btn-secondary'
+                                }`}
+                                onClick={() => void mark(row, st)}
+                              >
+                                {STATUS_META[st].label}
+                              </button>
+                            ),
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </SectionCard>

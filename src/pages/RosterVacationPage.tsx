@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { CalendarDays, Palmtree, Plus, Search, Trash2 } from 'lucide-react'
 import {
   bulkUpsertRosterAvailabilityRemote,
   deleteRosterAvailabilityRemote,
@@ -9,10 +10,17 @@ import {
   type RosterPoolWorker,
 } from '../api'
 import { useApp } from '../context/AppContext'
-import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
 import {
-  normalizeRosterDepartment,
+  AvatarInitials,
+  Badge,
+  CompactEmpty,
+  ConfirmActionButton,
+  PageHeader,
+} from '../components/DesignSystem'
+import { FieldLabel, Ltr, SectionCard } from '../components/ui'
+import {
   enabledRosterDepartments,
+  normalizeRosterDepartment,
   rosterDepartmentLabel,
 } from '../lib/rosterDepartments'
 import { notify } from '../lib/notify'
@@ -29,6 +37,7 @@ export function RosterVacationPage() {
     isSelfScoped ? normalizeRosterDepartment(module) : 'selectors',
   )
   const [workers, setWorkers] = useState<RosterPoolWorker[]>([])
+  const [workerSearch, setWorkerSearch] = useState('')
   const [workerId, setWorkerId] = useState(() => (isSelfScoped ? user?.id || '' : ''))
   const [items, setItems] = useState<RosterAvailability[]>([])
   const [dateFrom, setDateFrom] = useState('')
@@ -60,9 +69,7 @@ export function RosterVacationPage() {
         }
       } catch (e) {
         if (!cancelled) {
-          notify.error(
-            e instanceof Error ? e.message : 'טעינת עובדים נכשלה',
-          )
+          notify.error(e instanceof Error ? e.message : 'טעינת עובדים נכשלה')
         }
       }
     })()
@@ -70,6 +77,12 @@ export function RosterVacationPage() {
       cancelled = true
     }
   }, [department])
+
+  const filteredWorkers = useMemo(() => {
+    const q = workerSearch.trim().toLowerCase()
+    if (!q) return workers
+    return workers.filter((w) => w.fullName.toLowerCase().includes(q))
+  }, [workers, workerSearch])
 
   const reload = async () => {
     const data = await fetchRosterAvailabilityRemote({ kind: 'vacation' })
@@ -89,6 +102,16 @@ export function RosterVacationPage() {
 
   const workerName = (id: string) =>
     workers.find((w) => w.id === id)?.fullName || id
+
+  const rangeDays = useMemo(() => {
+    if (!dateFrom) return 0
+    const end = dateTo || dateFrom
+    const diff =
+      (new Date(`${end}T12:00:00`).getTime() -
+        new Date(`${dateFrom}T12:00:00`).getTime()) /
+      86_400_000
+    return diff >= 0 ? Math.floor(diff) + 1 : 0
+  }, [dateFrom, dateTo])
 
   const save = async () => {
     if (!workerId || !dateFrom) {
@@ -128,12 +151,26 @@ export function RosterVacationPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <SectionCard
+    <div className="space-y-6">
+      <PageHeader
         title="חופשות"
-        subtitle="רישום ימי חופשה לעובדים — לא ישובצו בימים אלה"
+        description="רישום ימי חופשה לעובדים — עובדים בחופשה נחסמים אוטומטית משיבוץ"
+        badge={
+          <Badge tone="brand" icon={Palmtree}>
+            {visible.length} ימי חופשה
+          </Badge>
+        }
+      />
+
+      <SectionCard
+        title="רישום חופשה חדשה"
+        subtitle={
+          rangeDays > 0
+            ? `נבחרו ${rangeDays} ימים`
+            : 'בחרו תאריך התחלה וסיום'
+        }
       >
-        <div className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {!isSelfScoped ? (
             <>
               <div>
@@ -153,15 +190,28 @@ export function RosterVacationPage() {
                   ))}
                 </select>
               </div>
-              <div>
+              <div className="space-y-1.5">
                 <FieldLabel htmlFor="vac-worker">עובד</FieldLabel>
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-soft"
+                    aria-hidden
+                  />
+                  <input
+                    type="search"
+                    placeholder="חיפוש עובד…"
+                    value={workerSearch}
+                    onChange={(e) => setWorkerSearch(e.target.value)}
+                    className="ui-field mb-1.5 !min-h-[34px] ps-8 text-xs"
+                  />
+                </div>
                 <select
                   id="vac-worker"
                   className="ui-field"
                   value={workerId}
                   onChange={(e) => setWorkerId(e.target.value)}
                 >
-                  {workers.map((w) => (
+                  {filteredWorkers.map((w) => (
                     <option key={w.id} value={w.id}>
                       {w.fullName}
                     </option>
@@ -191,57 +241,71 @@ export function RosterVacationPage() {
             />
           </div>
         </div>
-        <div className="mb-3 max-w-xl">
-          <FieldLabel htmlFor="vac-note">הערה</FieldLabel>
-          <input
-            id="vac-note"
-            className="ui-field"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="חופשה שנתית / מחלה וכו׳"
-          />
+
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="min-w-0 flex-1">
+            <FieldLabel htmlFor="vac-note">הערה</FieldLabel>
+            <input
+              id="vac-note"
+              className="ui-field"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="חופשה שנתית / מחלה / מילואים"
+            />
+          </div>
+          <button
+            type="button"
+            className="ui-btn ui-btn-primary gap-1.5"
+            disabled={busy || !workerId || !dateFrom}
+            onClick={() => void save()}
+          >
+            <Plus className="size-4" aria-hidden />
+            רישום חופשה{rangeDays > 0 ? ` (${rangeDays} ימים)` : ''}
+          </button>
         </div>
-        <button
-          type="button"
-          className="ui-btn ui-btn-primary"
-          disabled={busy || !workerId}
-          onClick={() => void save()}
-        >
-          רישום חופשה
-        </button>
       </SectionCard>
 
-      <SectionCard title="רשימת חופשות">
+      <SectionCard title={`רשימת חופשות (${visible.length})`}>
         {visible.length === 0 ? (
-          <EmptyState title="אין חופשות" text="רשמו חופשה למעלה." />
+          <CompactEmpty
+            icon={Palmtree}
+            title="אין חופשות רשומות"
+            hint="הוסיפו ימי חופשה למעלה כדי לחסום שיבוץ אוטומטית."
+          />
         ) : (
-          <ul className="divide-y divide-line/60">
-            {visible.map((row) => (
-              <li
-                key={row.id}
-                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-              >
-                <div className="text-sm">
-                  <span className="font-medium text-ink">
-                    {workerName(row.workerId)}
-                  </span>
-                  <span className="ms-2 text-ink-soft">{row.date}</span>
-                  {row.note ? (
-                    <span className="ms-2 text-[12px] text-ink-soft">
-                      · {row.note}
-                    </span>
-                  ) : null}
-                </div>
-                <button
-                  type="button"
-                  className="ui-btn ui-btn-ghost"
-                  disabled={busy}
-                  onClick={() => void remove(row.id)}
+          <ul className="divide-y divide-line/70">
+            {visible.map((row) => {
+              const name = workerName(row.workerId)
+              return (
+                <li
+                  key={row.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
                 >
-                  מחיקה
-                </button>
-              </li>
-            ))}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <AvatarInitials name={name} size="sm" />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-ink">{name}</span>
+                        <Badge tone="brand" icon={CalendarDays}>
+                          <Ltr>{row.date}</Ltr>
+                        </Badge>
+                        <Badge tone="neutral">יום 1</Badge>
+                      </div>
+                      {row.note ? (
+                        <p className="mt-0.5 text-xs text-ink-soft">{row.note}</p>
+                      ) : null}
+                    </div>
+                  </div>
+                  <ConfirmActionButton
+                    label="מחיקה"
+                    confirmLabel="אישור מחיקה"
+                    icon={Trash2}
+                    disabled={busy}
+                    onConfirm={() => remove(row.id)}
+                  />
+                </li>
+              )
+            })}
           </ul>
         )}
       </SectionCard>

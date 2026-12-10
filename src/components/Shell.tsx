@@ -568,16 +568,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [profileOpen])
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full min-w-0 max-w-7xl flex-col overflow-x-clip px-4 pb-32 pt-5 sm:px-6 sm:pt-7 lg:pb-10 lg:pt-8">
-      <header className="relative z-40 mb-6 flex w-full min-w-0 max-w-full flex-wrap items-center justify-between gap-3 animate-fade-up sm:mb-7 sm:gap-4 no-print">
+    <div className="mx-auto flex min-h-dvh w-full min-w-0 max-w-[1200px] flex-col overflow-x-clip px-4 pb-28 pt-0 sm:px-6 lg:pb-10">
+      <header className="sticky top-0 z-40 -mx-4 mb-5 border-b border-line/70 bg-bg/88 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6 no-print">
+        <div className="flex w-full min-w-0 max-w-full flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 max-w-full">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="flex min-w-0 items-center gap-2.5">
-              <BrandMark className="size-11" />
+              <BrandMark className="size-9" />
               <div className="min-w-0">
-                <h1 className="ui-page-title font-display tracking-tight">
+                <span className="block font-display text-lg font-bold leading-tight tracking-tight text-ink">
                   שיבוצון
-                </h1>
+                </span>
                 <p className="mt-1 flex flex-wrap items-center gap-1.5 break-words text-[13px] text-ink-soft sm:text-sm">
                   <span>
                     {isManagersModule
@@ -669,16 +670,22 @@ export function Shell({ children }: { children: React.ReactNode }) {
           aria-label="סטטוס וחשבון"
         >
           <div
-            className="hidden h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] text-ink-soft lg:inline-flex"
-            title={statusText}
+            className="hidden h-7 items-center gap-1.5 rounded-full bg-surface/75 px-2.5 text-[11px] text-ink-soft lg:inline-flex"
+            title={loading ? 'טוען נתונים…' : refreshing ? 'מרענן נתונים ברקע…' : statusText}
           >
             <Circle
               className={`size-2 fill-current ${
-                online ? 'text-ok' : 'animate-pulse text-warn'
+                loading || refreshing
+                  ? 'animate-pulse text-brand'
+                  : online
+                    ? 'text-ok'
+                    : 'animate-pulse text-warn'
               }`}
               aria-hidden
             />
-            <span className="font-medium">{statusText}</span>
+            <span className="font-medium">
+              {loading ? 'טוען…' : refreshing ? 'מרענן…' : statusText}
+            </span>
           </div>
 
           <ManagerBell />
@@ -865,21 +872,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </div>
           )}
         </div>
+        </div>
       </header>
 
-      {(loading || refreshing) && (
-        <div
-          className="mb-4 flex items-center gap-2.5 rounded-xl border border-line/80 bg-card/90 px-3.5 py-2.5 text-[13px] text-ink-soft shadow-sm backdrop-blur no-print"
-          role="status"
-          aria-live="polite"
-        >
-          <span className="page-loader page-loader--sm shrink-0" aria-hidden />
-          {loading ? 'טוען נתונים מהשרת…' : 'מרענן נתונים ברקע…'}
-        </div>
-      )}
-
       <nav
-        className="relative z-30 mb-6 hidden rounded-xl border border-line/70 bg-card/70 p-1 shadow-sm backdrop-blur-md lg:block no-print"
+        className="relative z-30 mb-6 hidden rounded-xl border border-line/80 bg-card/85 p-1 shadow-[var(--shadow-sm)] backdrop-blur-md lg:block no-print"
         aria-label="ניווט ראשי"
       >
         <div className="flex flex-nowrap items-center gap-0.5">
@@ -942,9 +939,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </nav>
 
-      <main className="min-w-0 flex-1">{children}</main>
+      <main key={`${module}:${view}`} className="min-w-0 flex-1 space-y-6 ui-page-enter">
+        {children}
+      </main>
 
-      <AppFooter className="mb-2 mt-10 sm:mt-12 lg:mb-0 no-print" />
+      <AppFooter className="mb-2 mt-8 sm:mt-10 lg:mb-0 no-print" />
 
       {moreOpen && (
         <div

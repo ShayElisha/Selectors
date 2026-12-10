@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Check, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import type { RosterAvailability } from '../api'
-import { SectionCard } from './ui'
+import { Ltr, SectionCard } from './ui'
 
 export interface AvailabilityShiftModel {
   id: string
@@ -68,27 +68,28 @@ export function AvailabilityGrid({
     startOfWeekSunday(new Date()),
   )
   const [pendingKey, setPendingKey] = useState<string | null>(null)
+  const todayIso = useMemo(() => toIsoDate(new Date()), [])
 
   const days = useMemo(
     () =>
       Array.from({ length: 7 }, (_, i) => {
         const d = addDays(weekStart, i)
+        const iso = toIsoDate(d)
         return {
-          iso: toIsoDate(d),
+          iso,
           dayLabel: HEB_DAYS[d.getDay()],
           short: shortDate(d),
+          isToday: iso === todayIso,
         }
       }),
-    [weekStart],
+    [weekStart, todayIso],
   )
 
   const blockLookup = useMemo(() => {
-    // Map `${date}::${shiftModelId}` or `${date}::*` -> RosterAvailability
     const map = new Map<string, RosterAvailability>()
     for (const item of items) {
       if (item.kind !== 'off' && item.kind !== 'vacation') continue
       const key = `${item.date}::${item.shiftModelId || '*'}`
-      // Prefer exact shift match over wildcard; keep vacation visible
       if (!map.has(key) || item.kind === 'vacation') {
         map.set(key, item)
       }
@@ -117,48 +118,74 @@ export function AvailabilityGrid({
       title={title}
       subtitle={subtitle}
       actions={
-        <div className="flex items-center gap-1.5">
+        <div className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface/60 p-1">
           <button
             type="button"
-            className="ui-btn ui-btn-ghost px-2 py-1.5"
+            className="ui-btn ui-btn-sm ui-btn-ghost !px-2"
             aria-label="שבוע קודם"
             onClick={() => setWeekStart((w) => addDays(w, -7))}
           >
-            <ChevronRight className="size-4" />
+            <ChevronRight className="size-4" aria-hidden />
           </button>
+          <span className="px-2 text-xs font-semibold text-ink tabular-nums">
+            <Ltr>{weekLabel}</Ltr>
+          </span>
           <button
             type="button"
-            className="ui-btn ui-btn-ghost px-2.5 py-1.5 text-xs font-medium"
-            onClick={() => setWeekStart(startOfWeekSunday(new Date()))}
-          >
-            {weekLabel}
-          </button>
-          <button
-            type="button"
-            className="ui-btn ui-btn-ghost px-2 py-1.5"
+            className="ui-btn ui-btn-sm ui-btn-ghost !px-2"
             aria-label="שבוע הבא"
             onClick={() => setWeekStart((w) => addDays(w, 7))}
           >
-            <ChevronLeft className="size-4" />
+            <ChevronLeft className="size-4" aria-hidden />
+          </button>
+          <button
+            type="button"
+            className="ui-btn ui-btn-sm ui-btn-secondary !px-2.5 text-xs"
+            onClick={() => setWeekStart(startOfWeekSunday(new Date()))}
+          >
+            היום
           </button>
         </div>
       }
     >
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[600px] border-separate border-spacing-1.5 text-center text-sm">
+      <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-ink-soft">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex size-4 items-center justify-center rounded bg-ok-soft text-ok ring-1 ring-ok/30">
+            <Check className="size-2.5" strokeWidth={3} aria-hidden />
+          </span>
+          יכול לעבוד
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex size-4 items-center justify-center rounded bg-hard-soft text-hard ring-1 ring-hard/30">
+            <X className="size-2.5" strokeWidth={3} aria-hidden />
+          </span>
+          לא יכול (חסום)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block size-4 rounded bg-warn-soft ring-1 ring-warn/30" />
+          חופשה מאושרת
+        </span>
+      </div>
+
+      <div className="overflow-x-auto pb-1">
+        <table className="w-full min-w-[640px] border-separate border-spacing-1.5 text-center text-sm">
           <thead>
             <tr>
-              <th className="w-36 rounded-lg bg-surface/60 px-3 py-2 text-start text-xs font-semibold text-ink-soft">
+              <th className="sticky start-0 z-10 w-36 rounded-lg border border-line bg-card px-3 py-2.5 text-start text-xs font-semibold text-ink-soft shadow-[var(--shadow-sm)]">
                 משמרת
               </th>
               {days.map((d) => (
                 <th
                   key={d.iso}
-                  className="rounded-lg bg-surface/60 px-2 py-2 text-xs font-semibold text-ink"
+                  className={`rounded-lg border px-2 py-2 text-xs font-semibold ${
+                    d.isToday
+                      ? 'border-brand/40 bg-brand-soft text-brand'
+                      : 'border-line/70 bg-surface/65 text-ink'
+                  }`}
                 >
                   <div>יום {d.dayLabel}</div>
-                  <div className="text-[11px] font-normal text-ink-muted">
-                    {d.short}
+                  <div className="mt-0.5 text-[11px] font-medium opacity-80 tabular-nums">
+                    <Ltr>{d.short}</Ltr>
                   </div>
                 </th>
               ))}
@@ -167,10 +194,12 @@ export function AvailabilityGrid({
           <tbody>
             {shiftModels.map((model) => (
               <tr key={model.id}>
-                <th className="rounded-lg border border-line/70 bg-card px-3 py-2 text-start font-medium text-ink">
-                  <div className="text-sm">{model.name}</div>
-                  <div className="text-[11px] font-normal text-ink-muted">
-                    {formatClock(model.startMinutes)}–{formatClock(model.endMinutes)}
+                <th className="sticky start-0 z-10 rounded-lg border border-line bg-card px-3 py-2 text-start font-semibold text-ink shadow-[var(--shadow-sm)]">
+                  <div className="text-[13px]">{model.name}</div>
+                  <div className="text-[11px] font-normal text-ink-soft tabular-nums">
+                    <Ltr>
+                      {formatClock(model.startMinutes)}–{formatClock(model.endMinutes)}
+                    </Ltr>
                   </div>
                 </th>
                 {days.map((d) => {
@@ -188,31 +217,27 @@ export function AvailabilityGrid({
                         disabled={busy || isPending || isVacation}
                         aria-pressed={isBlocked}
                         aria-label={`${model.name} יום ${d.dayLabel} ${d.short} — ${
-                          isVacation
-                            ? 'חופשה'
-                            : isBlocked
-                              ? 'לא יכול'
-                              : 'יכול'
+                          isVacation ? 'חופשה' : isBlocked ? 'לא יכול' : 'יכול'
                         }`}
                         onClick={() => void handleClick(d.iso, model.id)}
-                        className={`flex h-12 w-full flex-col items-center justify-center rounded-lg border text-xs font-medium transition-colors ${
+                        className={`flex h-12 w-full flex-col items-center justify-center rounded-lg border text-xs font-semibold transition duration-150 ${
                           isVacation
-                            ? 'cursor-not-allowed border-warn/40 bg-warn/15 text-ink-soft'
+                            ? 'cursor-not-allowed border-warn/35 bg-warn-soft text-warn'
                             : isBlocked
-                              ? 'border-hard/45 bg-hard/15 text-hard hover:bg-hard/25'
-                              : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 hover:bg-emerald-500/25 dark:text-emerald-200'
-                        } ${isPending ? 'opacity-60' : ''}`}
+                              ? 'border-hard/35 bg-hard-soft text-hard hover:border-hard/60'
+                              : 'border-ok/30 bg-ok-soft text-ok hover:border-ok/60'
+                        } ${isPending ? 'opacity-55' : ''}`}
                       >
                         {isVacation ? (
                           <span>חופשה</span>
                         ) : isBlocked ? (
                           <>
-                            <X className="size-3.5" aria-hidden />
+                            <X className="size-3.5" strokeWidth={2.5} aria-hidden />
                             <span>לא יכול</span>
                           </>
                         ) : (
                           <>
-                            <Check className="size-3.5" aria-hidden />
+                            <Check className="size-3.5" strokeWidth={2.5} aria-hidden />
                             <span>יכול</span>
                           </>
                         )}

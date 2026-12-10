@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ArrowLeft, Award, ShieldCheck } from 'lucide-react'
 import { fetchRosterPoolWorkersRemote } from '../api'
 import { useApp } from '../context/AppContext'
-import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
 import {
-  normalizeRosterDepartment,
+  Badge,
+  CompactEmpty,
+  PageHeader,
+  SegmentedControl,
+  SkeletonList,
+} from '../components/DesignSystem'
+import { SectionCard } from '../components/ui'
+import {
   enabledRosterDepartments,
   rosterDepartmentLabel,
   type RosterDepartment,
 } from '../lib/rosterDepartments'
-import {
-  ROSTER_MANAGER_ROLES,
-  isRosterManagerRole,
-} from '../lib/rosterRoles'
+import { ROSTER_MANAGER_ROLES, isRosterManagerRole } from '../lib/rosterRoles'
 import { notify } from '../lib/notify'
 
 /**
@@ -88,92 +92,98 @@ export function RosterRolesPage() {
   )
 
   return (
-    <div className="space-y-4">
-      <SectionCard
-        title="תפקידים = הסמכות מהמודולים"
-        subtitle="רשימת התפקידים לכיסוי נמשכת מקטלוג ההסמכות של כל מחלקה (סלקטורים / בודקים / מאבטחים / סידור)"
-      >
-        <div className="mb-4 max-w-xs">
-          <FieldLabel htmlFor="role-dept">מחלקה</FieldLabel>
-          <select
-            id="role-dept"
-            className="ui-field"
-            value={filter}
-            onChange={(e) => {
-              const v = e.target.value
-              setFilter(v === 'all' ? 'all' : normalizeRosterDepartment(v))
-            }}
-          >
-            <option value="all">כל המודולים</option>
-            {departments.map((id) => (
-              <option key={id} value={id}>
-                {rosterDepartmentLabel(id)}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <p className="text-[12px] text-ink-soft">
-          אותן הסמכות מופיעות אצל העובדים ברשימת העובדים, ובחירתן לדרישות משמרת
-          נעשית לפי מחלקה.{' '}
-          <Link to="/roster/workers" className="text-brand underline">
-            לרשימת עובדים
-          </Link>
-          {' · '}
-          <Link to="/roster/coverage" className="text-brand underline">
-            לדרישות משמרת
-          </Link>
-        </p>
-      </SectionCard>
-
-      <SectionCard title="תפקידי מנהלים">
-        <ul className="flex flex-wrap gap-2">
-          {managerRoles.map((name) => (
-            <li
-              key={name}
-              className="rounded-xl border border-line/70 px-3 py-2 text-sm font-medium text-ink"
-            >
-              {name}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-2 text-[12px] text-ink-soft">
-          ניתן לדרוש אותם בדרישות כיסוי — האלגוריתם ישבץ מנהל למשבצת.
-        </p>
-      </SectionCard>
-
-      <SectionCard
-        title={
-          loading
-            ? 'טוען הסמכות…'
-            : `הסמכות עובדים מהמודולים${total ? ` · ${total}` : ''}`
+    <div className="space-y-6">
+      <PageHeader
+        title="הסמכות ותפקידים"
+        description="רשימת ההסמכות והתפקידים לכיסוי נמשכת ישירות מקטלוג כל מחלקה"
+        badge={
+          <Badge tone="brand" icon={Award}>
+            {total} הסמכות
+          </Badge>
         }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/roster/workers"
+              className="ui-btn ui-btn-sm ui-btn-secondary gap-1.5"
+            >
+              לרשימת עובדים
+              <ArrowLeft className="size-3.5" aria-hidden />
+            </Link>
+            <Link
+              to="/roster/coverage"
+              className="ui-btn ui-btn-sm ui-btn-secondary gap-1.5"
+            >
+              לדרישות משמרת
+              <ArrowLeft className="size-3.5" aria-hidden />
+            </Link>
+          </div>
+        }
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedControl
+          ariaLabel="סינון לפי מחלקה"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'all', label: 'כל המחלקות' },
+            ...departments.map((id) => ({
+              value: id,
+              label: rosterDepartmentLabel(id),
+            })),
+          ]}
+        />
+      </div>
+
+      <SectionCard
+        title="תפקידי מנהלים"
+        subtitle="ניתן לדרוש תפקידי מנהל בדרישות הכיסוי — האלגוריתם ישבץ מנהל למשבצת"
       >
-        {groups.length === 0 ? (
-          <EmptyState
+        <div className="flex flex-wrap gap-2">
+          {managerRoles.map((name) => (
+            <Badge key={name} tone="brand" icon={ShieldCheck} className="px-3 py-1 text-xs">
+              {name}
+            </Badge>
+          ))}
+        </div>
+      </SectionCard>
+
+      <SectionCard
+        title="הסמכות עובדים לפי מחלקה"
+        subtitle="אותן הסמכות מופיעות בתיקי העובדים ובדרישות המשמרת"
+      >
+        {loading ? (
+          <SkeletonList rows={3} />
+        ) : groups.length === 0 ? (
+          <CompactEmpty
+            icon={Award}
             title="אין הסמכות במודולים"
-            text="הוסיפו הסמכות בקטלוג של כל מחלקה — הן יופיעו כאן כתפקידים לכיסוי."
+            hint="הוסיפו הסמכות בקטלוג של כל מחלקה — הן יופיעו כאן כתפקידים לכיסוי."
           />
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {groups.map(([mod, names]) => (
-              <div key={mod} className="rounded-xl border border-line/70 p-3">
-                <h3 className="mb-2 font-bold text-ink">
-                  {rosterDepartmentLabel(mod)}
-                  <span className="ms-1 font-normal text-ink-soft">
-                    ({names.length})
-                  </span>
-                </h3>
-                <ul className="space-y-1.5">
+              <div
+                key={mod}
+                className="rounded-xl border border-line bg-surface/40 p-4"
+              >
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <h3 className="font-display text-[15px] font-bold text-ink">
+                    {rosterDepartmentLabel(mod)}
+                  </h3>
+                  <Badge tone="neutral">{names.length}</Badge>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
                   {names.map((name) => (
-                    <li
+                    <span
                       key={`${mod}:${name}`}
-                      className="rounded-lg border border-line/50 px-2.5 py-1.5 text-sm font-medium text-ink"
+                      className="inline-flex items-center rounded-full border border-line bg-card px-2.5 py-1 text-xs font-medium text-ink"
                     >
                       {name}
-                    </li>
+                    </span>
                   ))}
-                </ul>
+                </div>
               </div>
             ))}
           </div>

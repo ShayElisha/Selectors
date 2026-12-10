@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { CalendarOff, Plus, Search, Trash2 } from 'lucide-react'
 import {
   bulkUpsertRosterAvailabilityRemote,
   deleteRosterAvailabilityRemote,
@@ -10,22 +11,36 @@ import {
 } from '../api'
 import { useApp } from '../context/AppContext'
 import { AvailabilityGrid } from '../components/AvailabilityGrid'
-import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
+import {
+  AvatarInitials,
+  Badge,
+  CompactEmpty,
+  ConfirmActionButton,
+  PageHeader,
+  SegmentedControl,
+  ToggleChip,
+  type Tone,
+} from '../components/DesignSystem'
+import { FieldLabel, Ltr, SectionCard } from '../components/ui'
 import { defaultShiftModels, resolveShiftModels } from '../lib/shiftModels'
 import {
-  normalizeRosterDepartment,
   enabledRosterDepartments,
+  normalizeRosterDepartment,
   rosterDepartmentLabel,
 } from '../lib/rosterDepartments'
 import { notify } from '../lib/notify'
 
-const KINDS: { id: RosterAvailability['kind']; label: string; hint: string }[] =
-  [
-    { id: 'off', label: 'לא זמין', hint: 'חסימה קשיחה — לא ישובץ' },
-    { id: 'prefer_off', label: 'מעדיף לא', hint: 'העדפה רכה' },
-    { id: 'prefer_on', label: 'מעדיף כן', hint: 'העדפה רכה' },
-    { id: 'must_work', label: 'חייב לעבוד', hint: 'עדיפות גבוהה לשיבוץ' },
-  ]
+const KINDS: {
+  id: RosterAvailability['kind']
+  label: string
+  hint: string
+  tone: Tone
+}[] = [
+  { id: 'off', label: 'לא זמין', hint: 'חסימה קשיחה — לא ישובץ', tone: 'hard' },
+  { id: 'prefer_off', label: 'מעדיף לא', hint: 'העדפה רכה', tone: 'warn' },
+  { id: 'prefer_on', label: 'מעדיף כן', hint: 'העדפה רכה', tone: 'ok' },
+  { id: 'must_work', label: 'חייב לעבוד', hint: 'עדיפות גבוהה לשיבוץ', tone: 'brand' },
+]
 
 const WEEKDAYS = [
   { id: 0, label: 'א׳' },
@@ -38,7 +53,6 @@ const WEEKDAYS = [
 ]
 
 type ScopeMode = 'day' | 'range'
-
 
 export function RosterAvailabilityPage() {
   const { data, module, user } = useApp()
@@ -100,9 +114,7 @@ export function RosterAvailabilityPage() {
         setWorkers(pool.items)
         setPoolModels(pool.shiftModels || [])
         setWorkerId((prev) =>
-          pool.items.some((w) => w.id === prev)
-            ? prev
-            : pool.items[0]?.id || '',
+          pool.items.some((w) => w.id === prev) ? prev : pool.items[0]?.id || '',
         )
       } catch (e) {
         if (!cancelled) {
@@ -122,8 +134,7 @@ export function RosterAvailabilityPage() {
     if (!q) return workers
     return workers.filter(
       (w) =>
-        w.fullName.toLowerCase().includes(q) ||
-        (w.phone || '').includes(q),
+        w.fullName.toLowerCase().includes(q) || (w.phone || '').includes(q),
     )
   }, [workers, workerQuery])
 
@@ -134,10 +145,14 @@ export function RosterAvailabilityPage() {
 
   const reload = async () => {
     try {
-      const data = await fetchRosterAvailabilityRemote(
-        workerId ? { workerId } : undefined,
+      const targetId =
+        module !== 'rostering' || viewMode === 'personal'
+          ? user?.id || ''
+          : workerId
+      const res = await fetchRosterAvailabilityRemote(
+        targetId ? { workerId: targetId } : undefined,
       )
-      setItems(data.items)
+      setItems(res.items)
     } catch (e) {
       notify.error(e instanceof Error ? e.message : 'טעינת אילוצים נכשלה')
     }
@@ -145,7 +160,7 @@ export function RosterAvailabilityPage() {
 
   useEffect(() => {
     void reload()
-  }, [workerId])
+  }, [workerId, viewMode, module])
 
   const toggleWeekday = (id: number) => {
     setWeekdays((prev) =>
@@ -187,8 +202,7 @@ export function RosterAvailabilityPage() {
           : {
               dateFrom,
               dateTo,
-              weekdays:
-                weekdays.length === 7 ? undefined : [...weekdays],
+              weekdays: weekdays.length === 7 ? undefined : [...weekdays],
             }),
       })
       notify.success(
@@ -226,7 +240,8 @@ export function RosterAvailabilityPage() {
   }
 
   const myWorkerId = user?.id || ''
-  const activeGridWorkerId = viewMode === 'personal' ? myWorkerId : workerId
+  const activeGridWorkerId =
+    module !== 'rostering' || viewMode === 'personal' ? myWorkerId : workerId
   const gridItems = useMemo(
     () => items.filter((it) => it.workerId === activeGridWorkerId),
     [items, activeGridWorkerId],
@@ -261,25 +276,28 @@ export function RosterAvailabilityPage() {
   }
 
   return (
-    <div className="space-y-4">
-      {module === 'rostering' ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className={`ui-btn ${viewMode === 'personal' ? 'ui-btn-primary' : 'ui-btn-ghost'}`}
-            onClick={() => setViewMode('personal')}
-          >
-            האילוצים האישיים שלי
-          </button>
-          <button
-            type="button"
-            className={`ui-btn ${viewMode === 'team' ? 'ui-btn-primary' : 'ui-btn-ghost'}`}
-            onClick={() => setViewMode('team')}
-          >
-            ניהול אילוצי עובדים
-          </button>
-        </div>
-      ) : null}
+    <div className="space-y-6">
+      <PageHeader
+        title={
+          module !== 'rostering' || viewMode === 'personal'
+            ? 'האילוצים האישיים שלי'
+            : 'ניהול אילוצי עובדים'
+        }
+        description="סימון זמינות שבועית בלחיצה והזנת חסימות או העדפות לתאריכים וטווחים"
+        actions={
+          module === 'rostering' ? (
+            <SegmentedControl
+              ariaLabel="תצוגת אילוצים"
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { value: 'personal', label: 'האילוצים שלי' },
+                { value: 'team', label: 'אילוצי עובדים' },
+              ]}
+            />
+          ) : null
+        }
+      />
 
       {module !== 'rostering' || viewMode === 'personal' ? (
         <AvailabilityGrid
@@ -287,8 +305,8 @@ export function RosterAvailabilityPage() {
           items={gridItems}
           onToggle={toggleGridCell}
           busy={busy}
-          title="האילוצים האישיים שלי"
-          subtitle="הכל מסומן בירוק (יכול) · לחיצה על משבצת מסמנת באדום (לא יכול) או מחזירה לירוק"
+          title="טבלת זמינות שבועית"
+          subtitle="לחיצה על משבצת הופכת זמינות (יכול / לא יכול)"
         />
       ) : (
         <>
@@ -299,253 +317,262 @@ export function RosterAvailabilityPage() {
               onToggle={toggleGridCell}
               busy={busy}
               title={`טבלת זמינות — ${nameOf(workerId)}`}
-              subtitle="ירוק = יכול · לחיצה על משבצת מסמנת באדום (לא יכול) או מחזירה לירוק"
+              subtitle="לחיצה על משבצת חוסמת או פותחת שיבוץ לעובד"
             />
           ) : null}
 
           <SectionCard
             title="הזנת אילוצים ידנית לעובד"
-            subtitle="בחרו עובד מהמחלקה והגדירו חסימות / העדפות ליום או לטווח תאריכים"
+            subtitle="בחרו מחלקה ועובד, הגדירו תאריך או טווח וסוג אילוץ"
           >
-        <div className="mb-4 grid gap-3 sm:grid-cols-2">
-          <div>
-            <FieldLabel htmlFor="av-dept">מחלקה</FieldLabel>
-            <select
-              id="av-dept"
-              className="ui-field"
-              value={department}
-              onChange={(e) =>
-                setDepartment(normalizeRosterDepartment(e.target.value))
-              }
-            >
-              {departments.map((id) => (
-                <option key={id} value={id}>
-                  {rosterDepartmentLabel(id)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <FieldLabel htmlFor="av-search">חיפוש עובד</FieldLabel>
-            <input
-              id="av-search"
-              className="ui-field"
-              value={workerQuery}
-              onChange={(e) => setWorkerQuery(e.target.value)}
-              placeholder="שם או טלפון"
-            />
-          </div>
-        </div>
-
-        <div className="mb-4">
-          <FieldLabel htmlFor="av-worker">עובד</FieldLabel>
-          <select
-            id="av-worker"
-            className="ui-field"
-            value={workerId}
-            onChange={(e) => setWorkerId(e.target.value)}
-          >
-            {filteredWorkers.length === 0 ? (
-              <option value="">אין עובדים</option>
-            ) : (
-              filteredWorkers.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.fullName}
-                  {w.phone ? ` · ${w.phone}` : ''}
-                </option>
-              ))
-            )}
-          </select>
-          {selectedWorker ? (
-            <p className="mt-1 text-[12px] text-ink-soft">
-              מזינים אילוצים עבור{' '}
-              <span className="font-semibold text-ink">
-                {selectedWorker.fullName}
-              </span>
-            </p>
-          ) : null}
-        </div>
-
-        <div className="mb-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            className={`ui-btn ${scopeMode === 'day' ? 'ui-btn-primary' : 'ui-btn-ghost'}`}
-            onClick={() => setScopeMode('day')}
-          >
-            יום בודד
-          </button>
-          <button
-            type="button"
-            className={`ui-btn ${scopeMode === 'range' ? 'ui-btn-primary' : 'ui-btn-ghost'}`}
-            onClick={() => setScopeMode('range')}
-          >
-            טווח ימים
-          </button>
-        </div>
-
-        {scopeMode === 'day' ? (
-          <div className="mb-4 max-w-xs">
-            <FieldLabel htmlFor="av-date">תאריך</FieldLabel>
-            <input
-              id="av-date"
-              type="date"
-              className="ui-field"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </div>
-        ) : (
-          <div className="mb-4 space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <FieldLabel htmlFor="av-from">מתאריך</FieldLabel>
-                <input
-                  id="av-from"
-                  type="date"
-                  className="ui-field"
-                  value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                />
-              </div>
-              <div>
-                <FieldLabel htmlFor="av-to">עד תאריך</FieldLabel>
-                <input
-                  id="av-to"
-                  type="date"
-                  className="ui-field"
-                  value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
-                />
-              </div>
-            </div>
-            <div>
-              <FieldLabel>ימים בתוך הטווח</FieldLabel>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {WEEKDAYS.map((d) => {
-                  const on = weekdays.includes(d.id)
-                  return (
-                    <button
-                      key={d.id}
-                      type="button"
-                      className={`rounded-xl border px-3 py-2 text-sm ${
-                        on
-                          ? 'border-brand bg-brand/10 font-semibold text-brand'
-                          : 'border-line/70 text-ink-soft'
-                      }`}
-                      onClick={() => toggleWeekday(d.id)}
-                    >
-                      {d.label}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end">
-          <div>
-            <FieldLabel htmlFor="av-kind">סוג אילוץ</FieldLabel>
-            <select
-              id="av-kind"
-              className="ui-field"
-              value={kind}
-              onChange={(e) =>
-                setKind(e.target.value as RosterAvailability['kind'])
-              }
-            >
-              {KINDS.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.label}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-[11px] text-ink-soft">
-              {KINDS.find((k) => k.id === kind)?.hint}
-            </p>
-          </div>
-          <div>
-            <FieldLabel htmlFor="av-shift">משמרת (אופציונלי)</FieldLabel>
-            <select
-              id="av-shift"
-              className="ui-field"
-              value={shiftModelId}
-              onChange={(e) => setShiftModelId(e.target.value)}
-            >
-              <option value="">כל המשמרות ביום</option>
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <FieldLabel htmlFor="av-note">הערה</FieldLabel>
-            <input
-              id="av-note"
-              className="ui-field"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="למשל חופשה / לימודים"
-            />
-          </div>
-          <button
-            type="button"
-            className="ui-btn ui-btn-primary"
-            disabled={busy || !workerId}
-            onClick={() => void add()}
-          >
-            שמירת אילוץ
-          </button>
-        </div>
-      </SectionCard>
-
-      <SectionCard
-        title={
-          selectedWorker
-            ? `אילוצים של ${selectedWorker.fullName}`
-            : 'אילוצים'
-        }
-      >
-        {items.length === 0 ? (
-          <EmptyState
-            title="אין אילוצים לעובד"
-            text="בחרו עובד והוסיפו יום או טווח ימים למעלה."
-          />
-        ) : (
-          <ul className="space-y-2">
-            {items.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/70 px-3 py-2 text-sm"
-              >
+            <div className="space-y-5">
+              {/* Step 1: Department + Worker */}
+              <div className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <div className="font-medium text-ink">
-                    {item.date}
-                    {' · '}
-                    {KINDS.find((k) => k.id === item.kind)?.label || item.kind}
-                    {' · '}
-                    {shiftLabel(item.shiftModelId)}
-                  </div>
-                  <div className="text-[12px] text-ink-soft">
-                    {nameOf(item.workerId)}
-                    {item.note ? ` · ${item.note}` : ''}
+                  <FieldLabel htmlFor="av-dept">1. מחלקה</FieldLabel>
+                  <select
+                    id="av-dept"
+                    className="ui-field"
+                    value={department}
+                    onChange={(e) =>
+                      setDepartment(normalizeRosterDepartment(e.target.value))
+                    }
+                  >
+                    {departments.map((id) => (
+                      <option key={id} value={id}>
+                        {rosterDepartmentLabel(id)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <FieldLabel htmlFor="av-search">סינון עובד</FieldLabel>
+                  <div className="relative">
+                    <Search
+                      className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-soft"
+                      aria-hidden
+                    />
+                    <input
+                      id="av-search"
+                      className="ui-field ps-8"
+                      value={workerQuery}
+                      onChange={(e) => setWorkerQuery(e.target.value)}
+                      placeholder="שם או טלפון"
+                    />
                   </div>
                 </div>
+                <div>
+                  <FieldLabel htmlFor="av-worker">2. עובד</FieldLabel>
+                  <select
+                    id="av-worker"
+                    className="ui-field"
+                    value={workerId}
+                    onChange={(e) => setWorkerId(e.target.value)}
+                  >
+                    {filteredWorkers.length === 0 ? (
+                      <option value="">אין עובדים</option>
+                    ) : (
+                      filteredWorkers.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.fullName}
+                          {w.phone ? ` · ${w.phone}` : ''}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+              </div>
+
+              {/* Step 2: Single day vs range */}
+              <div className="space-y-3 border-t border-line/70 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold text-ink">
+                    3. תאריך או טווח
+                  </span>
+                  <SegmentedControl
+                    size="sm"
+                    ariaLabel="מצב בחירת תאריך"
+                    value={scopeMode}
+                    onChange={setScopeMode}
+                    options={[
+                      { value: 'day', label: 'יום בודד' },
+                      { value: 'range', label: 'טווח ימים' },
+                    ]}
+                  />
+                </div>
+
+                {scopeMode === 'day' ? (
+                  <div className="max-w-xs">
+                    <FieldLabel htmlFor="av-date">תאריך</FieldLabel>
+                    <input
+                      id="av-date"
+                      type="date"
+                      className="ui-field"
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:max-w-xl">
+                      <div>
+                        <FieldLabel htmlFor="av-from">מתאריך</FieldLabel>
+                        <input
+                          id="av-from"
+                          type="date"
+                          className="ui-field"
+                          value={dateFrom}
+                          onChange={(e) => setDateFrom(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <FieldLabel htmlFor="av-to">עד תאריך</FieldLabel>
+                        <input
+                          id="av-to"
+                          type="date"
+                          className="ui-field"
+                          value={dateTo}
+                          onChange={(e) => setDateTo(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="me-1 text-xs font-medium text-ink-soft">
+                        ימים בשבוע:
+                      </span>
+                      {WEEKDAYS.map((wd) => (
+                        <ToggleChip
+                          key={wd.id}
+                          size="sm"
+                          label={wd.label}
+                          checked={weekdays.includes(wd.id)}
+                          onChange={() => toggleWeekday(wd.id)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Step 3: Shift + Kind + Note */}
+              <div className="grid gap-3 border-t border-line/70 pt-4 sm:grid-cols-3">
+                <div>
+                  <FieldLabel htmlFor="av-shift">4. משמרת</FieldLabel>
+                  <select
+                    id="av-shift"
+                    className="ui-field"
+                    value={shiftModelId}
+                    onChange={(e) => setShiftModelId(e.target.value)}
+                  >
+                    <option value="">כל המשמרות ביום</option>
+                    {models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <FieldLabel htmlFor="av-kind">סוג אילוץ</FieldLabel>
+                  <select
+                    id="av-kind"
+                    className="ui-field"
+                    value={kind}
+                    onChange={(e) =>
+                      setKind(e.target.value as RosterAvailability['kind'])
+                    }
+                  >
+                    {KINDS.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.label} — {k.hint}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <FieldLabel htmlFor="av-note">הערה</FieldLabel>
+                  <input
+                    id="av-note"
+                    className="ui-field"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="סיבה או דגש (אופציונלי)"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-1">
+                {selectedWorker ? (
+                  <span className="text-xs text-ink-soft">
+                    עובד נבחר:{' '}
+                    <strong className="text-ink">{selectedWorker.fullName}</strong>
+                  </span>
+                ) : (
+                  <span />
+                )}
                 <button
                   type="button"
-                  className="ui-btn ui-btn-ghost"
-                  disabled={busy}
-                  onClick={() => void remove(item.id)}
+                  className="ui-btn ui-btn-primary gap-1.5"
+                  disabled={busy || !workerId}
+                  onClick={() => void add()}
                 >
-                  מחיקה
+                  <Plus className="size-4" aria-hidden />
+                  שמירת אילוץ
                 </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </SectionCard>
+              </div>
+            </div>
+          </SectionCard>
+
+          <SectionCard title={`אילוצים רשומים (${items.length})`}>
+            {items.length === 0 ? (
+              <CompactEmpty
+                icon={CalendarOff}
+                title="אין אילוצים רשומים לעובד"
+                hint="סמנו בטבלת הזמינות למעלה או הוסיפו אילוץ ידני."
+              />
+            ) : (
+              <ul className="divide-y divide-line/70">
+                {items.map((row) => {
+                  const kMeta = KINDS.find((k) => k.id === row.kind)
+                  return (
+                    <li
+                      key={row.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <AvatarInitials name={nameOf(row.workerId)} size="sm" />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-ink">
+                              <Ltr>{row.date}</Ltr>
+                            </span>
+                            <Badge tone={kMeta?.tone || 'neutral'}>
+                              {kMeta?.label || row.kind}
+                            </Badge>
+                            <Badge tone="neutral">
+                              {shiftLabel(row.shiftModelId)}
+                            </Badge>
+                          </div>
+                          {row.note ? (
+                            <p className="mt-0.5 text-xs text-ink-soft">
+                              {row.note}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                      <ConfirmActionButton
+                        label="מחיקה"
+                        confirmLabel="אישור"
+                        icon={Trash2}
+                        disabled={busy}
+                        onConfirm={() => remove(row.id)}
+                      />
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </SectionCard>
         </>
       )}
     </div>

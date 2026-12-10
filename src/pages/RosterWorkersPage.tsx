@@ -1,14 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronLeft, MapPin } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, MapPin, Search, Users } from 'lucide-react'
 import {
   fetchRosterPoolWorkersRemote,
   type RosterPoolWorker,
 } from '../api'
 import { useApp } from '../context/AppContext'
-import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
 import {
-  normalizeRosterDepartment,
+  AvatarInitials,
+  Badge,
+  CompactEmpty,
+  PageHeader,
+  SegmentedControl,
+  SkeletonList,
+  ToggleChip,
+} from '../components/DesignSystem'
+import { Ltr, SectionCard } from '../components/ui'
+import {
   enabledRosterDepartments,
   rosterDepartmentLabel,
   type RosterDepartment,
@@ -25,10 +33,9 @@ export function RosterWorkersPage() {
     [user?.modules],
   )
   const [filter, setFilter] = useState<'all' | RosterDepartment>('all')
+  const [query, setQuery] = useState('')
+  const [onlyMissingAddress, setOnlyMissingAddress] = useState(false)
   const [items, setItems] = useState<RosterPoolWorker[]>([])
-  const [catalogByModule, setCatalogByModule] = useState<
-    Record<string, string[]>
-  >({})
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -41,7 +48,6 @@ export function RosterWorkersPage() {
         )
         if (cancelled) return
         setItems(data.items)
-        setCatalogByModule(data.certificationsByModule || {})
       } catch (e) {
         if (!cancelled) {
           notify.error(
@@ -57,136 +63,206 @@ export function RosterWorkersPage() {
     }
   }, [filter])
 
-  const byModule = useMemo(() => {
-    const map = new Map<string, RosterPoolWorker[]>()
-    for (const w of items) {
-      const key = w.sourceModule || 'other'
-      const list = map.get(key) || []
-      list.push(w)
-      map.set(key, list)
-    }
-    return [...map.entries()]
-  }, [items])
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return items.filter((w) => {
+      if (onlyMissingAddress && (w.city || w.address)) return false
+      if (!q) return true
+      return (
+        w.fullName.toLowerCase().includes(q) ||
+        (w.phone || '').includes(q) ||
+        (w.city || '').toLowerCase().includes(q) ||
+        (w.certifications || []).some((c) => c.toLowerCase().includes(q))
+      )
+    })
+  }, [items, query, onlyMissingAddress])
+
+  const missingAddressCount = useMemo(
+    () => items.filter((w) => !w.city && !w.address).length,
+    [items],
+  )
 
   return (
-    <div className="space-y-4">
-      <SectionCard
+    <div className="space-y-6">
+      <PageHeader
         title="עובדים מכל המחלקות"
-        subtitle="לחיצה על עובד פותחת את התיק — אפשר לעדכן כתובת, עיר והערות"
-      >
-        <div className="mb-3 flex flex-wrap items-end gap-3">
-          <div className="max-w-xs">
-            <FieldLabel htmlFor="pool-dept">מחלקה</FieldLabel>
-            <select
-              id="pool-dept"
-              className="ui-field"
-              value={filter}
-              onChange={(e) => {
-                const v = e.target.value
-                setFilter(v === 'all' ? 'all' : normalizeRosterDepartment(v))
-              }}
+        description="מאגר עובדים חי ממסדי המחלקות — לחיצה על עובד פותחת את התיק לעדכון כתובת, עיר והערות"
+        badge={
+          <Badge tone="brand" icon={Users}>
+            {filtered.length} עובדים
+          </Badge>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/roster/roles"
+              className="ui-btn ui-btn-sm ui-btn-secondary gap-1.5"
             >
-              <option value="all">הכל</option>
-              {departments.map((id) => (
-                <option key={id} value={id}>
-                  {rosterDepartmentLabel(id)}
-                </option>
-              ))}
-            </select>
+              הסמכות ותפקידים
+              <ArrowLeft className="size-3.5" aria-hidden />
+            </Link>
+            <Link
+              to="/workers?manage=1"
+              className="ui-btn ui-btn-sm ui-btn-secondary gap-1.5"
+            >
+              ניהול עובדי הסידור
+              <ArrowLeft className="size-3.5" aria-hidden />
+            </Link>
           </div>
-          <Link to="/roster/roles" className="ui-btn ui-btn-ghost">
-            הסמכות / תפקידים
-          </Link>
-          <Link to="/workers?manage=1" className="ui-btn ui-btn-ghost">
-            ניהול עובדי הסידור
-          </Link>
+        }
+      />
+
+      <SectionCard
+        title="מאגר עובדים"
+        subtitle="סינון לפי מחלקה, חיפוש חופשי או עובדים שחסרה להם כתובת להסעות"
+      >
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <SegmentedControl
+            size="sm"
+            ariaLabel="סינון לפי מחלקה"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'all', label: 'כל המחלקות', count: items.length },
+              ...departments.map((id) => ({
+                value: id,
+                label: rosterDepartmentLabel(id),
+              })),
+            ]}
+          />
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[210px] flex-1 sm:flex-initial">
+              <Search
+                className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-soft"
+                aria-hidden
+              />
+              <input
+                type="search"
+                className="ui-field !min-h-[36px] ps-8 text-xs"
+                placeholder="חיפוש שם, טלפון, עיר או הסמכה…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            {missingAddressCount > 0 ? (
+              <ToggleChip
+                size="sm"
+                label={`חסרה כתובת (${missingAddressCount})`}
+                checked={onlyMissingAddress}
+                onChange={setOnlyMissingAddress}
+              />
+            ) : null}
+          </div>
         </div>
+
         {loading ? (
-          <p className="text-sm text-ink-soft">טוען ממסדי המחלקות…</p>
-        ) : items.length === 0 ? (
-          <EmptyState
-            title="לא נמצאו עובדים"
-            text="בדקו שמודולי המחלקות פתוחים בארגון ויש עובדים פעילים במסדים שלהם."
+          <SkeletonList rows={6} />
+        ) : filtered.length === 0 ? (
+          <CompactEmpty
+            icon={Users}
+            title="לא נמצאו עובדים תואמים"
+            hint="נסו לשנות מחלקה או לנקות את שדה החיפוש."
           />
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {byModule.map(([mod, list]) => (
-              <div key={mod} className="rounded-xl border border-line/70 p-3">
-                <h3 className="mb-2 font-bold text-ink">
-                  {rosterDepartmentLabel(mod)}
-                  <span className="ms-1 font-normal text-ink-soft">
-                    ({list.length})
-                  </span>
-                </h3>
-                {(catalogByModule[mod] || []).length > 0 ? (
-                  <p className="mb-2 text-[11px] text-ink-soft">
-                    הסמכות מודול:{' '}
-                    {(catalogByModule[mod] || []).join(' · ')}
-                  </p>
-                ) : null}
-                <ul className="space-y-2 text-sm">
-                  {list.map((w) => {
-                    const location = [w.city, w.address]
-                      .filter(Boolean)
-                      .join(' · ')
-                    return (
-                      <li key={`${mod}:${w.id}`}>
+          <div className="-mx-4 overflow-x-auto sm:-mx-6">
+            <table className="ui-table w-full min-w-[640px] border-collapse text-sm">
+              <thead>
+                <tr>
+                  <th className="ps-4 sm:ps-6">עובד</th>
+                  <th>מחלקה</th>
+                  <th>כתובת / עיר</th>
+                  <th>הסמכות</th>
+                  <th className="w-10 pe-4 sm:pe-6" aria-label="פתיחת תיק" />
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((w) => {
+                  const mod = w.sourceModule || 'selectors'
+                  const location = [w.city, w.address].filter(Boolean).join(' · ')
+                  const href = `/roster/workers/${encodeURIComponent(w.id)}?department=${encodeURIComponent(mod)}`
+                  return (
+                    <tr key={`${mod}:${w.id}`}>
+                      <td className="ps-4 sm:ps-6">
                         <Link
-                          to={`/roster/workers/${encodeURIComponent(w.id)}?department=${encodeURIComponent(mod)}`}
-                          className="block rounded-lg border border-line/50 px-2.5 py-1.5 transition hover:border-brand/40 hover:bg-brand/5"
+                          to={href}
+                          className="flex items-center gap-3 group"
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="font-medium text-ink">
-                                {w.fullName}
-                                {w.phone ? (
-                                  <span className="ms-1 text-[11px] font-normal text-ink-soft">
-                                    · {w.phone}
-                                  </span>
-                                ) : null}
-                              </div>
-                              {location ? (
-                                <div className="mt-0.5 flex items-center gap-1 text-[11px] text-ink-soft">
-                                  <MapPin
-                                    className="size-3 shrink-0"
-                                    aria-hidden
-                                  />
-                                  <span className="truncate">{location}</span>
-                                </div>
-                              ) : (
-                                <div className="mt-0.5 text-[11px] text-ink-soft">
-                                  אין כתובת — פתחו תיק להוספה
-                                </div>
-                              )}
-                              {(w.certifications || []).length > 0 ? (
-                                <div className="mt-1 flex flex-wrap gap-1">
-                                  {(w.certifications || []).map((cert) => (
-                                    <span
-                                      key={cert}
-                                      className="rounded-md bg-surface px-1.5 py-0.5 text-[11px] text-ink-soft"
-                                    >
-                                      {cert}
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : (
-                                <div className="mt-0.5 text-[11px] text-ink-soft">
-                                  אין הסמכות
-                                </div>
-                              )}
+                          <AvatarInitials name={w.fullName} size="sm" />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 font-semibold text-ink group-hover:text-brand">
+                              <span className="truncate">{w.fullName}</span>
+                              {!location ? (
+                                <span
+                                  className="inline-block size-2 shrink-0 rounded-full bg-warn"
+                                  title="אין כתובת — פתחו תיק להוספה"
+                                  aria-label="חסרה כתובת"
+                                />
+                              ) : null}
                             </div>
-                            <ChevronLeft
-                              className="mt-0.5 size-4 shrink-0 text-ink-soft"
-                              aria-hidden
-                            />
+                            {w.phone ? (
+                              <div className="text-xs text-ink-soft">
+                                <Ltr>{w.phone}</Ltr>
+                              </div>
+                            ) : null}
                           </div>
                         </Link>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-            ))}
+                      </td>
+                      <td>
+                        <Badge tone="neutral">
+                          {rosterDepartmentLabel(mod)}
+                        </Badge>
+                      </td>
+                      <td>
+                        {location ? (
+                          <span className="inline-flex items-center gap-1 text-xs text-ink">
+                            <MapPin className="size-3.5 shrink-0 text-ink-soft" aria-hidden />
+                            <span className="max-w-[200px] truncate">{location}</span>
+                          </span>
+                        ) : (
+                          <span
+                            className="text-xs text-ink-soft"
+                            title="אין כתובת — פתחו תיק להוספה"
+                          >
+                            —
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        {(w.certifications || []).length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {(w.certifications || []).slice(0, 3).map((cert) => (
+                              <span
+                                key={cert}
+                                className="rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-soft"
+                              >
+                                {cert}
+                              </span>
+                            ))}
+                            {(w.certifications || []).length > 3 ? (
+                              <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand">
+                                +{(w.certifications || []).length - 3}
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-ink-soft">—</span>
+                        )}
+                      </td>
+                      <td className="pe-4 text-end sm:pe-6">
+                        <Link
+                          to={href}
+                          aria-label={`פתיחת תיק ${w.fullName}`}
+                          className="inline-flex size-8 items-center justify-center rounded-lg text-ink-soft transition hover:bg-surface hover:text-brand"
+                        >
+                          <ChevronLeft className="size-4" aria-hidden />
+                        </Link>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </SectionCard>

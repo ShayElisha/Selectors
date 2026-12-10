@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Copy, Download, Mail, Printer } from 'lucide-react'
+import {
+  Bus,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+  Mail,
+  MapPin,
+  Printer,
+  Send,
+} from 'lucide-react'
 import {
   fetchRosterShuttlesRemote,
   sendRosterShuttlesEmailRemote,
@@ -7,7 +17,14 @@ import {
   type ShuttleCityGroup,
 } from '../api'
 import { useApp } from '../context/AppContext'
-import { EmptyState, FieldLabel, SectionCard } from '../components/ui'
+import {
+  AvatarInitials,
+  Badge,
+  CompactEmpty,
+  PageHeader,
+  SkeletonList,
+} from '../components/DesignSystem'
+import { FieldLabel, Ltr, SectionCard } from '../components/ui'
 import { defaultShiftModels, resolveShiftModels } from '../lib/shiftModels'
 import {
   enabledRosterDepartments,
@@ -29,13 +46,15 @@ export function RosterShuttlesPage() {
   const [groups, setGroups] = useState<ShuttleCityGroup[]>([])
   const [totalWorkers, setTotalWorkers] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [emailOpen, setEmailOpen] = useState(false)
   const [emailTo, setEmailTo] = useState('')
   const [emailNote, setEmailNote] = useState('')
   const [sending, setSending] = useState(false)
+  const [collapsedCities, setCollapsedCities] = useState<Record<string, boolean>>({})
 
   const shiftModels = useMemo(() => {
     if (department === 'all') {
-      return defaultShiftModels('rostering')
+      return resolveShiftModels(data.shiftModels, 'rostering')
     }
     return department === module
       ? resolveShiftModels(data.shiftModels, module)
@@ -134,6 +153,7 @@ export function RosterShuttlesPage() {
       })
       notify.success(`רשימת ההסעות נשלחה אל ${emailTo.trim()}`)
       setEmailNote('')
+      setEmailOpen(false)
     } catch (e) {
       notify.error(e instanceof Error ? e.message : 'שליחת המייל נכשלה')
     } finally {
@@ -141,44 +161,75 @@ export function RosterShuttlesPage() {
     }
   }
 
+  const toggleCity = (city: string) =>
+    setCollapsedCities((prev) => ({ ...prev, [city]: !prev[city] }))
+
+  const sendDisabledReason =
+    totalWorkers === 0
+      ? 'אין נוסעים ברשימה לתאריך שנבחר'
+      : !emailTo.trim()
+        ? 'יש להזין כתובת מייל יעד'
+        : undefined
+
   return (
-    <div className="space-y-4">
-      <SectionCard
+    <div className="space-y-6">
+      <PageHeader
         title="רשימת הסעות לפי ערים"
-        subtitle="בחרו תאריך ומשמרת (נוכחית או עתידית) — המערכת מקבצת את העובדים לטבלאות לפי עיר לשליחה לחברת ההסעות"
+        description="קיבוץ אוטומטי של עובדים משובצים לפי עיר וכתובת לשליחה לחברת ההסעות"
+        badge={
+          <Badge tone={totalWorkers > 0 ? 'brand' : 'neutral'} icon={Bus}>
+            {totalWorkers} נוסעים
+          </Badge>
+        }
         actions={
-          <div className="flex flex-wrap gap-2 no-print">
+          <div className="inline-flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-card p-1 shadow-[var(--shadow-sm)] no-print">
             <button
               type="button"
-              className="ui-btn ui-btn-ghost"
+              className="ui-btn ui-btn-sm ui-btn-ghost gap-1.5"
               disabled={totalWorkers === 0}
               onClick={() => void copyForWhatsapp()}
             >
-              <Copy className="size-4" aria-hidden />
-              העתקה לשליחה
+              <Copy className="size-3.5" aria-hidden />
+              העתקה
             </button>
             <button
               type="button"
-              className="ui-btn ui-btn-ghost"
+              className="ui-btn ui-btn-sm ui-btn-ghost gap-1.5"
               disabled={totalWorkers === 0}
               onClick={exportCsv}
             >
-              <Download className="size-4" aria-hidden />
-              ייצוא CSV
+              <Download className="size-3.5" aria-hidden />
+              CSV
             </button>
             <button
               type="button"
-              className="ui-btn ui-btn-ghost"
+              className="ui-btn ui-btn-sm ui-btn-ghost gap-1.5"
               disabled={totalWorkers === 0}
               onClick={() => window.print()}
             >
-              <Printer className="size-4" aria-hidden />
-              הדפסה / PDF
+              <Printer className="size-3.5" aria-hidden />
+              PDF / הדפסה
+            </button>
+            <button
+              type="button"
+              className={`ui-btn ui-btn-sm gap-1.5 ${
+                emailOpen ? 'ui-btn-primary' : 'ui-btn-secondary'
+              }`}
+              onClick={() => setEmailOpen((v) => !v)}
+            >
+              <Mail className="size-3.5" aria-hidden />
+              שליחה במייל
             </button>
           </div>
         }
+      />
+
+      <SectionCard
+        title="סינון רשימה"
+        subtitle="בחרו תאריך, מחלקה ומשמרת"
+        className="no-print"
       >
-        <div className="grid gap-3 sm:grid-cols-3 no-print">
+        <div className="grid gap-3 sm:grid-cols-3">
           <div>
             <FieldLabel htmlFor="sh-date">תאריך</FieldLabel>
             <input
@@ -225,85 +276,141 @@ export function RosterShuttlesPage() {
           </div>
         </div>
 
-        <div className="mt-4 rounded-xl border border-line/70 bg-surface/50 p-3 no-print">
-          <div className="mb-2 text-xs font-semibold text-ink">
-            שליחה ישירה במייל לחברת ההסעות
+        {emailOpen ? (
+          <div className="mt-4 rounded-xl border border-line bg-surface/50 p-4 ui-page-enter">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                <Mail className="size-4 text-brand" aria-hidden />
+                שליחה ישירה במייל לחברת ההסעות
+              </div>
+              {totalWorkers === 0 ? (
+                <Badge tone="warn">0 נוסעים — השליחה חסומה</Badge>
+              ) : null}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+              <div>
+                <FieldLabel htmlFor="sh-mail-to">מייל יעד</FieldLabel>
+                <input
+                  id="sh-mail-to"
+                  type="email"
+                  className="ui-field"
+                  placeholder="shuttles@company.co.il"
+                  value={emailTo}
+                  onChange={(e) => setEmailTo(e.target.value)}
+                />
+              </div>
+              <div>
+                <FieldLabel htmlFor="sh-mail-note">הערה לחברה</FieldLabel>
+                <input
+                  id="sh-mail-note"
+                  type="text"
+                  className="ui-field"
+                  placeholder="שעת איסוף / דגשים"
+                  value={emailNote}
+                  onChange={(e) => setEmailNote(e.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="ui-btn ui-btn-primary gap-1.5"
+                title={sendDisabledReason}
+                disabled={sending || totalWorkers === 0 || !emailTo.trim()}
+                onClick={() => void sendEmail()}
+              >
+                <Send className="size-3.5" aria-hidden />
+                {sending ? 'שולח…' : 'שליחה במייל'}
+              </button>
+            </div>
           </div>
-          <div className="grid gap-2 sm:grid-cols-3">
-            <input
-              type="email"
-              className="ui-field"
-              placeholder="מייל חברת ההסעות (למשל shuttles@company.co.il)"
-              value={emailTo}
-              onChange={(e) => setEmailTo(e.target.value)}
-            />
-            <input
-              type="text"
-              className="ui-field"
-              placeholder="הערה לחברה (שעת איסוף / דגשים)"
-              value={emailNote}
-              onChange={(e) => setEmailNote(e.target.value)}
-            />
-            <button
-              type="button"
-              className="ui-btn ui-btn-primary"
-              disabled={sending || totalWorkers === 0 || !emailTo.trim()}
-              onClick={() => void sendEmail()}
-            >
-              <Mail className="size-4" aria-hidden />
-              {sending ? 'שולח…' : `שלח רשימה (${totalWorkers} נוסעים)`}
-            </button>
-          </div>
-        </div>
+        ) : null}
       </SectionCard>
 
       {loading ? (
-        <SectionCard title="טוען…">
-          <p className="text-sm text-ink-soft">מחשב רשימת הסעות לפי ערים…</p>
+        <SectionCard title="טוען רשימת הסעות…">
+          <SkeletonList rows={4} />
         </SectionCard>
       ) : groups.length === 0 ? (
-        <SectionCard title="אין נוסעים משובצים">
-          <EmptyState
-            title="לא נמצאו עובדים משובצים לתאריך זה"
-            text="בחרו תאריך או משמרת שבהם קיים סידור עבודה."
+        <SectionCard title={`נוסעים לתאריך ${date}`}>
+          <CompactEmpty
+            icon={Bus}
+            title="אין עובדים משובצים להסעות בתאריך זה"
+            hint="שנו תאריך, מחלקה או משמרת — או ודאו שהסידור פורסם לתקופה."
           />
         </SectionCard>
       ) : (
-        groups.map((group) => (
-          <SectionCard
-            key={group.city}
-            title={`${group.city} (${group.workers.length})`}
-          >
-            <div className="overflow-x-auto">
-              <table className="w-full text-start text-sm">
-                <thead>
-                  <tr className="border-b border-line/70 text-xs text-ink-soft">
-                    <th className="px-3 py-2 text-start">שם עובד</th>
-                    <th className="px-3 py-2 text-start">טלפון</th>
-                    <th className="px-3 py-2 text-start">כתובת</th>
-                    <th className="px-3 py-2 text-start">דירה</th>
-                    <th className="px-3 py-2 text-start">מחלקה</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line/50">
-                  {group.workers.map((w) => (
-                    <tr key={`${w.workerId}:${w.shiftModelId}`}>
-                      <td className="px-3 py-2 font-medium text-ink">{w.fullName}</td>
-                      <td className="px-3 py-2 text-ink-soft">{w.phone || '—'}</td>
-                      <td className="px-3 py-2 text-ink-soft">{w.address || '—'}</td>
-                      <td className="px-3 py-2 text-ink-soft">{w.apartment || '—'}</td>
-                      <td className="px-3 py-2 text-ink-soft">
-                        {w.department === 'all'
-                          ? '—'
-                          : rosterDepartmentLabel(w.department)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </SectionCard>
-        ))
+        <div className="space-y-4">
+          {groups.map((group) => {
+            const collapsed = Boolean(collapsedCities[group.city])
+            return (
+              <section
+                key={group.city}
+                className="overflow-hidden rounded-2xl border border-line bg-card shadow-[var(--shadow-panel)]"
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleCity(group.city)}
+                  className="flex w-full items-center justify-between gap-3 px-5 py-4 text-start transition hover:bg-surface/50"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex size-8 items-center justify-center rounded-lg bg-brand-soft text-brand">
+                      <MapPin className="size-4" aria-hidden />
+                    </span>
+                    <span className="font-display text-base font-bold text-ink">
+                      {group.city}
+                    </span>
+                    <Badge tone="brand">{group.workers.length} נוסעים</Badge>
+                  </div>
+                  {collapsed ? (
+                    <ChevronDown className="size-4 text-ink-soft no-print" aria-hidden />
+                  ) : (
+                    <ChevronUp className="size-4 text-ink-soft no-print" aria-hidden />
+                  )}
+                </button>
+                {!collapsed ? (
+                  <div className="overflow-x-auto border-t border-line">
+                    <table className="ui-table w-full min-w-[540px] border-collapse text-sm">
+                      <thead>
+                        <tr>
+                          <th className="ps-5">עובד</th>
+                          <th>טלפון</th>
+                          <th>כתובת</th>
+                          <th className="pe-5">מחלקה · משמרת</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {group.workers.map((w) => (
+                          <tr key={`${w.workerId}-${w.shiftModelId}`}>
+                            <td className="ps-5">
+                              <div className="flex items-center gap-2.5">
+                                <AvatarInitials name={w.fullName} size="sm" />
+                                <span className="font-semibold text-ink">
+                                  {w.fullName}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="text-ink-soft">
+                              <Ltr>{w.phone || '—'}</Ltr>
+                            </td>
+                            <td className="text-ink">
+                              {w.address || 'ללא כתובת'}
+                              {w.apartment ? ` · דירה ${w.apartment}` : ''}
+                            </td>
+                            <td className="pe-5 text-xs text-ink-soft">
+                              {w.department !== 'all'
+                                ? rosterDepartmentLabel(w.department)
+                                : ''}{' '}
+                              · {w.shiftModelId}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : null}
+              </section>
+            )
+          })}
+        </div>
       )}
     </div>
   )
