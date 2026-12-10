@@ -1038,12 +1038,16 @@ export function RosterBoardPage() {
                                 debugId={worker.rawId}
                                 hoursBadge={
                                   row.overrideStartTime && row.overrideEndTime
-                                    ? `${row.overrideStartTime}–${row.overrideEndTime}`
+                                    ? `מיוחדת · ${row.overrideStartTime}–${row.overrideEndTime}`
                                     : row.overrideEndTime
-                                      ? `עד ${row.overrideEndTime}`
+                                      ? `מיוחדת · עד ${row.overrideEndTime}`
                                       : row.overrideStartTime
-                                        ? `מ-${row.overrideStartTime}`
-                                        : undefined
+                                        ? `מיוחדת · מ-${row.overrideStartTime}`
+                                        : model.id === 'morning' ||
+                                            model.id === 'afternoon' ||
+                                            model.id === 'night'
+                                          ? `רגילה · ${model.name}`
+                                          : `מיוחדת · ${model.name}`
                                 }
                                 locked={chipLocked}
                                 disabled={readOnly || busy}

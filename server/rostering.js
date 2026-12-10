@@ -367,6 +367,17 @@ export async function listRosterPoolWorkers(scope, query = {}) {
     /** @type {Record<string, string[]>} */
     const certificationsByModule = {}
     let shiftModels = []
+    try {
+      const rosteringState = await readState({
+        orgId: scope.orgId,
+        module: 'rostering',
+      })
+      if (Array.isArray(rosteringState?.shiftModels) && rosteringState.shiftModels.length > 0) {
+        shiftModels = rosteringState.shiftModels
+      }
+    } catch {
+      // fall back to department shiftModels below
+    }
 
     for (const mod of modules) {
       if (!enabled[mod] && mod !== requested) continue
@@ -377,7 +388,7 @@ export async function listRosterPoolWorkers(scope, query = {}) {
         console.error(`[rostering] failed reading workers from ${mod}`, err)
         continue
       }
-      if (modules.length === 1 || requested) {
+      if (shiftModels.length === 0 && (modules.length === 1 || requested)) {
         shiftModels = Array.isArray(state.shiftModels) ? state.shiftModels : []
       }
       const moduleCerts = new Set()
