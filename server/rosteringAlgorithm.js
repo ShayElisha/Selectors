@@ -250,7 +250,7 @@ export function generateRoster(input) {
   const allowContiguousOvertime = params.allowContiguousOvertime !== false
   const maxDailyHours = Math.max(
     4,
-    Math.min(24, Number(params.maxDailyHours) || 12),
+    Math.min(24, Number(params.maxDailyHours) || 13),
   )
   const maxConsecutiveDays = Math.max(
     1,
@@ -771,6 +771,39 @@ export function generateRoster(input) {
     fillPass(phase)
     repairStuckSlots(phase)
     if (slots.every((s) => s.open <= 0)) break
+  }
+
+  // Shortage-fill pass using special/overlapping shift models (e.g. "משמרת ב קצר"
+  // 14:30-18:30 extending morning workers, or "משמרת ב הפוך" 18:30-21:30 extending
+  // night workers) whenever a regular shift still has unfilled slots.
+  const specialModels = models.filter((m) => Boolean(m.isSpecial))
+  if (specialModels.length > 0 && allowContiguousOvertime) {
+    const specialPhase = {
+      maxShiftsPerWeek: relaxedWeekly,
+      minRestHours: 0,
+      requireRoles: false,
+      allowPreferOff: true,
+    }
+    for (const slot of slots) {
+      if (slot.model.isSpecial || slot.open <= 0) continue
+      const slotSpan = shiftSpan(slot.model)
+      const overlappingSpecials = specialModels.filter((sm) => {
+        const smSpan = shiftSpan(sm)
+        return Math.min(slotSpan.end, smSpan.end) > Math.max(slotSpan.start, smSpan.start)
+      })
+      for (const sm of overlappingSpecials) {
+        const specialSlot = slots.find(
+          (s) => s.date === slot.date && s.model.id === sm.id,
+        )
+        if (!specialSlot) continue
+        const want = Math.max(0, slot.open - specialSlot.filled.length)
+        for (let i = 0; i < want; i += 1) {
+          const candidates = candidatesFor(specialSlot, specialPhase)
+          if (candidates.length === 0) break
+          placeOne(specialSlot, candidates[0])
+        }
+      }
+    }
   }
 
   const warnings = []
