@@ -2219,6 +2219,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const path = location.pathname.replace(/\/+$/, '') || '/'
     const isPublic =
+      path === '/' ||
+      path === '/welcome' ||
       path === '/login' ||
       path === '/privacy' ||
       path === '/register' ||
@@ -2232,7 +2234,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       path.startsWith('/portal/')
     if (!isPublic && !isAppPath(path) && !isWorkerPath) return
     if (!user && !isPublic) {
-      navigate('/login', { replace: true })
+      navigate('/', { replace: true })
     }
     if (
       user?.role === 'super_admin' &&
