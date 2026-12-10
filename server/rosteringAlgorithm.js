@@ -39,9 +39,8 @@ function shiftSpan(model) {
 
 function weekKey(isoDate) {
   const d = new Date(`${isoDate}T12:00:00`)
-  const day = d.getDay()
-  const diff = day === 0 ? -6 : 1 - day
-  d.setDate(d.getDate() + diff)
+  // Israeli work week: Sunday (0) through Saturday (6).
+  d.setDate(d.getDate() - d.getDay())
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const dd = String(d.getDate()).padStart(2, '0')
@@ -581,7 +580,7 @@ export function generateRoster(input) {
     if (avail.mustOff) return false
     if (!opts.allowPreferOff && avail.preferOff && !avail.mustWork) return false
     const week = weekCount.get(`${worker.id}::${weekKey(slot.date)}`) || 0
-    if (!dayCheck.isExtension && week >= opts.maxShiftsPerWeek) return false
+    if (week >= opts.maxShiftsPerWeek) return false
     const span = shiftSpan(slot.model)
     const dayBase = dates.indexOf(slot.date) * 24 * 60
     const startAbs = dayBase + span.start
