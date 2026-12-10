@@ -354,13 +354,17 @@ export function generateRoster(input) {
   }
 
   const extensionCount = new Map()
+  const bumpExtWeek = (workerId, date, delta) => {
+    const key = `${workerId}::${weekKey(date)}`
+    extensionCount.set(key, Math.max(0, (extensionCount.get(key) || 0) + delta))
+  }
 
   const applyPlace = (workerId, slot, assignment) => {
     const alreadyWorkingToday = workerBusyOnDate(workerId, slot.date)
     slot.filled.push(assignment)
     loadCount.set(workerId, (loadCount.get(workerId) || 0) + 1)
     if (alreadyWorkingToday) {
-      extensionCount.set(workerId, (extensionCount.get(workerId) || 0) + 1)
+      bumpExtWeek(workerId, slot.date, 1)
     } else {
       bumpWeek(workerId, slot.date, 1)
     }
@@ -389,10 +393,7 @@ export function generateRoster(input) {
     const [removed] = slot.filled.splice(idx, 1)
     loadCount.set(workerId, Math.max(0, (loadCount.get(workerId) || 0) - 1))
     if (workerBusyOnDate(workerId, slot.date)) {
-      extensionCount.set(
-        workerId,
-        Math.max(0, (extensionCount.get(workerId) || 0) - 1),
-      )
+      bumpExtWeek(workerId, slot.date, -1)
     } else {
       bumpWeek(workerId, slot.date, -1)
     }
@@ -599,18 +600,9 @@ export function generateRoster(input) {
     const week = weekCount.get(`${worker.id}::${weekKey(slot.date)}`) || 0
     if (!dayCheck.isExtension && week >= opts.maxShiftsPerWeek) return false
     if (dayCheck.isExtension) {
-      // Anti-burnout: cap same-day extensions to at most 2 per worker and never
-      // on two consecutive days.
-      if ((extensionCount.get(worker.id) || 0) >= 2) return false
-      const dIdx = dates.indexOf(slot.date)
-      if (
-        (dIdx > 0 && workerModelsOnDate(worker.id, dates[dIdx - 1]).length > 1) ||
-        (dIdx >= 0 &&
-          dIdx + 1 < dates.length &&
-          workerModelsOnDate(worker.id, dates[dIdx + 1]).length > 1)
-      ) {
-        return false
-      }
+      // Hard weekly cap: at most 4 long/extended shifts per worker per week.
+      const extWeek = extensionCount.get(`${worker.id}::${weekKey(slot.date)}`) || 0
+      if (extWeek >= 4) return false
     }
     const span = shiftSpan(slot.model)
     const dayBase = dates.indexOf(slot.date) * 24 * 60
@@ -659,14 +651,15 @@ export function generateRoster(input) {
     if (avail.preferOn) s += preferenceWeight * 2
     if (avail.preferOff) s -= preferenceWeight * 3
     const existingSameDay = workerModelsOnDate(worker.id, slot.date)
+    const extWeek = extensionCount.get(`${worker.id}::${weekKey(slot.date)}`) || 0
     if (existingSameDay.length > 0) {
       const span = shiftSpan(slot.model)
       const dur = span.end - span.start
       // Short/special extension shifts prefer workers continuing from the adjacent shift;
       // spread extensions evenly across workers to prevent burnout.
-      s += (dur <= 360 ? 6 : -4) - 8 * (extensionCount.get(worker.id) || 0)
+      s += (dur <= 360 ? 6 : -4) - 8 * extWeek
     } else if (slot.model.isSpecial) {
-      s -= 4 * (extensionCount.get(worker.id) || 0)
+      s -= 4 * extWeek
     }
     const unmet = unmetRoleNeeds(slot.filled, slot.requiredRoles, workersById)
     for (const role of unmet) {
