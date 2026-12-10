@@ -360,4 +360,55 @@ describe('generateRoster', () => {
     })
     expect(result.assignments.length).toBe(6)
   })
+
+  it('reduces regular shift filling when overlapping special shifts already cover slots', () => {
+    const workers = Array.from({ length: 6 }, (_, i) => ({
+      id: `w${i + 1}`,
+      fullName: `עובד ${i + 1}`,
+      status: 'active',
+    }))
+    const result = generateRoster({
+      fromDate: '2026-12-17',
+      toDate: '2026-12-17',
+      workers,
+      shiftModels: [
+        { id: 'afternoon', name: 'צהריים', startMinutes: 870, endMinutes: 1290, order: 0 },
+        { id: 'b_short', name: 'משמרת ב קצר', startMinutes: 870, endMinutes: 1110, isSpecial: true, order: 1 },
+      ],
+      coverageRules: [
+        { weekdays: [4], shiftModelId: 'afternoon', requiredCount: 4 },
+        { weekdays: [4], shiftModelId: 'b_short', requiredCount: 2 },
+      ],
+      availability: [],
+    })
+    const afternoonCount = result.assignments.filter((a) => a.shiftModelId === 'afternoon').length
+    const specialCount = result.assignments.filter((a) => a.shiftModelId === 'b_short').length
+    expect(specialCount).toBe(2)
+    expect(afternoonCount).toBe(2)
+    expect(result.report.warnings.length).toBe(0)
+  })
+
+  it('staggers rest days across the week and does not abort fillPass on a single stuck slot', () => {
+    const workers = Array.from({ length: 7 }, (_, i) => ({
+      id: `w${i + 1}`,
+      fullName: `עובד ${i + 1}`,
+      status: 'active',
+    }))
+    const result = generateRoster({
+      fromDate: '2026-12-13',
+      toDate: '2026-12-19', // 7 days (Sun–Sat)
+      workers,
+      shiftModels: [
+        { id: 'morning', name: 'בוקר', startMinutes: 360, endMinutes: 870, order: 0 },
+      ],
+      coverageRules: [
+        { weekdays: [0, 1, 2, 3, 4, 5, 6], shiftModelId: 'morning', requiredCount: 6 },
+      ],
+      availability: [],
+      params: { maxShiftsPerWeek: 6, maxConsecutiveDays: 6, minRestHours: 8 },
+    })
+    // 7 workers × 6 shifts/week = 42 total shifts = 6 per day across ALL 7 days with 0 missing!
+    expect(result.assignments.length).toBe(42)
+    expect(result.report.warnings.length).toBe(0)
+  })
 })

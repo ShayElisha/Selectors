@@ -456,6 +456,11 @@ export function generateRoster(input) {
       })
     }
   }
+  for (const slot of slots) {
+    slot.open = slotOpen(slot)
+  }
+
+  const workerIndexById = new Map(workers.map((w, i) => [w.id, i]))
 
   function filledHas(filled, workerId) {
     return filled.some((row) => row.workerId === workerId)
@@ -637,6 +642,13 @@ export function generateRoster(input) {
     }
     const weekend = [5, 6].includes(weekdaySun0(slot.date))
     if (weekend) s -= 0.4 * (loadCount.get(worker.id) || 0)
+    // Stagger each worker's preferred day off across the 7 days of the week so
+    // everyone does not exhaust their weekly/consecutive limit on the same day
+    // (e.g. leaving Friday/Saturday understaffed).
+    const wIdx = workerIndexById.get(worker.id) ?? 0
+    if (!avail.mustWork && weekdaySun0(slot.date) === wIdx % 7) {
+      s -= 6
+    }
     return s
   }
 
@@ -649,22 +661,32 @@ export function generateRoster(input) {
 
   function pickNextOpenSlot(opts) {
     let best = null
+    let bestSpecial = false
     let bestCand = Infinity
     let bestOpen = -1
     for (const slot of slots) {
       if (slot.open <= 0) continue
       const n = candidatesFor(slot, opts).length
+      if (n === 0) continue
+      const isSp = Boolean(slot.model.isSpecial)
+      // Fill planned special shifts first so their coverage immediately reduces
+      // the remaining open demand on overlapping regular shifts.
+      const betterSpecial = isSp && !bestSpecial
+      const sameSpecial = isSp === bestSpecial
       if (
-        n < bestCand ||
-        (n === bestCand && slot.open > bestOpen) ||
-        (n === bestCand &&
-          slot.open === bestOpen &&
-          best &&
-          (slot.date < best.date ||
-            (slot.date === best.date &&
-              (slot.model.order ?? 0) < (best.model.order ?? 0))))
+        !best ||
+        betterSpecial ||
+        (sameSpecial &&
+          (n < bestCand ||
+            (n === bestCand && slot.open > bestOpen) ||
+            (n === bestCand &&
+              slot.open === bestOpen &&
+              (slot.date < best.date ||
+                (slot.date === best.date &&
+                  (slot.model.order ?? 0) < (best.model.order ?? 0))))))
       ) {
         best = slot
+        bestSpecial = isSp
         bestCand = n
         bestOpen = slot.open
       }
