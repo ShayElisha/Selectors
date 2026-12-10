@@ -1071,8 +1071,16 @@ function solveSingleRun(input, seed, recentStats) {
         const sortedSpecials = [...entry.overlappingSpecials].sort(
           (a, b) => a.filled.length - b.filled.length,
         )
+        const maxForRegular = Math.max(
+          0,
+          (entry.slot.targetCount ?? entry.slot.requiredCount) -
+            entry.slot.filled.length,
+        )
         for (const specialSlot of sortedSpecials) {
           if (entry.slot.open <= 0) break
+          // Never overstaff the special shift's own time window beyond the
+          // regular shift's remaining need (regular.filled + special.filled <= target).
+          if (specialSlot.filled.length >= maxForRegular) continue
           const candidates = candidatesFor(specialSlot, specialPhase)
           if (candidates.length === 0) continue
           placeOne(specialSlot, candidates[0])
