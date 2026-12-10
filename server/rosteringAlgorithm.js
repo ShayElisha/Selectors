@@ -314,8 +314,42 @@ export function generateRoster(input) {
     weekCount.set(key, (weekCount.get(key) || 0) + delta)
   }
 
+  const specialModels = models.filter((m) => Boolean(m.isSpecial))
+
+  function specialCoverageForRegularSlot(slot) {
+    if (slot.model.isSpecial || specialModels.length === 0) return 0
+    const slotSpan = shiftSpan(slot.model)
+    const overlappingCounts = specialModels
+      .filter((sm) => {
+        const smSpan = shiftSpan(sm)
+        return (
+          Math.min(slotSpan.end, smSpan.end) >
+          Math.max(slotSpan.start, smSpan.start)
+        )
+      })
+      .map((sm) => {
+        const sp = slots.find((s) => s.date === slot.date && s.model.id === sm.id)
+        return sp ? sp.filled.length : 0
+      })
+      .filter((c) => c > 0)
+    if (overlappingCounts.length === 0) return 0
+    return Math.min(...overlappingCounts)
+  }
+
   const slotOpen = (slot) =>
-    Math.max(0, (slot.targetCount ?? slot.requiredCount) - slot.filled.length)
+    Math.max(
+      0,
+      (slot.targetCount ?? slot.requiredCount) -
+        (slot.filled.length + specialCoverageForRegularSlot(slot)),
+    )
+
+  const refreshSameDateRegularOpen = (date) => {
+    for (const s of slots) {
+      if (s.date === date && !s.model.isSpecial) {
+        s.open = slotOpen(s)
+      }
+    }
+  }
 
   const applyPlace = (workerId, slot, assignment) => {
     slot.filled.push(assignment)
@@ -335,6 +369,7 @@ export function generateRoster(input) {
       nightStreak.set(workerId, 0)
     }
     slot.open = slotOpen(slot)
+    if (slot.model.isSpecial) refreshSameDateRegularOpen(slot.date)
   }
 
   const removeUnlocked = (slot, workerId) => {
@@ -348,6 +383,7 @@ export function generateRoster(input) {
     // Rebuild lastEnd / night streak for this worker from remaining assignments.
     rebuildWorkerTimeline(workerId)
     slot.open = slotOpen(slot)
+    if (slot.model.isSpecial) refreshSameDateRegularOpen(slot.date)
     return removed
   }
 
@@ -796,7 +832,6 @@ export function generateRoster(input) {
   // Shortage-fill pass using special/overlapping shift models (e.g. "משמרת ב קצר"
   // 14:30-18:30 extending morning workers, or "משמרת ב הפוך" 18:30-21:30 extending
   // night workers) whenever a regular shift still has unfilled slots.
-  const specialModels = models.filter((m) => Boolean(m.isSpecial))
   if (specialModels.length > 0 && allowContiguousOvertime) {
     const specialPhase = {
       maxShiftsPerWeek: relaxedWeekly,
@@ -811,12 +846,13 @@ export function generateRoster(input) {
         const smSpan = shiftSpan(sm)
         return Math.min(slotSpan.end, smSpan.end) > Math.max(slotSpan.start, smSpan.start)
       })
+      const targetExtra = slot.open + specialCoverageForRegularSlot(slot)
       for (const sm of overlappingSpecials) {
         const specialSlot = slots.find(
           (s) => s.date === slot.date && s.model.id === sm.id,
         )
         if (!specialSlot) continue
-        const want = Math.max(0, slot.open - specialSlot.filled.length)
+        const want = Math.max(0, targetExtra - specialSlot.filled.length)
         for (let i = 0; i < want; i += 1) {
           const candidates = candidatesFor(specialSlot, specialPhase)
           if (candidates.length === 0) break
@@ -829,26 +865,7 @@ export function generateRoster(input) {
   // Compute effective filled count per regular slot (including overlapping special
   // shift extensions that cover shortages on the same date).
   function effectiveFilledForSlot(slot) {
-    const base = slot.filled.length
-    if (slot.model.isSpecial || specialModels.length === 0) return base
-    const slotSpan = shiftSpan(slot.model)
-    const overlappingCounts = specialModels
-      .filter((sm) => {
-        const smSpan = shiftSpan(sm)
-        return (
-          Math.min(slotSpan.end, smSpan.end) >
-          Math.max(slotSpan.start, smSpan.start)
-        )
-      })
-      .map((sm) => {
-        const sp = slots.find((s) => s.date === slot.date && s.model.id === sm.id)
-        return sp ? sp.filled.length : 0
-      })
-      .filter((c) => c > 0)
-    if (overlappingCounts.length === 0) return base
-    // Full-shift equivalent coverage from overlapping special shifts
-    const extra = Math.min(...overlappingCounts)
-    return base + extra
+    return slot.filled.length + specialCoverageForRegularSlot(slot)
   }
 
   const warnings = []
