@@ -33,6 +33,7 @@ import { WorkerWindowsPage } from './pages/WorkerWindowsPage'
 import { CustomsBrokersPage } from './pages/CustomsBrokersPage'
 import { OrgSettingsPage } from './pages/OrgSettingsPage'
 import { LoginPage } from './pages/LoginPage'
+import { LandingPage } from './pages/LandingPage'
 import { PrivacyPage } from './pages/PrivacyPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { SuperAdminPage } from './pages/SuperAdminPage'
@@ -206,7 +207,10 @@ function ProtectedShell() {
     }
     return <NotFoundPage standalone />
   }
-  if (!user) return <Navigate to="/login" replace />
+  if (!user) {
+    if (path === '/') return <LandingPage />
+    return <Navigate to="/" replace />
+  }
   if (user.role === 'super_admin') return <Navigate to="/admin" replace />
   if (user.role === 'worker') {
     return <Navigate to={workerPortalHomePath(user.module)} replace />
@@ -287,6 +291,7 @@ export default function App() {
         <ErrorReporter />
         <ErrorBoundary>
           <Routes>
+            <Route path="/welcome" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/admin" element={<SuperAdminPage />} />
