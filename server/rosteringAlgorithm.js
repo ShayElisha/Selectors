@@ -434,11 +434,18 @@ export function generateRoster(input) {
     }
   }
 
-  // Seed counters from locked rows
+  // Seed counters from locked rows (same-day extensions count as 1 work day + 1 extension).
+  const seededDays = new Set()
   for (const [, rows] of bySlot) {
     for (const row of rows) {
       loadCount.set(row.workerId, (loadCount.get(row.workerId) || 0) + 1)
-      bumpWeek(row.workerId, row.date, 1)
+      const dayKey = `${row.workerId}::${row.date}`
+      if (seededDays.has(dayKey)) {
+        bumpExtWeek(row.workerId, row.date, 1)
+      } else {
+        seededDays.add(dayKey)
+        bumpWeek(row.workerId, row.date, 1)
+      }
     }
   }
   for (const w of workers) rebuildWorkerTimeline(w.id)

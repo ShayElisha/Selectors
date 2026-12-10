@@ -411,4 +411,47 @@ describe('generateRoster', () => {
     expect(result.assignments.length).toBe(42)
     expect(result.report.warnings.length).toBe(0)
   })
+
+  it('never exceeds maxShiftsPerWeek distinct work days even with special-shift extensions', () => {
+    const workers = Array.from({ length: 22 }, (_, i) => ({
+      id: `w${i + 1}`,
+      fullName: `עובד ${i + 1}`,
+      status: 'active',
+    }))
+    const result = generateRoster({
+      fromDate: '2026-12-13',
+      toDate: '2026-12-19', // Sun–Sat Israeli week
+      workers,
+      shiftModels: [
+        { id: 'morning', name: 'בוקר', startMinutes: 360, endMinutes: 870, order: 0 },
+        { id: 'afternoon', name: 'צהריים', startMinutes: 870, endMinutes: 1290, order: 1 },
+        { id: 'night', name: 'לילה', startMinutes: 1290, endMinutes: 360, order: 2 },
+        { id: 'b_short', name: 'משמרת ב קצר', startMinutes: 870, endMinutes: 1110, isSpecial: true, order: 3 },
+      ],
+      coverageRules: [
+        { weekdays: [0, 1, 2, 3, 4, 5, 6], shiftModelId: 'morning', requiredCount: 10 },
+        { weekdays: [0, 1, 2, 3, 4, 5, 6], shiftModelId: 'afternoon', requiredCount: 10 },
+        { weekdays: [0, 1, 2, 3, 4, 5, 6], shiftModelId: 'night', requiredCount: 2 },
+      ],
+      availability: [],
+      params: { maxShiftsPerWeek: 5, maxConsecutiveDays: 6, minRestHours: 8, allowContiguousOvertime: true },
+    })
+    const daysByWorker = new Map()
+    const extByWorker = new Map()
+    for (const a of result.assignments) {
+      if (!daysByWorker.has(a.workerId)) daysByWorker.set(a.workerId, new Set())
+      const set = daysByWorker.get(a.workerId)
+      if (set.has(a.date)) {
+        extByWorker.set(a.workerId, (extByWorker.get(a.workerId) || 0) + 1)
+      } else {
+        set.add(a.date)
+      }
+    }
+    for (const [, set] of daysByWorker) {
+      expect(set.size).toBeLessThanOrEqual(5)
+    }
+    for (const [, ext] of extByWorker) {
+      expect(ext).toBeLessThanOrEqual(4)
+    }
+  })
 })

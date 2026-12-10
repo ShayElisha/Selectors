@@ -310,12 +310,26 @@ export function RosterBoardPage() {
     return map
   }, [assignments])
 
-  const loadByWorker = useMemo(() => {
-    const map = new Map<string, number>()
+  const { loadByWorker, extensionsByWorker } = useMemo(() => {
+    const daysByWorker = new Map<string, Set<string>>()
+    const extByWorker = new Map<string, number>()
     for (const row of assignments) {
-      map.set(row.workerId, (map.get(row.workerId) || 0) + 1)
+      let set = daysByWorker.get(row.workerId)
+      if (!set) {
+        set = new Set<string>()
+        daysByWorker.set(row.workerId, set)
+      }
+      if (set.has(row.date)) {
+        extByWorker.set(row.workerId, (extByWorker.get(row.workerId) || 0) + 1)
+      } else {
+        set.add(row.date)
+      }
     }
-    return map
+    const loadMap = new Map<string, number>()
+    for (const [id, set] of daysByWorker) {
+      loadMap.set(id, set.size)
+    }
+    return { loadByWorker: loadMap, extensionsByWorker: extByWorker }
   }, [assignments])
 
   const requiredForCell = useCallback(
@@ -1335,12 +1349,13 @@ export function RosterBoardPage() {
                 </p>
               ) : (
                 filteredPool.map(({ worker, load, busyOnHover }) => {
+                  const ext = extensionsByWorker.get(worker.id) || 0
                   const pct = Math.min(100, Math.round((load / 5) * 100))
                   return (
                     <div
                       key={worker.id}
                       draggable
-                      title={`${worker.fullName} · ${load}/5 משמרות${busyOnHover ? ' · משובץ ביום זה' : ''}`}
+                      title={`${worker.fullName} · ${load}/5 ימי עבודה${ext > 0 ? ` · ${ext} הארכות` : ''}${busyOnHover ? ' · משובץ ביום זה' : ''}`}
                       onDragStart={() =>
                         setDragPayload({
                           kind: 'pool',
@@ -1366,7 +1381,7 @@ export function RosterBoardPage() {
                       ) : null}
                       <div className="flex shrink-0 flex-col items-end gap-0.5">
                         <span className="tabular-nums text-[10px] font-semibold text-ink-soft">
-                          {load}/5
+                          {load}/5{ext > 0 ? ` (+${ext})` : ''}
                         </span>
                         <div className="h-1 w-8 overflow-hidden rounded-full bg-surface-2">
                           <div
