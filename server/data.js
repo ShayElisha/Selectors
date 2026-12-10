@@ -1609,6 +1609,13 @@ export async function readState(scope) {
   }
   const metaCol = await getMetaCollection(target);
   const meta = await metaCol.findOne({ _id: metaIdFor(scope) });
+  if (scope.module === "rostering" && meta?.schema === "rostering") {
+    await metaCol.updateOne(
+      { _id: meta._id },
+      { $set: { schema: "collections" } },
+    );
+    meta.schema = "collections";
+  }
   if (meta?.schema === "collections") {
     const key = stateCacheKey(scope);
     const cached = stateCache.get(key);
@@ -1913,7 +1920,8 @@ export async function writeState(data, options = {}) {
     const metaCol = await getMetaCollection(target);
     const opts = session ? { session } : {};
     const meta = await metaCol.findOne({ _id: metaIdFor(scope) }, opts);
-    const liveRevision = Number(meta?.revision ?? 0);
+    const liveRevision =
+      meta?.schema === "collections" ? Number(meta?.revision ?? 0) : 0;
     const historyRevision = historyChanged
       ? nextRevision
       : Number(meta?.historyRevision ?? liveRevision);
@@ -1925,7 +1933,7 @@ export async function writeState(data, options = {}) {
         "הנתונים עודכנו ע״י מנהל אחר. רעננו את המסך וחזרו על השינוי.",
       );
       err.status = 409;
-      err.current = publicData(prev);
+      err.current = { ...publicData(prev), revision: liveRevision };
       throw err;
     }
     await replaceModels(
