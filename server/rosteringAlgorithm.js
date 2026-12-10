@@ -350,10 +350,17 @@ export function generateRoster(input) {
     }
   }
 
+  const extensionCount = new Map()
+
   const applyPlace = (workerId, slot, assignment) => {
+    const alreadyWorkingToday = workerBusyOnDate(workerId, slot.date)
     slot.filled.push(assignment)
     loadCount.set(workerId, (loadCount.get(workerId) || 0) + 1)
-    bumpWeek(workerId, slot.date, 1)
+    if (alreadyWorkingToday) {
+      extensionCount.set(workerId, (extensionCount.get(workerId) || 0) + 1)
+    } else {
+      bumpWeek(workerId, slot.date, 1)
+    }
     const span = shiftSpan(slot.model)
     const dayBase = dates.indexOf(slot.date) * 24 * 60
     const prevEnd = lastEndAbs.get(workerId)
@@ -378,7 +385,14 @@ export function generateRoster(input) {
     if (idx < 0) return null
     const [removed] = slot.filled.splice(idx, 1)
     loadCount.set(workerId, Math.max(0, (loadCount.get(workerId) || 0) - 1))
-    bumpWeek(workerId, slot.date, -1)
+    if (workerBusyOnDate(workerId, slot.date)) {
+      extensionCount.set(
+        workerId,
+        Math.max(0, (extensionCount.get(workerId) || 0) - 1),
+      )
+    } else {
+      bumpWeek(workerId, slot.date, -1)
+    }
     // Rebuild lastEnd / night streak for this worker from remaining assignments.
     rebuildWorkerTimeline(workerId)
     slot.open = slotOpen(slot)
@@ -580,7 +594,21 @@ export function generateRoster(input) {
     if (avail.mustOff) return false
     if (!opts.allowPreferOff && avail.preferOff && !avail.mustWork) return false
     const week = weekCount.get(`${worker.id}::${weekKey(slot.date)}`) || 0
-    if (week >= opts.maxShiftsPerWeek) return false
+    if (!dayCheck.isExtension && week >= opts.maxShiftsPerWeek) return false
+    if (dayCheck.isExtension) {
+      // Anti-burnout: cap same-day extensions to at most 2 per worker and never
+      // on two consecutive days.
+      if ((extensionCount.get(worker.id) || 0) >= 2) return false
+      const dIdx = dates.indexOf(slot.date)
+      if (
+        (dIdx > 0 && workerModelsOnDate(worker.id, dates[dIdx - 1]).length > 1) ||
+        (dIdx >= 0 &&
+          dIdx + 1 < dates.length &&
+          workerModelsOnDate(worker.id, dates[dIdx + 1]).length > 1)
+      ) {
+        return false
+      }
+    }
     const span = shiftSpan(slot.model)
     const dayBase = dates.indexOf(slot.date) * 24 * 60
     const startAbs = dayBase + span.start
@@ -632,8 +660,10 @@ export function generateRoster(input) {
       const span = shiftSpan(slot.model)
       const dur = span.end - span.start
       // Short/special extension shifts prefer workers continuing from the adjacent shift;
-      // full-length shifts prefer fresh workers unless short-staffed.
-      s += dur <= 360 ? 6 : -4
+      // spread extensions evenly across workers to prevent burnout.
+      s += (dur <= 360 ? 6 : -4) - 8 * (extensionCount.get(worker.id) || 0)
+    } else if (slot.model.isSpecial) {
+      s -= 4 * (extensionCount.get(worker.id) || 0)
     }
     const unmet = unmetRoleNeeds(slot.filled, slot.requiredRoles, workersById)
     for (const role of unmet) {
