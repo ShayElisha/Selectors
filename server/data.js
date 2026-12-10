@@ -212,6 +212,7 @@ function normalizeShiftModels(raw) {
         startMinutes: Math.max(0, Math.round(startMinutes)),
         endMinutes: Math.max(0, Math.round(endMinutes)),
         order: Number.isFinite(Number(item.order)) ? Number(item.order) : index,
+        ...(item.isSpecial ? { isSpecial: true } : {}),
       };
     })
     .filter(Boolean)

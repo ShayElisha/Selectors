@@ -30,12 +30,14 @@ export function ShiftModelsPage() {
   const [name, setName] = useState('')
   const [start, setStart] = useState('06:00')
   const [end, setEnd] = useState('14:00')
+  const [isSpecial, setIsSpecial] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editName, setEditName] = useState('')
   const [editStart, setEditStart] = useState('06:00')
   const [editEnd, setEditEnd] = useState('14:00')
+  const [editIsSpecial, setEditIsSpecial] = useState(false)
 
   const persist = (next: ShiftModel[]) => {
     saveShiftModels(next.map((model, order) => ({ ...model, order })))
@@ -46,6 +48,7 @@ export function ShiftModelsPage() {
     setEditName(model.name)
     setEditStart(clockValue(model.startMinutes))
     setEditEnd(clockValue(model.endMinutes))
+    setEditIsSpecial(Boolean(model.isSpecial))
   }
 
   const cancelEditing = () => {
@@ -74,7 +77,15 @@ export function ShiftModelsPage() {
     }
     persist(
       models.map((m) =>
-        m.id === id ? { ...m, name: trimmed, startMinutes, endMinutes } : m,
+        m.id === id
+          ? {
+              ...m,
+              name: trimmed,
+              startMinutes,
+              endMinutes,
+              isSpecial: editIsSpecial || undefined,
+            }
+          : m,
       ),
     )
     setEditingId(null)
@@ -117,9 +128,11 @@ export function ShiftModelsPage() {
         startMinutes,
         endMinutes,
         order: models.length,
+        ...(isSpecial ? { isSpecial: true } : {}),
       },
     ])
     setName('')
+    setIsSpecial(false)
     setError(null)
     notify.success('המשמרת נוספה')
   }
@@ -196,7 +209,16 @@ export function ShiftModelsPage() {
                         onChange={(e) => setEditEnd(e.target.value)}
                       />
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          className="size-4 rounded border-line accent-brand"
+                          checked={editIsSpecial}
+                          onChange={(e) => setEditIsSpecial(e.target.checked)}
+                        />
+                        משמרת מיוחדת
+                      </label>
                       <button
                         type="button"
                         className="ui-btn ui-btn-primary gap-1"
@@ -229,6 +251,11 @@ export function ShiftModelsPage() {
                     <span className="rounded-md bg-surface px-2 py-0.5 text-xs font-medium text-ink-soft ring-1 ring-line">
                       <Ltr>{formatShiftModelWindow(model)}</Ltr>
                     </span>
+                    {model.isSpecial ? (
+                      <span className="rounded-md bg-brand/10 px-2 py-0.5 text-[11px] font-bold text-brand ring-1 ring-brand/25">
+                        משמרת מיוחדת
+                      </span>
+                    ) : null}
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -296,10 +323,21 @@ export function ShiftModelsPage() {
               onChange={(e) => setEnd(e.target.value)}
             />
           </div>
-          <button type="submit" className="ui-btn ui-btn-primary gap-2">
-            <Plus className="size-4" aria-hidden />
-            הוספה
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-ink">
+              <input
+                type="checkbox"
+                className="size-4 rounded border-line accent-brand"
+                checked={isSpecial}
+                onChange={(e) => setIsSpecial(e.target.checked)}
+              />
+              משמרת מיוחדת
+            </label>
+            <button type="submit" className="ui-btn ui-btn-primary gap-2">
+              <Plus className="size-4" aria-hidden />
+              הוספה
+            </button>
+          </div>
         </form>
         <FieldError message={error} />
       </SectionCard>

@@ -38,6 +38,7 @@ export function normalizeShiftModels(raw: unknown): ShiftModel[] {
       startMinutes: Math.max(0, Math.round(startMinutes)),
       endMinutes: Math.max(0, Math.round(endMinutes)),
       order: Number.isFinite(Number(row.order)) ? Number(row.order) : index,
+      ...(row.isSpecial ? { isSpecial: true } : {}),
     })
   })
   return models.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'he'))

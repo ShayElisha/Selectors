@@ -1043,11 +1043,9 @@ export function RosterBoardPage() {
                                       ? `מיוחדת · עד ${row.overrideEndTime}`
                                       : row.overrideStartTime
                                         ? `מיוחדת · מ-${row.overrideStartTime}`
-                                        : model.id === 'morning' ||
-                                            model.id === 'afternoon' ||
-                                            model.id === 'night'
-                                          ? `רגילה · ${model.name}`
-                                          : `מיוחדת · ${model.name}`
+                                        : model.isSpecial
+                                          ? `מיוחדת · ${model.name}`
+                                          : `רגילה · ${model.name}`
                                 }
                                 locked={chipLocked}
                                 disabled={readOnly || busy}

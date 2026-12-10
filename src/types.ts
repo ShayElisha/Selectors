@@ -492,6 +492,8 @@ export interface ShiftModel {
   startMinutes: number
   endMinutes: number
   order: number
+  /** Marks a special/overlapping/extended shift model. */
+  isSpecial?: boolean
 }
 
 /** Personal hour presets offered on attendance (editable per module). */
