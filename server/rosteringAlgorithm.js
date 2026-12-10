@@ -453,6 +453,25 @@ export function generateRoster(input) {
     return run
   }
 
+  function workerRestOk(workerId, startAbs, endAbs, minRestHours) {
+    const minGap = minRestHours * 60
+    for (let dIdx = 0; dIdx < dates.length; dIdx += 1) {
+      const date = dates[dIdx]
+      const dayBase = dIdx * 24 * 60
+      for (const model of models) {
+        const filled = bySlot.get(slotKey(date, model.id))
+        if (!filled || !filledHas(filled, workerId)) continue
+        const oSpan = shiftSpan(model)
+        const oStart = dayBase + oSpan.start
+        const oEnd = dayBase + oSpan.end
+        if (startAbs < oEnd && oStart < endAbs) return false
+        if (oEnd <= startAbs && startAbs - oEnd < minGap) return false
+        if (endAbs <= oStart && oStart - endAbs < minGap) return false
+      }
+    }
+    return true
+  }
+
   function canExtendOnDate(workerId, slot) {
     const existing = workerModelsOnDate(workerId, slot.date)
     if (existing.length === 0) return { ok: true, isExtension: false }
@@ -521,10 +540,11 @@ export function generateRoster(input) {
     if (avail.mustOff) return false
     if (!opts.allowPreferOff && avail.preferOff && !avail.mustWork) return false
     const week = weekCount.get(`${worker.id}::${weekKey(slot.date)}`) || 0
-    if (week >= opts.maxShiftsPerWeek) return false
+    if (!dayCheck.isExtension && week >= opts.maxShiftsPerWeek) return false
     const span = shiftSpan(slot.model)
     const dayBase = dates.indexOf(slot.date) * 24 * 60
     const startAbs = dayBase + span.start
+    const endAbs = dayBase + span.end
     // Slot-level override from coverage; relax phases (opts=0) still win.
     const restHours =
       opts.minRestHours === 0
@@ -534,7 +554,7 @@ export function generateRoster(input) {
           : opts.minRestHours
     if (
       !dayCheck.isExtension &&
-      !restOk(lastEndAbs.get(worker.id), startAbs, restHours)
+      !workerRestOk(worker.id, startAbs, endAbs, restHours)
     ) {
       return false
     }
@@ -806,9 +826,36 @@ export function generateRoster(input) {
     }
   }
 
+  // Compute effective filled count per regular slot (including overlapping special
+  // shift extensions that cover shortages on the same date).
+  function effectiveFilledForSlot(slot) {
+    const base = slot.filled.length
+    if (slot.model.isSpecial || specialModels.length === 0) return base
+    const slotSpan = shiftSpan(slot.model)
+    const overlappingCounts = specialModels
+      .filter((sm) => {
+        const smSpan = shiftSpan(sm)
+        return (
+          Math.min(slotSpan.end, smSpan.end) >
+          Math.max(slotSpan.start, smSpan.start)
+        )
+      })
+      .map((sm) => {
+        const sp = slots.find((s) => s.date === slot.date && s.model.id === sm.id)
+        return sp ? sp.filled.length : 0
+      })
+      .filter((c) => c > 0)
+    if (overlappingCounts.length === 0) return base
+    // Full-shift equivalent coverage from overlapping special shifts
+    const extra = Math.min(...overlappingCounts)
+    return base + extra
+  }
+
   const warnings = []
   for (const slot of slots) {
-    const hardMissing = Math.max(0, slot.requiredCount - slot.filled.length)
+    const effFilled = effectiveFilledForSlot(slot)
+    const hardMissing = Math.max(0, slot.requiredCount - effFilled)
+    const targetMissing = Math.max(0, (slot.targetCount ?? slot.requiredCount) - effFilled)
     if (hardMissing > 0) {
       warnings.push({
         type: 'unfilled',
@@ -816,12 +863,12 @@ export function generateRoster(input) {
         shiftModelId: slot.model.id,
         missing: hardMissing,
       })
-    } else if (slot.open > 0) {
+    } else if (targetMissing > 0) {
       warnings.push({
         type: 'below_preferred',
         date: slot.date,
         shiftModelId: slot.model.id,
-        missing: slot.open,
+        missing: targetMissing,
       })
     }
     for (const role of unmetRoleNeeds(
@@ -854,7 +901,7 @@ export function generateRoster(input) {
     const slotTarget = slot.targetCount ?? slot.requiredCount
     required += slot.requiredCount
     target += slotTarget
-    filled += Math.min(slotTarget, slot.filled.length)
+    filled += Math.min(slotTarget, effectiveFilledForSlot(slot))
   }
 
   return {
