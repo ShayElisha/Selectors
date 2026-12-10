@@ -808,10 +808,7 @@ export function generateRoster(input) {
     }
   }
 
-  // Coverage-first: enough weekly room for dense periods (all shifts every day).
-  const periodDays = Math.max(1, dates.length)
-  const relaxedWeekly = Math.max(baseMaxShiftsPerWeek, periodDays, 7)
-
+  // Strict weekly cap: never exceed baseMaxShiftsPerWeek in any phase.
   const phases = [
     {
       maxShiftsPerWeek: baseMaxShiftsPerWeek,
@@ -820,25 +817,25 @@ export function generateRoster(input) {
       allowPreferOff: false,
     },
     {
-      maxShiftsPerWeek: relaxedWeekly,
+      maxShiftsPerWeek: baseMaxShiftsPerWeek,
       minRestHours: baseMinRestHours,
       requireRoles: true,
       allowPreferOff: true,
     },
     {
-      maxShiftsPerWeek: relaxedWeekly,
+      maxShiftsPerWeek: baseMaxShiftsPerWeek,
       minRestHours: Math.min(baseMinRestHours, 6),
       requireRoles: true,
       allowPreferOff: true,
     },
     {
-      maxShiftsPerWeek: relaxedWeekly,
+      maxShiftsPerWeek: baseMaxShiftsPerWeek,
       minRestHours: 0,
       requireRoles: true,
       allowPreferOff: true,
     },
     {
-      maxShiftsPerWeek: relaxedWeekly,
+      maxShiftsPerWeek: baseMaxShiftsPerWeek,
       minRestHours: 0,
       requireRoles: false,
       allowPreferOff: true,
@@ -856,7 +853,7 @@ export function generateRoster(input) {
   // night workers) whenever a regular shift still has unfilled slots.
   if (specialModels.length > 0 && allowContiguousOvertime) {
     const specialPhase = {
-      maxShiftsPerWeek: relaxedWeekly,
+      maxShiftsPerWeek: baseMaxShiftsPerWeek,
       minRestHours: 0,
       requireRoles: false,
       allowPreferOff: true,
