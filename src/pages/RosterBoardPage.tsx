@@ -311,9 +311,18 @@ export function RosterBoardPage() {
   }, [assignments])
 
   const loadByWorker = useMemo(() => {
-    const map = new Map<string, number>()
+    const daysByWorker = new Map<string, Set<string>>()
     for (const row of assignments) {
-      map.set(row.workerId, (map.get(row.workerId) || 0) + 1)
+      let set = daysByWorker.get(row.workerId)
+      if (!set) {
+        set = new Set<string>()
+        daysByWorker.set(row.workerId, set)
+      }
+      set.add(row.date)
+    }
+    const map = new Map<string, number>()
+    for (const [id, set] of daysByWorker) {
+      map.set(id, set.size)
     }
     return map
   }, [assignments])

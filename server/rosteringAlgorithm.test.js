@@ -362,7 +362,7 @@ describe('generateRoster', () => {
   })
 
   it('reduces regular shift filling when overlapping special shifts already cover slots', () => {
-    const workers = Array.from({ length: 6 }, (_, i) => ({
+    const workers = Array.from({ length: 8 }, (_, i) => ({
       id: `w${i + 1}`,
       fullName: `עובד ${i + 1}`,
       status: 'active',
@@ -374,16 +374,20 @@ describe('generateRoster', () => {
       shiftModels: [
         { id: 'afternoon', name: 'צהריים', startMinutes: 870, endMinutes: 1290, order: 0 },
         { id: 'b_short', name: 'משמרת ב קצר', startMinutes: 870, endMinutes: 1110, isSpecial: true, order: 1 },
+        { id: 'b_rev', name: 'משמרת ב הפוך', startMinutes: 1110, endMinutes: 1290, isSpecial: true, order: 2 },
       ],
       coverageRules: [
         { weekdays: [4], shiftModelId: 'afternoon', requiredCount: 4 },
         { weekdays: [4], shiftModelId: 'b_short', requiredCount: 2 },
+        { weekdays: [4], shiftModelId: 'b_rev', requiredCount: 2 },
       ],
       availability: [],
     })
     const afternoonCount = result.assignments.filter((a) => a.shiftModelId === 'afternoon').length
-    const specialCount = result.assignments.filter((a) => a.shiftModelId === 'b_short').length
-    expect(specialCount).toBe(2)
+    const shortCount = result.assignments.filter((a) => a.shiftModelId === 'b_short').length
+    const revCount = result.assignments.filter((a) => a.shiftModelId === 'b_rev').length
+    expect(shortCount).toBe(2)
+    expect(revCount).toBe(2)
     expect(afternoonCount).toBe(2)
     expect(result.report.warnings.length).toBe(0)
   })
@@ -453,6 +457,8 @@ describe('generateRoster', () => {
     for (const [, ext] of extByWorker) {
       expect(ext).toBeLessThanOrEqual(4)
     }
+    const specialAssigned = result.assignments.filter((a) => a.shiftModelId === 'b_short').length
+    expect(specialAssigned).toBeGreaterThan(0)
   })
 
   it('spreads shortages evenly via water-filling and returns actionable extra-shift recommendations', () => {

@@ -385,21 +385,18 @@ function solveSingleRun(input, seed, recentStats) {
   function specialCoverageForRegularSlot(slot) {
     if (slot.model.isSpecial || specialModels.length === 0) return 0
     const slotSpan = shiftSpan(slot.model)
-    const overlappingCounts = specialModels
-      .filter((sm) => {
-        const smSpan = shiftSpan(sm)
-        return (
-          Math.min(slotSpan.end, smSpan.end) >
-          Math.max(slotSpan.start, smSpan.start)
-        )
-      })
-      .map((sm) => {
-        const sp = slots.find((s) => s.date === slot.date && s.model.id === sm.id)
-        return sp ? sp.filled.length : 0
-      })
-      .filter((c) => c > 0)
-    if (overlappingCounts.length === 0) return 0
-    return Math.min(...overlappingCounts)
+    const slotDuration = Math.max(1, slotSpan.end - slotSpan.start)
+    let coveredMinutes = 0
+    for (const sm of specialModels) {
+      const smSpan = shiftSpan(sm)
+      const overlap =
+        Math.min(slotSpan.end, smSpan.end) - Math.max(slotSpan.start, smSpan.start)
+      if (overlap <= 0) continue
+      const sp = slots.find((s) => s.date === slot.date && s.model.id === sm.id)
+      if (!sp || sp.filled.length === 0) continue
+      coveredMinutes += overlap * sp.filled.length
+    }
+    return Math.floor(coveredMinutes / slotDuration)
   }
 
   const reservedBySlot = new Map()
@@ -430,9 +427,12 @@ function solveSingleRun(input, seed, recentStats) {
     const alreadyWorkingToday = workerBusyOnDate(workerId, slot.date)
     slot.filled.push(assignment)
     loadCount.set(workerId, (loadCount.get(workerId) || 0) + 1)
-    bumpWeek(workerId, slot.date, 1)
     if (alreadyWorkingToday) {
+      // Same-day contiguous extension counts as the same work day (1 day out of
+      // maxShiftsPerWeek) and increments the weekly long-shift cap (max 4/week).
       bumpExtWeek(workerId, slot.date, 1)
+    } else {
+      bumpWeek(workerId, slot.date, 1)
     }
     const span = shiftSpan(slot.model)
     const dayBase = dates.indexOf(slot.date) * 24 * 60
@@ -458,9 +458,10 @@ function solveSingleRun(input, seed, recentStats) {
     if (idx < 0) return null
     const [removed] = slot.filled.splice(idx, 1)
     loadCount.set(workerId, Math.max(0, (loadCount.get(workerId) || 0) - 1))
-    bumpWeek(workerId, slot.date, -1)
     if (workerBusyOnDate(workerId, slot.date)) {
       bumpExtWeek(workerId, slot.date, -1)
+    } else {
+      bumpWeek(workerId, slot.date, -1)
     }
     // Rebuild lastEnd / night streak for this worker from remaining assignments.
     rebuildWorkerTimeline(workerId)
@@ -499,17 +500,17 @@ function solveSingleRun(input, seed, recentStats) {
     }
   }
 
-  // Seed counters from locked rows.
+  // Seed counters from locked rows (same-day extensions count as 1 work day + 1 long shift).
   const seededDays = new Set()
   for (const [, rows] of bySlot) {
     for (const row of rows) {
       loadCount.set(row.workerId, (loadCount.get(row.workerId) || 0) + 1)
-      bumpWeek(row.workerId, row.date, 1)
       const dayKey = `${row.workerId}::${row.date}`
       if (seededDays.has(dayKey)) {
         bumpExtWeek(row.workerId, row.date, 1)
       } else {
         seededDays.add(dayKey)
+        bumpWeek(row.workerId, row.date, 1)
       }
     }
   }
@@ -611,16 +612,21 @@ function solveSingleRun(input, seed, recentStats) {
     let contiguous = false
     for (const otherModel of existing) {
       const oSpan = shiftSpan(otherModel)
-      if (span.start < oSpan.end && oSpan.start < span.end) {
+      const overlap =
+        Math.min(span.end, oSpan.end) - Math.max(span.start, oSpan.start)
+      // Reject substantial overlap (> 30m); allow touching or minor handover overlap (<= 30m)
+      // when extending with a special/short shift.
+      if (overlap > 30) {
         return { ok: false, isExtension: false }
       }
       if (
+        (overlap >= 0 && overlap <= 30 && (slot.model.isSpecial || otherModel.isSpecial)) ||
         Math.abs(span.start - oSpan.end) <= 30 ||
         Math.abs(oSpan.start - span.end) <= 30
       ) {
         contiguous = true
       }
-      totalMinutes += oSpan.end - oSpan.start
+      totalMinutes += oSpan.end - oSpan.start - Math.max(0, overlap)
     }
     if (!contiguous || totalMinutes > maxDailyHours * 60) {
       return { ok: false, isExtension: false }
@@ -673,9 +679,11 @@ function solveSingleRun(input, seed, recentStats) {
     if (avail.mustOff) return false
     if (!opts.allowPreferOff && avail.preferOff && !avail.mustWork) return false
     const week = weekCount.get(`${worker.id}::${weekKey(slot.date)}`) || 0
-    if (week >= opts.maxShiftsPerWeek) return false
+    // Strict hard cap: at most maxShiftsPerWeek distinct work days per week.
+    // Same-day contiguous extensions do NOT add a new work day, and are capped
+    // separately at max 4 long shifts per worker per week.
+    if (!dayCheck.isExtension && week >= opts.maxShiftsPerWeek) return false
     if (dayCheck.isExtension) {
-      // Hard weekly cap: at most 4 long/extended shifts per worker per week.
       const extWeek = extensionCount.get(`${worker.id}::${weekKey(slot.date)}`) || 0
       if (extWeek >= 4) return false
     }
@@ -1048,7 +1056,6 @@ function solveSingleRun(input, seed, recentStats) {
       if (overlappingSpecials.length > 0) {
         shortageEntries.push({
           slot,
-          targetExtra: slot.open + specialCoverageForRegularSlot(slot),
           overlappingSpecials,
         })
       }
@@ -1059,12 +1066,18 @@ function solveSingleRun(input, seed, recentStats) {
       shortageEntries.sort((a, b) => b.slot.open - a.slot.open)
       for (const entry of shortageEntries) {
         if (entry.slot.open <= 0) continue
-        for (const specialSlot of entry.overlappingSpecials) {
-          if (specialSlot.filled.length >= entry.targetExtra) continue
+        // Balance across overlapping special shifts (e.g. ב קצר & ב הפוך) by
+        // filling the one with fewer assignments first.
+        const sortedSpecials = [...entry.overlappingSpecials].sort(
+          (a, b) => a.filled.length - b.filled.length,
+        )
+        for (const specialSlot of sortedSpecials) {
+          if (entry.slot.open <= 0) break
           const candidates = candidatesFor(specialSlot, specialPhase)
           if (candidates.length === 0) continue
           placeOne(specialSlot, candidates[0])
           progressed = true
+          break
         }
       }
     }
@@ -1115,6 +1128,8 @@ function solveSingleRun(input, seed, recentStats) {
         for (const row of donorUnlocked) {
           const worker = workersById.get(row.workerId)
           if (!worker) continue
+          // Don't detach a worker who has an extension paired on the same day.
+          if (workerModelsOnDate(worker.id, donor.date).length > 1) continue
           const removed = removeUnlocked(donor, worker.id)
           if (!removed) continue
           if (
