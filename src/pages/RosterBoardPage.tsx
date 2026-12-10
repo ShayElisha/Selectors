@@ -1381,7 +1381,7 @@ export function RosterBoardPage() {
                       ) : null}
                       <div className="flex shrink-0 flex-col items-end gap-0.5">
                         <span className="tabular-nums text-[10px] font-semibold text-ink-soft">
-                          {load}/5{ext > 0 ? ` (+${ext})` : ''}
+                          {load}/5
                         </span>
                         <div className="h-1 w-8 overflow-hidden rounded-full bg-surface-2">
                           <div
