@@ -954,14 +954,77 @@ export function RosterBoardPage() {
 
   return (
     <div className="space-y-4 ui-page-enter">
-      {/* Print-only wall schedule header */}
-      <div className="hidden print:block mb-4 border-b border-line pb-2 text-right">
-        <h1 className="text-xl font-bold">
-          סידור עבודה — {rosterDepartmentLabel(period.department)}
-        </h1>
-        <p className="text-sm text-ink-soft">
-          {formatHebrewDateRange(period.fromDate, period.toDate)}
-        </p>
+      {/* Clean Print / PDF Wall-Schedule Table (names only, no badges/icons/clutter) */}
+      <div className="hidden print:block text-right">
+        <div className="mb-4 border-b border-black/40 pb-2">
+          <h1 className="text-xl font-bold text-black">
+            סידור עבודה — {rosterDepartmentLabel(period.department)}
+          </h1>
+          <p className="mt-0.5 text-sm text-black/80">
+            {formatHebrewDateRange(period.fromDate, period.toDate)}
+          </p>
+        </div>
+        <table className="w-full border-collapse text-right text-xs text-black">
+          <thead>
+            <tr>
+              <th className="border border-black/40 bg-black/5 px-2.5 py-2 font-bold">
+                יום ותאריך
+              </th>
+              {models.map((model) => {
+                const timeRange = formatMinutesRange(
+                  model.startMinutes,
+                  model.endMinutes,
+                )
+                return (
+                  <th
+                    key={model.id}
+                    className="border border-black/40 bg-black/5 px-2.5 py-2 font-bold"
+                  >
+                    <div>{model.name}</div>
+                    {timeRange ? (
+                      <div className="text-[10px] font-normal text-black/70">
+                        <Ltr>{timeRange}</Ltr>
+                      </div>
+                    ) : null}
+                  </th>
+                )
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {dates.map((date) => {
+              const { dayLabel, shortDate } = formatDayHeader(date)
+              return (
+                <tr key={date} className="align-top">
+                  <td className="whitespace-nowrap border border-black/40 px-2.5 py-2 font-bold">
+                    {dayLabel} {shortDate}
+                  </td>
+                  {models.map((model) => {
+                    const rows = bySlot.get(`${date}::${model.id}`) || []
+                    return (
+                      <td
+                        key={model.id}
+                        className="border border-black/40 px-2.5 py-2 leading-relaxed"
+                      >
+                        {rows.length > 0 ? (
+                          <ul className="space-y-0.5">
+                            {rows.map((row) => (
+                              <li key={row.id} className="list-none">
+                                {resolveWorker(row).fullName}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <span>—</span>
+                        )}
+                      </td>
+                    )
+                  })}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
       </div>
 
       {/* 1) PAGE HEADER + 2) ACTION BAR */}
@@ -1264,7 +1327,7 @@ export function RosterBoardPage() {
 
       {/* Main Split: Sticky Worker Pool (right in RTL) + Board Grid */}
       <div
-        className={`grid items-start gap-4 ${
+        className={`grid items-start gap-4 print:hidden ${
           !readOnly && poolOpen
             ? 'lg:grid-cols-[270px_minmax(0,1fr)]'
             : 'grid-cols-1'
