@@ -335,10 +335,13 @@ export function generateRoster(input) {
     return Math.min(...overlappingCounts)
   }
 
+  const reservedBySlot = new Map()
+
   const slotOpen = (slot) =>
     Math.max(
       0,
       (slot.targetCount ?? slot.requiredCount) -
+        (reservedBySlot.get(slotKey(slot.date, slot.model.id)) || 0) -
         (slot.filled.length + specialCoverageForRegularSlot(slot)),
     )
 
@@ -837,6 +840,42 @@ export function generateRoster(input) {
     }
   }
 
+  // When total weekly demand exceeds available worker-days and overlapping
+  // special extension shifts exist, reserve a balanced share (up to 50%) of
+  // extendable regular shifts for special-shift extensions so fresh worker-days
+  // are spread across all 7 days instead of exhausting the pool early in the week.
+  const totalRegularDemand = slots
+    .filter((s) => !s.model.isSpecial)
+    .reduce((sum, s) => sum + (s.targetCount ?? s.requiredCount), 0)
+  const weeksInPeriod = Math.max(1, Math.ceil(dates.length / 7))
+  const totalWorkerCapacity = workers.length * baseMaxShiftsPerWeek * weeksInPeriod
+  const deficit = Math.max(0, totalRegularDemand - totalWorkerCapacity)
+
+  if (deficit > 0 && specialModels.length > 0 && allowContiguousOvertime) {
+    const extendable = slots.filter((s) => {
+      if (s.model.isSpecial || s.requiredCount <= 1) return false
+      const span = shiftSpan(s.model)
+      return specialModels.some((sm) => {
+        const smSpan = shiftSpan(sm)
+        return Math.min(span.end, smSpan.end) > Math.max(span.start, smSpan.start)
+      })
+    })
+    const extendableTotal = extendable.reduce((sum, s) => sum + s.requiredCount, 0)
+    if (extendableTotal > 0) {
+      const share = Math.min(0.5, deficit / extendableTotal)
+      for (const s of extendable) {
+        const reserve = Math.min(
+          Math.floor(s.requiredCount * 0.5),
+          Math.ceil(s.requiredCount * share),
+        )
+        if (reserve > 0) {
+          reservedBySlot.set(slotKey(s.date, s.model.id), reserve)
+          s.open = Math.max(0, s.open - reserve)
+        }
+      }
+    }
+  }
+
   // Strict weekly cap: never exceed baseMaxShiftsPerWeek in any phase.
   const phases = [
     {
@@ -875,6 +914,15 @@ export function generateRoster(input) {
     fillPass(phase)
     repairStuckSlots(phase)
     if (slots.every((s) => s.open <= 0)) break
+  }
+
+  // Release reserved slots so the special-shift shortage-fill pass covers them
+  // via extensions from adjacent shifts.
+  if (reservedBySlot.size > 0) {
+    reservedBySlot.clear()
+    for (const s of slots) {
+      s.open = slotOpen(s)
+    }
   }
 
   // Shortage-fill pass using special/overlapping shift models (e.g. "משמרת ב קצר"
