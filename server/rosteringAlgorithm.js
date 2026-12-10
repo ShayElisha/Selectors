@@ -549,7 +549,10 @@ export function generateRoster(input) {
       if (span.start < oSpan.end && oSpan.start < span.end) {
         return { ok: false, isExtension: false }
       }
-      if (span.start === oSpan.end || oSpan.start === span.end) {
+      if (
+        Math.abs(span.start - oSpan.end) <= 30 ||
+        Math.abs(oSpan.start - span.end) <= 30
+      ) {
         contiguous = true
       }
       totalMinutes += oSpan.end - oSpan.start
@@ -928,6 +931,8 @@ export function generateRoster(input) {
   // Shortage-fill pass using special/overlapping shift models (e.g. "משמרת ב קצר"
   // 14:30-18:30 extending morning workers, or "משמרת ב הפוך" 18:30-21:30 extending
   // night workers) whenever a regular shift still has unfilled slots.
+  // Round-robin across shortage slots (largest shortage first) so every day gets
+  // fair special-shift coverage instead of early days exhausting the extension budget.
   if (specialModels.length > 0 && allowContiguousOvertime) {
     const specialPhase = {
       maxShiftsPerWeek: baseMaxShiftsPerWeek,
@@ -935,28 +940,50 @@ export function generateRoster(input) {
       requireRoles: false,
       allowPreferOff: true,
     }
+    const shortageEntries = []
     for (const slot of slots) {
       if (slot.model.isSpecial || slot.open <= 0) continue
       const slotSpan = shiftSpan(slot.model)
-      const overlappingSpecials = specialModels.filter((sm) => {
-        const smSpan = shiftSpan(sm)
-        return Math.min(slotSpan.end, smSpan.end) > Math.max(slotSpan.start, smSpan.start)
-      })
-      const targetExtra = slot.open + specialCoverageForRegularSlot(slot)
-      for (const sm of overlappingSpecials) {
-        const specialSlot = slots.find(
-          (s) => s.date === slot.date && s.model.id === sm.id,
-        )
-        if (!specialSlot) continue
-        const want = Math.max(0, targetExtra - specialSlot.filled.length)
-        for (let i = 0; i < want; i += 1) {
+      const overlappingSpecials = specialModels
+        .filter((sm) => {
+          const smSpan = shiftSpan(sm)
+          return Math.min(slotSpan.end, smSpan.end) > Math.max(slotSpan.start, smSpan.start)
+        })
+        .map((sm) => slots.find((s) => s.date === slot.date && s.model.id === sm.id))
+        .filter(Boolean)
+      if (overlappingSpecials.length > 0) {
+        shortageEntries.push({
+          slot,
+          targetExtra: slot.open + specialCoverageForRegularSlot(slot),
+          overlappingSpecials,
+        })
+      }
+    }
+    let progressed = true
+    while (progressed) {
+      progressed = false
+      shortageEntries.sort((a, b) => b.slot.open - a.slot.open)
+      for (const entry of shortageEntries) {
+        if (entry.slot.open <= 0) continue
+        for (const specialSlot of entry.overlappingSpecials) {
+          if (specialSlot.filled.length >= entry.targetExtra) continue
           const candidates = candidatesFor(specialSlot, specialPhase)
-          if (candidates.length === 0) break
+          if (candidates.length === 0) continue
           placeOne(specialSlot, candidates[0])
+          progressed = true
         }
       }
     }
   }
+
+  // Final regular fallback pass (still strictly enforcing baseMaxShiftsPerWeek)
+  // in case any fresh worker-days remain after special-shift shortage filling.
+  fillPass({
+    maxShiftsPerWeek: baseMaxShiftsPerWeek,
+    minRestHours: 0,
+    requireRoles: false,
+    allowPreferOff: true,
+  })
 
   // Compute effective filled count per regular slot (including overlapping special
   // shift extensions that cover shortages on the same date).
