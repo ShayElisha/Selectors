@@ -2060,12 +2060,12 @@ export function RosterBoardPage() {
         ) : null}
       </ModalDialog>
 
-      {/* Warnings Drawer / Modal with Deep-Links */}
+      {/* Warnings & Recommendations Modal with Deep-Links + 1-Click Assign */}
       <ModalDialog
         open={showWarnings}
         onClose={() => setShowWarnings(false)}
-        title={`אזהרות וחוסרים (${coverageSummary.warningsCount})`}
-        maxWidthClass="max-w-lg"
+        title={`אזהרות, חוסרים והמלצות (${coverageSummary.warningsCount})`}
+        maxWidthClass="max-w-xl"
       >
         {(report?.warnings || []).length === 0 ? (
           <CompactEmpty
@@ -2074,38 +2074,167 @@ export function RosterBoardPage() {
             hint="כל התקנים והכללים עומדים ביעד."
           />
         ) : (
-          <ul className="max-h-96 space-y-2 overflow-y-auto pe-1">
-            {(report?.warnings || []).map((w, idx) => {
-              const mName =
-                models.find((m) => m.id === w.shiftModelId)?.name || w.shiftModelId || ''
-              const dInfo = w.date ? formatDayHeader(w.date) : null
-              return (
-                <li
-                  key={`${w.date}-${w.shiftModelId}-${idx}`}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-warn/30 bg-warn/[0.05] px-3 py-2.5 text-xs"
-                >
-                  <div>
-                    <p className="font-bold text-ink">
-                      {dInfo ? `${dInfo.dayLabel} ${dInfo.shortDate}` : 'כללי'}
-                      {mName ? ` · ${mName}` : ''}
-                    </p>
-                    <p className="mt-0.5 text-ink-soft">
-                      {w.missing ? `חסרים ${w.missing} עובדים` : w.type || 'אזהרת כיסוי'}
-                    </p>
-                  </div>
-                  {w.date ? (
-                    <button
-                      type="button"
-                      onClick={() => jumpToCell(w.date, w.shiftModelId)}
-                      className="ui-btn ui-btn-sm ui-btn-ghost shrink-0"
-                    >
-                      הצג משבצת
-                    </button>
-                  ) : null}
-                </li>
-              )
-            })}
-          </ul>
+          <div className="max-h-[70vh] space-y-4 overflow-y-auto pe-1">
+            <ul className="space-y-2">
+              {(report?.warnings || []).map((w, idx) => {
+                const mName =
+                  models.find((m) => m.id === w.shiftModelId)?.name || w.shiftModelId || ''
+                const dInfo = w.date ? formatDayHeader(w.date) : null
+                return (
+                  <li
+                    key={`${w.date}-${w.shiftModelId}-${idx}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-warn/30 bg-warn/[0.05] px-3 py-2.5 text-xs"
+                  >
+                    <div>
+                      <p className="font-bold text-ink">
+                        {dInfo ? `${dInfo.dayLabel} ${dInfo.shortDate}` : 'כללי'}
+                        {mName ? ` · ${mName}` : ''}
+                      </p>
+                      <p className="mt-0.5 text-ink-soft">
+                        {w.missing ? `חסרים ${w.missing} עובדים` : w.type || 'אזהרת כיסוי'}
+                      </p>
+                    </div>
+                    {w.date ? (
+                      <button
+                        type="button"
+                        onClick={() => jumpToCell(w.date, w.shiftModelId)}
+                        className="ui-btn ui-btn-sm ui-btn-ghost shrink-0"
+                      >
+                        הצג משבצת
+                      </button>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+
+            {/* Extra 6th-shift manual candidates */}
+            {(report?.recommendations?.extraShiftCandidates?.length || 0) > 0 ? (
+              <div className="space-y-2 border-t border-line/70 pt-3">
+                <h4 className="font-display text-xs font-bold text-ink">
+                  המלצה: עובדים שזמינים לאישור משמרת נוספת ידנית
+                </h4>
+                <ul className="space-y-1.5">
+                  {report!.recommendations!.extraShiftCandidates!.map((cand) => {
+                    const firstSlot = cand.slots[0]
+                    const dInfo = firstSlot ? formatDayHeader(firstSlot.date) : null
+                    const mName =
+                      models.find((m) => m.id === firstSlot?.shiftModelId)?.name ||
+                      firstSlot?.shiftModelId ||
+                      ''
+                    return (
+                      <li
+                        key={cand.workerId}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-line/70 bg-surface px-3 py-2 text-xs"
+                      >
+                        <div>
+                          <span className="font-bold text-ink">{cand.fullName}</span>
+                          <span className="text-ink-soft">
+                            {' '}
+                            · {cand.currentShifts} משמרות · יכול לסגור {cand.slots.length} חוסרים
+                            {dInfo ? ` (למשל ${dInfo.dayLabel} ${dInfo.shortDate} ${mName})` : ''}
+                          </span>
+                        </div>
+                        {!readOnly && firstSlot ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setShowWarnings(false)
+                              void placeWorkerOnSlot(
+                                cand.workerId,
+                                firstSlot.date,
+                                firstSlot.shiftModelId,
+                              )
+                            }}
+                            className="ui-btn ui-btn-sm ui-btn-primary shrink-0"
+                          >
+                            שבץ ידנית
+                          </button>
+                        ) : null}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ) : null}
+
+            {/* Cross-department borrow suggestions */}
+            {(report?.recommendations?.borrowSuggestions?.length || 0) > 0 ? (
+              <div className="space-y-2 border-t border-line/70 pt-3">
+                <h4 className="font-display text-xs font-bold text-ink">
+                  המלצה: השאלת עובדים פנויים ממחלקות אחרות
+                </h4>
+                <ul className="space-y-1.5">
+                  {report!.recommendations!.borrowSuggestions!.map((b, i) => {
+                    const dInfo = formatDayHeader(b.date)
+                    const mName =
+                      models.find((m) => m.id === b.shiftModelId)?.name || b.shiftModelId
+                    return (
+                      <li
+                        key={`${b.workerId}-${b.date}-${i}`}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-line/70 bg-surface px-3 py-2 text-xs"
+                      >
+                        <div>
+                          <span className="font-bold text-ink">{b.fullName}</span>
+                          <span className="text-ink-soft">
+                            {' '}
+                            ({rosterDepartmentLabel(b.department)}) · {dInfo.dayLabel}{' '}
+                            {dInfo.shortDate} · {mName}
+                          </span>
+                        </div>
+                        {!readOnly ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setShowWarnings(false)
+                              void placeWorkerOnSlot(b.workerId, b.date, b.shiftModelId)
+                            }}
+                            className="ui-btn ui-btn-sm ui-btn-ghost shrink-0"
+                          >
+                            השאל ושבץ
+                          </button>
+                        ) : null}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ) : null}
+
+            {/* Top blocking availability constraints */}
+            {(report?.recommendations?.topBlockingConstraints?.length || 0) > 0 ? (
+              <div className="space-y-1.5 border-t border-line/70 pt-3">
+                <h4 className="font-display text-xs font-bold text-ink">
+                  חסימות זמינות שיצרו הכי הרבה חוסרים
+                </h4>
+                <ul className="space-y-1">
+                  {report!.recommendations!.topBlockingConstraints!.map((bc, i) => {
+                    const dInfo = formatDayHeader(bc.date)
+                    const mName =
+                      models.find((m) => m.id === bc.shiftModelId)?.name || bc.shiftModelId
+                    return (
+                      <li
+                        key={`${bc.date}-${bc.shiftModelId}-${i}`}
+                        className="flex items-center justify-between rounded-lg bg-surface px-3 py-1.5 text-xs text-ink-soft"
+                      >
+                        <span>
+                          <strong className="text-ink">
+                            {dInfo.dayLabel} {dInfo.shortDate} · {mName}
+                          </strong>{' '}
+                          — {bc.blockedWorkers} עובדים חסמו זמינות
+                        </span>
+                        <span className="font-semibold text-hard">
+                          {bc.missing} חסרים
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ) : null}
+          </div>
         )}
       </ModalDialog>
 

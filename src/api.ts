@@ -1404,13 +1404,39 @@ export interface RosterMyShift {
   source?: string
 }
 
+export interface RosterRecommendations {
+  extraShiftCandidates?: {
+    workerId: string
+    fullName: string
+    currentShifts: number
+    slots: { date: string; shiftModelId: string }[]
+  }[]
+  topBlockingConstraints?: {
+    date: string
+    shiftModelId: string
+    missing: number
+    blockedWorkers: number
+  }[]
+  borrowSuggestions?: {
+    workerId: string
+    fullName: string
+    department: string
+    date: string
+    shiftModelId: string
+  }[]
+}
+
 export interface RosterReport {
   required: number
   /** Preferred / max target the algorithm aims for. */
   target?: number
   filled: number
   coveragePct: number
+  maxShortagePct?: number
+  multiStartRuns?: number
+  objectiveScore?: number
   warnings: { type: string; date?: string; shiftModelId?: string; missing?: number }[]
+  recommendations?: RosterRecommendations
   workerLoads: { workerId: string; fullName: string; count: number }[]
 }
 

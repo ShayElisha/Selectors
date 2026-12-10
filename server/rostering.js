@@ -1482,22 +1482,42 @@ export async function generateRosterPeriod(scope, periodId, body = {}, actor) {
     )
 
     const department = normalizeDepartment(periodDoc.department)
-    const coverage = (
-      await db.collection(COLLECTIONS.coverage).find(scopeFilter(scope)).toArray()
-    ).filter((row) => coverageMatchesDepartment(row, department))
-    const availability = await db
-      .collection(COLLECTIONS.availability)
-      .find({
-        ...scopeFilter(scope),
-        date: { $gte: periodDoc.fromDate, $lte: periodDoc.toDate },
-      })
-      .toArray()
-    const existing = await db
-      .collection(COLLECTIONS.assignments)
-      .find({ ...scopeFilter(scope), periodId: String(periodId) })
-      .toArray()
+    // Load past 28 days of assignments for multi-week fairness (weekends & nights).
+    const lookbackDate = (() => {
+      const d = new Date(`${periodDoc.fromDate}T12:00:00`)
+      d.setDate(d.getDate() - 28)
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    })()
 
-    const orgSettings = (await getRosterSettings(scope)).settings
+    const [allCoverage, availability, existing, recentAssignments, orgSettingsRes, pool] =
+      await Promise.all([
+        db.collection(COLLECTIONS.coverage).find(scopeFilter(scope)).toArray(),
+        db
+          .collection(COLLECTIONS.availability)
+          .find({
+            ...scopeFilter(scope),
+            date: { $gte: periodDoc.fromDate, $lte: periodDoc.toDate },
+          })
+          .toArray(),
+        db
+          .collection(COLLECTIONS.assignments)
+          .find({ ...scopeFilter(scope), periodId: String(periodId) })
+          .toArray(),
+        db
+          .collection(COLLECTIONS.assignments)
+          .find({
+            ...scopeFilter(scope),
+            date: { $gte: lookbackDate, $lt: periodDoc.fromDate },
+          })
+          .toArray(),
+        getRosterSettings(scope),
+        listRosterPoolWorkers(scope, { department }),
+      ])
+
+    const coverage = allCoverage.filter((row) =>
+      coverageMatchesDepartment(row, department),
+    )
+    const orgSettings = orgSettingsRes.settings
     const keepLocked =
       body.keepLocked !== undefined
         ? body.keepLocked !== false
@@ -1506,8 +1526,6 @@ export async function generateRosterPeriod(scope, periodId, body = {}, actor) {
       ? existing.filter((row) => row.locked).map(strip)
       : []
 
-    // Workers + shift models come from that department's Mongo (not rostering DB).
-    const pool = await listRosterPoolWorkers(scope, { department })
     const workers = pool.items
     if (workers.length === 0) {
       throw httpError(
@@ -1545,8 +1563,53 @@ export async function generateRosterPeriod(scope, periodId, body = {}, actor) {
       coverageRules: coverage.map(strip),
       availability: availabilityRows,
       lockedAssignments: locked,
+      recentAssignments: recentAssignments.map(strip),
       params,
     })
+
+    // Populate cross-department borrow suggestions when shortages remain.
+    const unfilledWarnings = (result.report.warnings || []).filter(
+      (w) => w.type === 'unfilled' && w.date,
+    )
+    if (unfilledWarnings.length > 0 && result.report.recommendations) {
+      try {
+        const allPool = await listRosterPoolWorkers(scope, {})
+        const otherDeptWorkers = (allPool.items || []).filter(
+          (w) => w.department && w.department !== department,
+        )
+        const periodAssignments = await db
+          .collection(COLLECTIONS.assignments)
+          .find({
+            ...scopeFilter(scope),
+            date: { $gte: periodDoc.fromDate, $lte: periodDoc.toDate },
+          })
+          .toArray()
+        const busyByDate = new Map()
+        for (const a of [...periodAssignments, ...result.assignments]) {
+          if (!busyByDate.has(a.date)) busyByDate.set(a.date, new Set())
+          busyByDate.get(a.date).add(String(a.workerId))
+        }
+        const borrowSuggestions = []
+        for (const w of unfilledWarnings.slice(0, 6)) {
+          const busySet = busyByDate.get(w.date) || new Set()
+          const free = otherDeptWorkers
+            .filter((ow) => !busySet.has(String(ow.id)))
+            .slice(0, 3)
+          for (const ow of free) {
+            borrowSuggestions.push({
+              workerId: ow.id,
+              fullName: ow.fullName || ow.id,
+              department: ow.department,
+              date: w.date,
+              shiftModelId: w.shiftModelId,
+            })
+          }
+        }
+        result.report.recommendations.borrowSuggestions = borrowSuggestions.slice(0, 8)
+      } catch {
+        // Non-fatal: keep base recommendations.
+      }
+    }
 
     const assignments = result.assignments.map((row) =>
       normalizeAssignment({ ...row, periodId: String(periodId) }),

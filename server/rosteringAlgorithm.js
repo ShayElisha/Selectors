@@ -239,7 +239,74 @@ function restOk(prevEndAbs, nextStart, minRestHours) {
  *   }
  * }} input
  */
+/**
+ * Deterministic seeded PRNG (Mulberry32) for reproducible multi-start search.
+ */
+function seededRandom(seed) {
+  let a = (seed >>> 0) || 1
+  return () => {
+    a |= 0
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/**
+ * Multi-week fairness stats from past 2–4 weeks of assignments.
+ */
+function computeRecentStats(recentAssignments, shiftModels) {
+  const modelById = new Map((shiftModels || []).map((m) => [m.id, m]))
+  const weekends = new Map()
+  const nights = new Map()
+  for (const row of recentAssignments || []) {
+    if (!row || !row.workerId || !row.date) continue
+    const wd = weekdaySun0(row.date)
+    if (wd === 5 || wd === 6) {
+      weekends.set(row.workerId, (weekends.get(row.workerId) || 0) + 1)
+    }
+    const m = modelById.get(row.shiftModelId)
+    const isNight =
+      row.shiftModelId === 'night' ||
+      (m ? shiftSpan(m).overnight : false)
+    if (isNight) {
+      nights.set(row.workerId, (nights.get(row.workerId) || 0) + 1)
+    }
+  }
+  return { weekends, nights }
+}
+
 export function generateRoster(input) {
+  const recentStats = computeRecentStats(
+    input.recentAssignments,
+    input.shiftModels,
+  )
+  const rawStarts = Number(input.params?.multiStarts)
+  const totalStarts = Number.isFinite(rawStarts)
+    ? Math.max(1, Math.min(40, Math.round(rawStarts)))
+    : 6
+
+  let best = null
+  for (let seed = 0; seed < totalStarts; seed += 1) {
+    const candidate = solveSingleRun(input, seed, recentStats)
+    if (!best || candidate._objective > best._objective) {
+      best = candidate
+    }
+  }
+  const { _objective, ...publicResult } = best
+  return {
+    ...publicResult,
+    report: {
+      ...publicResult.report,
+      multiStartRuns: totalStarts,
+      objectiveScore: Math.round(_objective),
+    },
+  }
+}
+
+function solveSingleRun(input, seed, recentStats) {
+  const rng = seed > 0 ? seededRandom(seed * 7919 + 17) : null
   const params = input.params || {}
   const baseMaxShiftsPerWeek = Number(params.maxShiftsPerWeek) || 5
   const baseMinRestHours = Number(params.minRestHours) || 8
@@ -674,13 +741,24 @@ export function generateRoster(input) {
       if (workerMatchesRole(worker, role.name)) s += 8 + role.missing
     }
     const weekend = [5, 6].includes(weekdaySun0(slot.date))
-    if (weekend) s -= 0.4 * (loadCount.get(worker.id) || 0)
+    if (weekend) {
+      s -= 0.4 * (loadCount.get(worker.id) || 0)
+      // Multi-week fairness: workers who worked recent weekends get rest priority.
+      s -= 3 * (recentStats.weekends.get(worker.id) || 0)
+    }
+    const spanForScore = shiftSpan(slot.model)
+    if (spanForScore.overnight || slot.model.id === 'night') {
+      s -= 2 * (recentStats.nights.get(worker.id) || 0)
+    }
     // Stagger each worker's preferred day off across the 7 days of the week so
     // everyone does not exhaust their weekly/consecutive limit on the same day
     // (e.g. leaving Friday/Saturday understaffed).
     const wIdx = workerIndexById.get(worker.id) ?? 0
-    if (!avail.mustWork && weekdaySun0(slot.date) === wIdx % 7) {
+    if (!avail.mustWork && weekdaySun0(slot.date) === (wIdx + seed) % 7) {
       s -= 6
+    }
+    if (rng) {
+      s += (rng() - 0.5) * 1.6
     }
     return s
   }
@@ -692,16 +770,31 @@ export function generateRoster(input) {
       .sort((a, b) => b.score - a.score)
   }
 
+  function countCandidates(slot, opts) {
+    let n = 0
+    for (let i = 0; i < workers.length; i += 1) {
+      if (canPlace(workers[i], slot, opts)) n += 1
+    }
+    return n
+  }
+
   function pickNextOpenSlot(opts) {
     let best = null
     let bestSpecial = false
+    let bestLayer = Infinity
     let bestCand = Infinity
     let bestOpen = -1
     for (const slot of slots) {
       if (slot.open <= 0) continue
-      const n = candidatesFor(slot, opts).length
+      const n = countCandidates(slot, opts)
       if (n === 0) continue
       const isSp = Boolean(slot.model.isSpecial)
+      // Water-filling / Min-Max shortage fairness: bring all shifts up in
+      // proportional layers (0-19%, 20-39%, 40-59%, 60-79%, 80-99%) so shortages
+      // are spread evenly instead of leaving one day full and another empty.
+      const denom = Math.max(1, slot.targetCount ?? slot.requiredCount)
+      const effFilled = slot.filled.length + specialCoverageForRegularSlot(slot)
+      const layer = Math.min(4, Math.floor((effFilled / denom) * 5))
       // Fill planned special shifts first so their coverage immediately reduces
       // the remaining open demand on overlapping regular shifts.
       const betterSpecial = isSp && !bestSpecial
@@ -710,16 +803,19 @@ export function generateRoster(input) {
         !best ||
         betterSpecial ||
         (sameSpecial &&
-          (n < bestCand ||
-            (n === bestCand && slot.open > bestOpen) ||
-            (n === bestCand &&
-              slot.open === bestOpen &&
-              (slot.date < best.date ||
-                (slot.date === best.date &&
-                  (slot.model.order ?? 0) < (best.model.order ?? 0))))))
+          (layer < bestLayer ||
+            (layer === bestLayer &&
+              (n < bestCand ||
+                (n === bestCand && slot.open > bestOpen) ||
+                (n === bestCand &&
+                  slot.open === bestOpen &&
+                  (slot.date < best.date ||
+                    (slot.date === best.date &&
+                      (slot.model.order ?? 0) < (best.model.order ?? 0))))))))
       ) {
         best = slot
         bestSpecial = isSp
+        bestLayer = layer
         bestCand = n
         bestOpen = slot.open
       }
@@ -976,12 +1072,67 @@ export function generateRoster(input) {
 
   // Final regular fallback pass (still strictly enforcing baseMaxShiftsPerWeek)
   // in case any fresh worker-days remain after special-shift shortage filling.
-  fillPass({
+  const finalOpts = {
     maxShiftsPerWeek: baseMaxShiftsPerWeek,
     minRestHours: 0,
     requireRoles: false,
     allowPreferOff: true,
-  })
+  }
+  fillPass(finalOpts)
+
+  // Local Search rebalance: flatten uneven shortages by moving unlocked workers
+  // from strictly higher fill-ratio slots into strictly lower fill-ratio slots.
+  const rebalanceOpts = {
+    maxShiftsPerWeek: baseMaxShiftsPerWeek,
+    minRestHours: baseMinRestHours,
+    requireRoles: true,
+    allowPreferOff: true,
+  }
+  for (let pass = 0; pass < 3; pass += 1) {
+    let moved = false
+    const regularSlots = slots.filter(
+      (s) => !s.model.isSpecial && s.requiredCount > 0,
+    )
+    const ratioOf = (s) =>
+      (s.filled.length + specialCoverageForRegularSlot(s)) /
+      Math.max(1, s.requiredCount)
+    const underSlots = regularSlots
+      .filter((s) => ratioOf(s) < 1)
+      .sort((a, b) => ratioOf(a) - ratioOf(b))
+    for (const target of underSlots) {
+      const targetRatio = ratioOf(target)
+      const donors = regularSlots
+        .filter(
+          (d) =>
+            d !== target &&
+            d.filled.length > 1 &&
+            ratioOf(d) > targetRatio + 0.14,
+        )
+        .sort((a, b) => ratioOf(b) - ratioOf(a))
+      for (const donor of donors) {
+        const donorUnlocked = donor.filled.filter((r) => !r.locked)
+        let swapped = false
+        for (const row of donorUnlocked) {
+          const worker = workersById.get(row.workerId)
+          if (!worker) continue
+          const removed = removeUnlocked(donor, worker.id)
+          if (!removed) continue
+          if (
+            canPlace(worker, target, rebalanceOpts) &&
+            ratioOf(donor) >= targetRatio
+          ) {
+            placeOne(target, { worker, score: score(worker, target) })
+            moved = true
+            swapped = true
+            break
+          }
+          applyPlace(worker.id, donor, removed)
+        }
+        if (swapped) break
+      }
+    }
+    if (!moved) break
+  }
 
   // Compute effective filled count per regular slot (including overlapping special
   // shift extensions that cover shortages on the same date).
@@ -990,11 +1141,15 @@ export function generateRoster(input) {
   }
 
   const warnings = []
+  const unfilledRegularSlots = []
   for (const slot of slots) {
     const effFilled = effectiveFilledForSlot(slot)
     const hardMissing = Math.max(0, slot.requiredCount - effFilled)
     const targetMissing = Math.max(0, (slot.targetCount ?? slot.requiredCount) - effFilled)
     if (hardMissing > 0) {
+      if (!slot.model.isSpecial) {
+        unfilledRegularSlots.push({ slot, missing: hardMissing })
+      }
       warnings.push({
         type: 'unfilled',
         date: slot.date,
@@ -1024,6 +1179,51 @@ export function generateRoster(input) {
     }
   }
 
+  // Build actionable What-If shortage recommendations for the manager.
+  const extraShiftByWorker = new Map()
+  const blockingConstraints = []
+  const extraOpts = {
+    maxShiftsPerWeek: baseMaxShiftsPerWeek + 1,
+    minRestHours: baseMinRestHours,
+    requireRoles: false,
+    allowPreferOff: true,
+  }
+  for (const { slot, missing } of unfilledRegularSlots) {
+    let blockedHere = 0
+    for (const w of workers) {
+      const avail = availabilityBlocks(w.id, slot.date, slot.model.id, availability)
+      if (avail.mustOff) {
+        blockedHere += 1
+        continue
+      }
+      const wk = weekCount.get(`${w.id}::${weekKey(slot.date)}`) || 0
+      if (wk >= baseMaxShiftsPerWeek && canPlace(w, slot, extraOpts)) {
+        const entry = extraShiftByWorker.get(w.id) || {
+          workerId: w.id,
+          fullName: w.fullName || w.id,
+          currentShifts: wk,
+          slots: [],
+        }
+        entry.slots.push({ date: slot.date, shiftModelId: slot.model.id })
+        extraShiftByWorker.set(w.id, entry)
+      }
+    }
+    if (blockedHere > 0) {
+      blockingConstraints.push({
+        date: slot.date,
+        shiftModelId: slot.model.id,
+        missing,
+        blockedWorkers: blockedHere,
+      })
+    }
+  }
+  const extraShiftCandidates = [...extraShiftByWorker.values()]
+    .sort((a, b) => b.slots.length - a.slots.length)
+    .slice(0, 6)
+  const topBlockingConstraints = blockingConstraints
+    .sort((a, b) => b.blockedWorkers - a.blockedWorkers || b.missing - a.missing)
+    .slice(0, 5)
+
   const assignments = []
   for (const rows of bySlot.values()) {
     for (const row of rows) {
@@ -1035,21 +1235,52 @@ export function generateRoster(input) {
   let required = 0
   let target = 0
   let filled = 0
+  let maxShortageRatio = 0
+  let sumSquaredMissing = 0
   for (const slot of slots) {
     const slotTarget = slot.targetCount ?? slot.requiredCount
+    const eff = effectiveFilledForSlot(slot)
     required += slot.requiredCount
     target += slotTarget
-    filled += Math.min(slotTarget, effectiveFilledForSlot(slot))
+    filled += Math.min(slotTarget, eff)
+    if (!slot.model.isSpecial && slot.requiredCount > 0) {
+      const miss = Math.max(0, slot.requiredCount - eff)
+      if (miss > 0) {
+        maxShortageRatio = Math.max(maxShortageRatio, miss / slot.requiredCount)
+        sumSquaredMissing += miss * miss
+      }
+    }
   }
 
+  const loads = workers.map((w) => loadCount.get(w.id) || 0)
+  const meanLoad =
+    loads.length > 0 ? loads.reduce((a, b) => a + b, 0) / loads.length : 0
+  const loadVariance =
+    loads.length > 0
+      ? loads.reduce((sum, x) => sum + (x - meanLoad) ** 2, 0) / loads.length
+      : 0
+
+  const _objective =
+    filled * 1000 -
+    maxShortageRatio * 600 -
+    sumSquaredMissing * 45 -
+    loadVariance * 25
+
   return {
+    _objective,
     assignments,
     report: {
       required,
       target,
       filled,
       coveragePct: target === 0 ? 100 : Math.round((filled / target) * 100),
+      maxShortagePct: Math.round(maxShortageRatio * 100),
       warnings,
+      recommendations: {
+        extraShiftCandidates,
+        topBlockingConstraints,
+        borrowSuggestions: [],
+      },
       workerLoads: workers.map((w) => ({
         workerId: w.id,
         fullName: w.fullName || w.id,

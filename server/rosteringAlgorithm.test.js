@@ -454,4 +454,63 @@ describe('generateRoster', () => {
       expect(ext).toBeLessThanOrEqual(4)
     }
   })
+
+  it('spreads shortages evenly via water-filling and returns actionable extra-shift recommendations', () => {
+    const workers = Array.from({ length: 10 }, (_, i) => ({
+      id: `w${i + 1}`,
+      fullName: `עובד ${i + 1}`,
+      status: 'active',
+    }))
+    const result = generateRoster({
+      fromDate: '2026-12-13',
+      toDate: '2026-12-19', // 7 days × 10 required = 70 demand vs 50 capacity
+      workers,
+      shiftModels: [
+        { id: 'morning', name: 'בוקר', startMinutes: 360, endMinutes: 870, order: 0 },
+      ],
+      coverageRules: [
+        { weekdays: [0, 1, 2, 3, 4, 5, 6], shiftModelId: 'morning', requiredCount: 10 },
+      ],
+      availability: [],
+      params: { maxShiftsPerWeek: 5, maxConsecutiveDays: 6, minRestHours: 8 },
+    })
+    const perDay = new Map()
+    for (const a of result.assignments) {
+      perDay.set(a.date, (perDay.get(a.date) || 0) + 1)
+    }
+    const counts = [...perDay.values()]
+    // Every single day should get 7–8 workers (min >= 6, max - min <= 2), NEVER 10 vs 0!
+    expect(counts.length).toBe(7)
+    expect(Math.min(...counts)).toBeGreaterThanOrEqual(6)
+    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(2)
+    expect(result.report.recommendations.extraShiftCandidates.length).toBeGreaterThan(0)
+    expect(result.report.multiStartRuns).toBeGreaterThanOrEqual(1)
+  })
+
+  it('uses recentAssignments multi-week history to give weekend rest priority', () => {
+    const workers = [
+      { id: 'w1', fullName: 'עובד 1', status: 'active' },
+      { id: 'w2', fullName: 'עובד 2', status: 'active' },
+    ]
+    const result = generateRoster({
+      fromDate: '2026-12-18', // Friday
+      toDate: '2026-12-18',
+      workers,
+      shiftModels: [
+        { id: 'morning', name: 'בוקר', startMinutes: 360, endMinutes: 870, order: 0 },
+      ],
+      coverageRules: [
+        { weekdays: [5], shiftModelId: 'morning', requiredCount: 1 },
+      ],
+      availability: [],
+      recentAssignments: [
+        { workerId: 'w1', date: '2026-12-11', shiftModelId: 'morning' },
+        { workerId: 'w1', date: '2026-12-12', shiftModelId: 'morning' },
+        { workerId: 'w1', date: '2026-12-04', shiftModelId: 'morning' },
+      ],
+      params: { maxShiftsPerWeek: 5, multiStarts: 1 },
+    })
+    expect(result.assignments).toHaveLength(1)
+    expect(result.assignments[0].workerId).toBe('w2')
+  })
 })
