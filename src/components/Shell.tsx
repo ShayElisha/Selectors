@@ -194,13 +194,20 @@ function NavButton({
       type="button"
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
-      className={`relative inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-[13px] transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+      className={`relative inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
         active
-          ? 'bg-brand/10 font-semibold text-brand'
-          : 'text-ink-soft hover:bg-surface/70 hover:text-ink'
+          ? 'bg-brand-soft font-bold text-brand ring-1 ring-brand/20 shadow-[var(--shadow-sm)]'
+          : 'font-medium text-ink-soft hover:bg-surface/80 hover:text-ink'
       }`}
     >
-      <Icon className="size-[17px] shrink-0 opacity-80" aria-hidden />
+      {active ? (
+        <span className="size-1.5 shrink-0 rounded-full bg-brand" aria-hidden />
+      ) : null}
+      <Icon
+        className={`size-[18px] shrink-0 ${active ? 'text-brand' : 'opacity-75'}`}
+        strokeWidth={active ? 2.2 : 1.8}
+        aria-hidden
+      />
       <span className="whitespace-nowrap">{item.label}</span>
     </button>
   )
@@ -568,9 +575,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [profileOpen])
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full min-w-0 max-w-[1200px] flex-col overflow-x-clip px-4 pb-28 pt-0 sm:px-6 lg:pb-10">
-      <header className="sticky top-0 z-40 -mx-4 mb-5 border-b border-line/70 bg-bg/88 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6 no-print">
-        <div className="flex w-full min-w-0 max-w-full flex-wrap items-center justify-between gap-3">
+    <div className="flex min-h-dvh w-full min-w-0 flex-col overflow-x-clip">
+      <header className="sticky top-0 z-40 w-full border-b border-line/70 bg-bg/85 backdrop-blur-md no-print">
+        <div className="mx-auto flex w-full min-w-0 max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="min-w-0 max-w-full">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -875,6 +882,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
+      <div className="mx-auto flex w-full min-w-0 max-w-[1200px] flex-1 flex-col px-4 pb-28 pt-5 sm:px-6 lg:pb-10">
       <nav
         className="relative z-30 mb-6 hidden rounded-xl border border-line/80 bg-card/85 p-1 shadow-[var(--shadow-sm)] backdrop-blur-md lg:block no-print"
         aria-label="ניווט ראשי"
@@ -944,6 +952,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </main>
 
       <AppFooter className="mb-2 mt-8 sm:mt-10 lg:mb-0 no-print" />
+      </div>
 
       {moreOpen && (
         <div
