@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   BarChart3,
@@ -263,7 +263,106 @@ const ROTATION_ROWS = [
 
 type DemoTab = 'board' | 'rotation' | 'explain'
 
+const MARQUEE = [
+  'שיבוץ אוטומטי',
+  'שיבוץ ידני על הלוח',
+  'הסבר לכל שיבוץ',
+  'סבבים והחלפת צהריים',
+  'שעות אישיות',
+  'מילוי חוזר',
+  'מפת עמדות חיה',
+  'מעקב נתיבים',
+  'חתימה ונעילה',
+  'ייצוא והדפסה',
+  'היסטוריית שיבוצים',
+  'הסמכות ותקן',
+] as const
+
+function useLandingMotion(rootRef: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduce) return
+
+    root.classList.add('landing-motion')
+    const targets = root.querySelectorAll<HTMLElement>(
+      '.landing-feature, .landing-stat, .landing-dept-panel, .landing-dept-tab, .ui-card, .landing-board-stage, .landing-cta-band, .landing-hero-copy',
+    )
+    targets.forEach((node, index) => {
+      node.classList.add('landing-reveal')
+      node.style.setProperty('--reveal-delay', `${Math.min(index % 6, 5) * 70}ms`)
+    })
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-in')
+            observer.unobserve(entry.target)
+          }
+        }
+      },
+      { threshold: 0.16, rootMargin: '0px 0px -8% 0px' },
+    )
+    targets.forEach((node) => observer.observe(node))
+
+    const onMove = (event: PointerEvent) => {
+      const rect = root.getBoundingClientRect()
+      root.style.setProperty('--spot-x', `${event.clientX - rect.left}px`)
+      root.style.setProperty('--spot-y', `${event.clientY + window.scrollY}px`)
+    }
+    root.addEventListener('pointermove', onMove)
+
+    const stage = root.querySelector<HTMLElement>('.landing-board-stage')
+    const board = root.querySelector<HTMLElement>('.landing-board')
+    const onTilt = (event: PointerEvent) => {
+      if (!stage || !board || event.pointerType === 'touch') return
+      const box = stage.getBoundingClientRect()
+      const x = (event.clientX - box.left) / box.width - 0.5
+      const y = (event.clientY - box.top) / box.height - 0.5
+      board.style.transform = `rotateY(${x * -10}deg) rotateX(${y * 8}deg) translateY(-4px)`
+    }
+    const onLeave = () => {
+      if (board) board.style.transform = ''
+    }
+    stage?.addEventListener('pointermove', onTilt)
+    stage?.addEventListener('pointerleave', onLeave)
+
+    const counters = root.querySelectorAll<HTMLElement>('[data-count]')
+    const countObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        const el = entry.target as HTMLElement
+        const end = Number(el.dataset.count || '0')
+        const suffix = el.dataset.suffix || ''
+        const start = performance.now()
+        const tick = (now: number) => {
+          const progress = Math.min(1, (now - start) / 900)
+          const eased = 1 - (1 - progress) ** 3
+          el.textContent = `${Math.round(end * eased)}${suffix}`
+          if (progress < 1) requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+        countObserver.unobserve(el)
+      }
+    }, { threshold: 0.6 })
+    counters.forEach((node) => countObserver.observe(node))
+
+    return () => {
+      observer.disconnect()
+      countObserver.disconnect()
+      root.removeEventListener('pointermove', onMove)
+      stage?.removeEventListener('pointermove', onTilt)
+      stage?.removeEventListener('pointerleave', onLeave)
+      root.classList.remove('landing-motion')
+    }
+  }, [rootRef])
+}
+
 export function LandingPage() {
+  const rootRef = useRef<HTMLDivElement>(null)
+  useLandingMotion(rootRef)
   const [demoTab, setDemoTab] = useState<DemoTab>('board')
   const [autoFilled, setAutoFilled] = useState(false)
   const [rotationStep, setRotationStep] = useState(0)
@@ -283,7 +382,12 @@ export function LandingPage() {
   const filledCount = BOARD_LANES.filter((lane) => lane.filled || autoFilled).length
 
   return (
-    <div className="landing-page flex min-h-dvh flex-col text-text">
+    <div ref={rootRef} className="landing-page flex min-h-dvh flex-col text-text">
+      <div className="landing-aurora" aria-hidden>
+        <span className="landing-orb landing-orb-a" />
+        <span className="landing-orb landing-orb-b" />
+        <span className="landing-orb landing-orb-c" />
+      </div>
       <header className="landing-header sticky top-0 z-40 w-full">
         <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-4">
           <Link to="/" className="flex items-center gap-2.5">
@@ -338,15 +442,15 @@ export function LandingPage() {
       <main className="flex-1">
         <section className="landing-hero">
           <div className="relative mx-auto grid w-full max-w-[1200px] items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:py-24">
-            <div className="lg:col-span-6">
+            <div className="landing-hero-copy lg:col-span-6">
               <div className="landing-kicker">
                 <Sparkles className="size-4" aria-hidden />
                 לוח שיבוץ עמדות לצוותי שטח
               </div>
 
-              <h1 className="mt-6 font-display text-[2.15rem] font-extrabold leading-[1.18] tracking-[-0.025em] text-ink sm:text-5xl lg:text-[3.35rem]">
+              <h1 className="mt-6 font-display text-[2.15rem] font-extrabold leading-[1.18] tracking-[-0.025em] sm:text-5xl lg:text-[3.35rem]">
                 שיבוץ עמדות הוגן, לפי הסמכה ורוטציה —{' '}
-                <span className="text-[var(--landing-amber)]">בלחיצת כפתור אחת.</span>
+                <span className="landing-shine">בלחיצת כפתור אחת.</span>
               </h1>
 
               <p className="mt-5 max-w-[46ch] text-base leading-8 text-ink-soft sm:text-lg">
@@ -382,7 +486,10 @@ export function LandingPage() {
               </div>
             </div>
 
-            <div id="preview" className="scroll-mt-24 lg:col-span-6">
+            <div id="preview" className="landing-board-stage scroll-mt-24 lg:col-span-6">
+              <span className="landing-float landing-float-a">הסמכה</span>
+              <span className="landing-float landing-float-b">תקן</span>
+              <span className="landing-float landing-float-c">רוטציה</span>
               <div className="landing-board">
                 <div className="landing-board-bar">
                   <div className="flex items-center gap-1 rounded-full bg-black/15 p-1">
@@ -573,26 +680,34 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className="border-b border-[var(--landing-line)]">
+        <section className="landing-stats border-b border-[var(--landing-line)]">
           <div className="mx-auto grid w-full max-w-[1200px] grid-cols-2 gap-4 px-4 py-10 sm:px-6 md:grid-cols-4 md:gap-5 md:py-12">
             <div className="landing-stat text-center">
-              <p className="font-display text-3xl font-extrabold tabular-nums">3</p>
+              <p className="font-display text-3xl font-extrabold tabular-nums" data-count="3">3</p>
               <p className="mt-1.5 text-sm opacity-75">מחלקות לשיבוץ עמדות</p>
             </div>
             <div className="landing-stat text-center">
-              <p className="font-display text-3xl font-extrabold tabular-nums">28</p>
+              <p className="font-display text-3xl font-extrabold tabular-nums" data-count="28">28</p>
               <p className="mt-1.5 text-sm opacity-75">ימי רוטציה שנבדקים לפני שיבוץ</p>
             </div>
             <div className="landing-stat text-center">
-              <p className="font-display text-3xl font-extrabold tabular-nums">14</p>
+              <p className="font-display text-3xl font-extrabold tabular-nums" data-count="14">14</p>
               <p className="mt-1.5 text-sm opacity-75">ימי עומס ומנוחה לכל אדם</p>
             </div>
             <div className="landing-stat text-center">
-              <p className="font-display text-3xl font-extrabold tabular-nums">100%</p>
+              <p className="font-display text-3xl font-extrabold tabular-nums" data-count="100" data-suffix="%">100%</p>
               <p className="mt-1.5 text-sm opacity-75">שליטה מהנייד ומהדסקטופ</p>
             </div>
           </div>
         </section>
+
+        <div className="landing-marquee" aria-hidden>
+          <div className="landing-marquee-track">
+            {[...MARQUEE, ...MARQUEE].map((item, index) => (
+              <span key={`${item}-${index}`}>{item}</span>
+            ))}
+          </div>
+        </div>
 
         <LandingModulesShowcase />
 
@@ -637,7 +752,7 @@ export function LandingPage() {
               return (
                 <article
                   key={f.title}
-                  className="landing-feature flex flex-col gap-4 transition duration-150 hover:-translate-y-0.5"
+                  className="landing-feature flex flex-col gap-4"
                 >
                   <div className="flex size-12 items-center justify-center rounded-2xl bg-[var(--landing-amber-soft)] text-[var(--landing-board)]">
                     <Icon className="size-6" aria-hidden />
