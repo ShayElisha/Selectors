@@ -4,37 +4,37 @@
   --font-sans: "Heebo", system-ui, sans-serif;
   --font-display: "Rubik", "Heebo", system-ui, sans-serif;
 
-  --color-bg: #f6f7fb;
-  --color-surface: #f1f3f9;
+  --color-bg: #e6edf7;
+  --color-surface: #e4ebf6;
   --color-card: #ffffff;
-  --color-line: #e8ebf3;
+  --color-line: #c3cee0;
   --color-ink: #0f172a;
   /* Darkened for WCAG AA on white (~5.9:1 vs ~4.5:1). */
-  --color-ink-soft: #475569;
-  --color-text: #334155;
+  --color-ink-soft: #3d4c63;
+  --color-text: #243044;
   --color-primary: #2f5bff;
   --color-primary-hover: #234ae0;
   --color-brand: var(--color-primary);
   --color-brand-deep: var(--color-primary-hover);
-  --color-brand-soft: #eaefff;
+  --color-brand-soft: #d7e3ff;
   --color-brand-button: #2f5bff;
   --color-brand-button-hover: #234ae0;
   --color-info: #0284c7;
-  --color-info-soft: #e6f4fb;
+  --color-info-soft: #cfeaf8;
   --color-accent: var(--color-info);
   --color-accent-soft: var(--color-info-soft);
-  --color-ok: #15803d;
-  --color-ok-soft: #e8f7ee;
-  --color-warn: #b45309;
-  --color-warn-soft: #fef3c7;
-  --color-hard: #b91c1c;
-  --color-hard-soft: #fdecec;
+  --color-ok: #12753a;
+  --color-ok-soft: #cfeedd;
+  --color-warn: #9a4a08;
+  --color-warn-soft: #fde4a8;
+  --color-hard: #b42318;
+  --color-hard-soft: #fbd6d6;
   --color-bad: var(--color-hard);
   --color-bad-soft: var(--color-hard-soft);
-  --color-mid: #b45309;
-  --color-mid-soft: #fef3c7;
-  --color-easy: #15803d;
-  --color-easy-soft: #e8f7ee;
+  --color-mid: #9a4a08;
+  --color-mid-soft: #fde4a8;
+  --color-easy: #12753a;
+  --color-easy-soft: #cfeedd;
 
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -42,11 +42,11 @@
   --radius-pill: 999px;
   --radius-panel: var(--radius-lg);
   --radius-control: var(--radius-md);
-  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.04);
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.08);
   --shadow-md:
-    0 1px 2px rgb(15 23 42 / 0.04),
-    0 8px 24px rgb(15 23 42 / 0.06);
-  --shadow-lg: 0 12px 40px rgb(15 23 42 / 0.12);
+    0 1px 2px rgb(15 23 42 / 0.08),
+    0 10px 26px rgb(30 48 84 / 0.12);
+  --shadow-lg: 0 14px 36px rgb(30 48 84 / 0.16);
   --shadow-panel: var(--shadow-md);
   --shadow-panel-hover: var(--shadow-lg);
   --ease-design: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -135,32 +135,32 @@ body {
 }
 
 html.dark {
-  --color-bg: #0b1020;
-  --color-card: #121936;
-  --color-surface: #171f3d;
-  --color-line: #222b4d;
+  --color-bg: #080d1a;
+  --color-card: #151d3c;
+  --color-surface: #1c274a;
+  --color-line: #3a4874;
   --color-ink: #f1f5f9;
   --color-ink-soft: #a8b5ca;
   --color-text: #d8e0ee;
   --color-brand: #86a1ff;
   --color-brand-deep: #a9bcff;
-  --color-brand-soft: rgb(47 91 255 / 0.17);
+  --color-brand-soft: rgb(47 91 255 / 0.28);
   --color-brand-button: #2f5bff;
   --color-brand-button-hover: #234ae0;
   --color-info: #38bdf8;
-  --color-info-soft: rgb(2 132 199 / 0.16);
+  --color-info-soft: rgb(2 132 199 / 0.26);
   --color-ok: #4ade80;
-  --color-ok-soft: rgb(22 163 74 / 0.16);
+  --color-ok-soft: rgb(22 163 74 / 0.26);
   --color-warn: #fbbf24;
-  --color-warn-soft: rgb(217 119 6 / 0.17);
+  --color-warn-soft: rgb(217 119 6 / 0.28);
   --color-hard: #f87171;
-  --color-hard-soft: rgb(220 38 38 / 0.16);
+  --color-hard-soft: rgb(220 38 38 / 0.26);
   --color-bad: #f87171;
   --color-bad-soft: var(--color-hard-soft);
   --color-mid: #fbbf24;
-  --color-mid-soft: rgb(217 119 6 / 0.17);
+  --color-mid-soft: rgb(217 119 6 / 0.28);
   --color-easy: #4ade80;
-  --color-easy-soft: rgb(22 163 74 / 0.16);
+  --color-easy-soft: rgb(22 163 74 / 0.26);
   --avatar-bg-0: rgb(99 102 241 / 0.2);
   --avatar-ink-0: #c7d2fe;
   --avatar-bg-1: rgb(59 130 246 / 0.2);
@@ -195,29 +195,29 @@ html.warm {
   --color-ink: #3c2a1c;
   --color-ink-soft: #7d6552;
   --color-text: #594431;
-  --color-bg: #f4eadf;
-  --color-surface: #f4eadf;
+  --color-bg: #e8d7c4;
+  --color-surface: #f0e3d4;
   --color-card: #fffaf4;
-  --color-line: #e4d3c2;
+  --color-line: #d0b79f;
   --color-brand: #6b3e24;
   --color-brand-deep: #4a2a18;
-  --color-brand-soft: #f3e2d4;
+  --color-brand-soft: #edd4c0;
   --color-brand-button: #6b3e24;
   --color-brand-button-hover: #4a2a18;
   --color-info: #a45c34;
-  --color-info-soft: #f3e2d4;
-  --color-ok: #3d6844;
-  --color-ok-soft: #e5f0e4;
-  --color-warn: #9a6230;
-  --color-warn-soft: #f8ead4;
-  --color-hard: #8d3b38;
-  --color-hard-soft: #f8e4df;
-  --color-bad: #8d3b38;
-  --color-bad-soft: #f8e4df;
-  --color-mid: #9a6230;
-  --color-mid-soft: #f8ead4;
-  --color-easy: #4d7a4a;
-  --color-easy-soft: #e8f0e4;
+  --color-info-soft: #edd8c6;
+  --color-ok: #345c3b;
+  --color-ok-soft: #d5e8d2;
+  --color-warn: #8a5424;
+  --color-warn-soft: #f3ddb8;
+  --color-hard: #7d322f;
+  --color-hard-soft: #f3d4cd;
+  --color-bad: #7d322f;
+  --color-bad-soft: #f3d4cd;
+  --color-mid: #8a5424;
+  --color-mid-soft: #f3ddb8;
+  --color-easy: #3f6b3d;
+  --color-easy-soft: #d8e8d2;
   --avatar-bg-0: #e9e5f8;
   --avatar-ink-0: #493d78;
   --avatar-bg-1: #e2eaf3;
@@ -236,11 +236,11 @@ html.warm {
   --avatar-ink-7: #634679;
   --primary-soft: var(--color-brand-soft);
   --shadow-panel:
-    0 1px 2px rgb(74 42 24 / 0.05),
-    0 6px 18px rgb(74 42 24 / 0.06);
+    0 1px 2px rgb(74 42 24 / 0.08),
+    0 8px 22px rgb(74 42 24 / 0.12);
   --shadow-panel-hover:
-    0 2px 4px rgb(74 42 24 / 0.06),
-    0 12px 28px rgb(74 42 24 / 0.1);
+    0 2px 4px rgb(74 42 24 / 0.1),
+    0 12px 28px rgb(74 42 24 / 0.16);
   color-scheme: light;
 }
 
@@ -555,23 +555,27 @@ textarea {
 }
 
 .ui-table thead {
-  background: color-mix(in srgb, var(--color-surface) 85%, var(--color-card));
+  background: color-mix(in srgb, var(--color-brand) 10%, var(--color-card));
 }
 
 .ui-table thead th {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: color-mix(in srgb, var(--color-surface) 92%, var(--color-card));
-  color: var(--color-ink-soft);
+  background: color-mix(in srgb, var(--color-brand) 10%, var(--color-card));
+  color: var(--color-ink);
   font-size: 0.75rem;
   font-weight: 600;
   text-align: start;
   white-space: nowrap;
 }
 
+.ui-table tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--color-surface) 70%, var(--color-card));
+}
+
 .ui-table tbody tr:hover {
-  background: color-mix(in srgb, var(--color-brand) 4%, transparent);
+  background: color-mix(in srgb, var(--color-brand) 10%, var(--color-card));
 }
 
 .ui-interactive-card {

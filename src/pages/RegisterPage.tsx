@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Check, Eye, EyeOff } from 'lucide-react'
+import { ArrowRight, Check, Eye, EyeOff } from 'lucide-react'
 import { registerOrganizationRemote } from '../api'
 import { AppFooter } from '../components/AppFooter'
 import { BrandMark } from '../components/BrandMark'
@@ -66,11 +66,20 @@ export function RegisterPage() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-10 sm:py-12">
-      <div className="mb-4 flex justify-end">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline"
+        >
+          <ArrowRight className="size-4" aria-hidden />
+          חזרה לדף הבית
+        </Link>
         <ThemeToggle />
       </div>
       <div className="ui-panel-solid p-5 sm:rounded-[1.25rem] sm:p-8">
-        <BrandMark variant="full" className="mx-auto mb-4 h-32" />
+        <Link to="/" className="mx-auto mb-4 block w-fit" aria-label="חזרה לדף הבית">
+          <BrandMark variant="full" className="h-32" />
+        </Link>
         <h1 className="text-center font-display text-[1.85rem] font-bold leading-tight tracking-tight text-ink sm:text-3xl">
           הרשמת ארגון
         </h1>
@@ -90,6 +99,12 @@ export function RegisterPage() {
             >
               חזרה להתחברות
             </button>
+            <Link
+              to="/"
+              className="block text-center text-sm font-semibold text-brand underline underline-offset-2"
+            >
+              חזרה לדף הבית
+            </Link>
           </div>
         ) : (
           <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
@@ -202,6 +217,12 @@ export function RegisterPage() {
               className="block text-center text-sm font-semibold text-brand underline underline-offset-2"
             >
               יש כבר חשבון? להתחברות
+            </Link>
+            <Link
+              to="/"
+              className="block text-center text-sm font-semibold text-brand underline underline-offset-2"
+            >
+              חזרה לדף הבית
             </Link>
           </form>
         )}

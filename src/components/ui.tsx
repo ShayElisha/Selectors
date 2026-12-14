@@ -259,12 +259,12 @@ export function MetricIconBadge({
   tone?: 'brand' | 'ok' | 'accent' | 'mid' | 'warn' | 'hard'
 }) {
   const tones: Record<string, string> = {
-    brand: 'bg-brand/8 text-brand ring-brand/10',
-    ok: 'bg-ok-soft text-ok ring-ok/15',
-    accent: 'bg-accent-soft text-accent ring-accent/15',
-    mid: 'bg-mid-soft text-mid ring-mid/15',
-    warn: 'bg-warn-soft text-warn ring-warn/15',
-    hard: 'bg-hard-soft text-hard ring-hard/15',
+    brand: 'bg-brand/15 text-brand ring-brand/25',
+    ok: 'bg-ok-soft text-ok ring-ok/30',
+    accent: 'bg-accent-soft text-accent ring-accent/30',
+    mid: 'bg-mid-soft text-mid ring-mid/30',
+    warn: 'bg-warn-soft text-warn ring-warn/30',
+    hard: 'bg-hard-soft text-hard ring-hard/30',
   }
   return (
     <span

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, Eye, EyeOff, LogIn, Mail } from 'lucide-react'
+import { ArrowRight, Check, Eye, EyeOff, LogIn, Mail } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { AppFooter } from '../components/AppFooter'
 import { BrandMark } from '../components/BrandMark'
@@ -325,11 +325,20 @@ export function LoginPage() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-10 sm:py-12">
-      <div className="mb-4 flex justify-end">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline"
+        >
+          <ArrowRight className="size-4" aria-hidden />
+          חזרה לדף הבית
+        </Link>
         <ThemeToggle />
       </div>
       <div className="ui-panel-solid p-5 sm:rounded-[1.25rem] sm:p-8">
-        <BrandMark variant="full" className="mx-auto mb-4 h-36" />
+        <Link to="/" className="mx-auto mb-4 block w-fit" aria-label="חזרה לדף הבית">
+          <BrandMark variant="full" className="h-36" />
+        </Link>
         <p className="ui-subtitle mt-2 text-center text-xs sm:text-sm">{subtitle}</p>
 
         <form onSubmit={submit} className="mt-6 space-y-4 sm:mt-7" noValidate>
@@ -682,6 +691,13 @@ export function LoginPage() {
               הרשמת ארגון חדש
             </Link>
           )}
+
+          <Link
+            to="/"
+            className="block text-center text-sm font-semibold text-brand underline underline-offset-2"
+          >
+            חזרה לדף הבית
+          </Link>
 
           <p className="text-center text-[11px] leading-relaxed text-ink-soft sm:text-xs">
             בהתחברות חלה{' '}
