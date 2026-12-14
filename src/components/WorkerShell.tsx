@@ -165,7 +165,7 @@ export function WorkerShell({
       : location.pathname.startsWith(item.to)
 
   return (
-    <div className="relative mx-auto flex min-h-dvh max-w-3xl flex-col px-4 pb-24 pt-4 sm:pb-8 sm:pt-6">
+    <div className="relative flex min-h-dvh w-full flex-col px-4 pb-24 pt-4 sm:px-6 sm:pb-8 sm:pt-6">
       <header className="mb-5 flex items-center justify-between gap-3 no-print">
         <div className="flex min-w-0 items-center gap-3">
           <BrandMark className="size-10 shrink-0" />
@@ -368,7 +368,7 @@ export function WorkerShell({
         aria-label={`ניווט מובייל ${portalTitle}`}
       >
         {moreOpen && mobileMore.length > 0 ? (
-          <div className="mx-auto mb-1.5 max-w-lg overflow-hidden rounded-xl border border-line/80 bg-card shadow-[var(--shadow-panel-hover)]">
+          <div className="mb-1.5 w-full overflow-hidden rounded-xl border border-line/80 bg-card shadow-[var(--shadow-panel-hover)]">
             {mobileMore.map((item) => {
               const active = isActive(item)
               const Icon = item.icon
@@ -391,7 +391,7 @@ export function WorkerShell({
             })}
           </div>
         ) : null}
-        <div className="mx-auto flex max-w-lg justify-around">
+        <div className="flex w-full justify-around">
           {mobilePrimary.map((item) => {
             const active = isActive(item)
             const Icon = item.icon

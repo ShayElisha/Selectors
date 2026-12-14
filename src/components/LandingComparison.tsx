@@ -46,7 +46,7 @@ export function LandingComparison() {
 
   return (
     <section id="compare" className="scroll-mt-24 border-b border-[var(--landing-line)]">
-      <div className="mx-auto w-full max-w-[1200px] px-4 py-20 sm:px-6 lg:py-28">
+      <div className="mx-auto w-full max-w-none px-4 py-20 sm:px-6 lg:py-28">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-[60ch]">
             <Badge tone="warn">ההבדל בשטח</Badge>

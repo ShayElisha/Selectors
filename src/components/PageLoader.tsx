@@ -18,7 +18,7 @@ export function PageLoader({
   if (skeleton) {
     const body = (
       <div
-        className="w-full max-w-3xl space-y-4"
+        className="w-full space-y-4"
         role="status"
         aria-label={label}
       >

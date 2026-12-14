@@ -1959,7 +1959,7 @@ export function ShiftPage() {
       {/* Sticky feasibility + actions (steps 1–2) */}
       {(shiftStep === 'lanes' || shiftStep === 'attendance') && (
         <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[45] border-t border-line/80 bg-card/95 px-3 py-2.5 shadow-[0_-8px_24px_rgb(15_28_46/0.08)] backdrop-blur-md no-print sm:px-4 lg:bottom-0">
-          <div className="mx-auto flex max-w-7xl flex-col gap-2">
+          <div className="flex w-full flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-3">
                 <button
@@ -2632,7 +2632,7 @@ export function ShiftPage() {
 
           {!draft.signOff?.signedAt ? (
             createPortal(
-            <div className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[45] mx-auto flex max-w-[760px] items-center gap-2 rounded-2xl border border-line/80 bg-card/90 p-2.5 shadow-[var(--shadow-lg)] backdrop-blur-xl no-print sm:inset-x-4 lg:bottom-4">
+            <div className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[45] flex items-center gap-2 rounded-2xl border border-line/80 bg-card/90 p-2.5 shadow-[var(--shadow-lg)] backdrop-blur-xl no-print sm:inset-x-4 lg:bottom-4 lg:inset-x-6">
               <div
                 className={`flex shrink-0 items-center gap-1.5 ${
                   draftDirty ? 'text-warn' : 'text-ok'

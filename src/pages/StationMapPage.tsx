@@ -241,7 +241,7 @@ export function StationMapPage() {
         {shift ? (
           <div className="relative isolate overflow-hidden rounded-2xl border border-line/70 bg-gradient-to-br from-brand/5 via-surface to-ok-soft/40 p-4 sm:p-7">
             <div className="pointer-events-none absolute inset-0 opacity-40" aria-hidden style={{ backgroundImage: 'linear-gradient(to right, var(--color-line, #94a3b8) 1px, transparent 1px), linear-gradient(to bottom, var(--color-line, #94a3b8) 1px, transparent 1px)', backgroundSize: '36px 36px', maskImage: 'linear-gradient(to bottom, black, transparent)' }} />
-            <div className="relative mx-auto grid max-w-5xl grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="relative grid w-full grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
               {stations.map((station) => (
                 <StationCard key={station.lane.id} station={station} active={station.lane.id === selectedLaneId} onClick={() => setSelectedLaneId((current) => current === station.lane.id ? null : station.lane.id)} workerNames={workerNames} workerTraining={workerTraining} guestIds={guestIds} />
               ))}

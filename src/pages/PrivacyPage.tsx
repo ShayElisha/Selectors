@@ -18,7 +18,7 @@ export function PrivacyPage() {
   }, [location.hash])
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-4 py-8 sm:py-10">
+    <div className="flex min-h-dvh w-full flex-col px-4 py-8 sm:px-6 sm:py-10">
       <Link
         to={backTo}
         className="mb-5 inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-brand hover:text-brand-deep"

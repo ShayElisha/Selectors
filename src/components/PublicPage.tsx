@@ -5,10 +5,9 @@ import { AppFooter } from './AppFooter'
 
 export function PublicPage({
   children,
-  wide = false,
 }: {
   children: React.ReactNode
-  /** Slightly wider column for long guides (help). */
+  /** Kept so existing pages can keep passing the previous width flag. */
   wide?: boolean
 }) {
   const { user } = useApp()
@@ -16,7 +15,7 @@ export function PublicPage({
 
   return (
     <div
-      className={`mx-auto flex min-h-dvh flex-col px-4 py-8 sm:py-10 ${wide ? 'max-w-3xl' : 'max-w-2xl'}`}
+      className="flex min-h-dvh w-full flex-col px-4 py-8 sm:px-6 sm:py-10"
     >
       <Link
         to={backTo}

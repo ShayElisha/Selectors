@@ -324,8 +324,8 @@ export function LoginPage() {
   }[step]
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-10 sm:py-12">
-      <div className="mb-4 flex items-center justify-between gap-3">
+    <div className="flex min-h-dvh w-full flex-col items-center justify-center px-4 py-10 sm:px-6 sm:py-12">
+      <div className="mb-4 flex w-full max-w-md items-center justify-between gap-3">
         <Link
           to="/"
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline"
@@ -335,7 +335,7 @@ export function LoginPage() {
         </Link>
         <ThemeToggle />
       </div>
-      <div className="ui-panel-solid p-5 sm:rounded-[1.25rem] sm:p-8">
+      <div className="ui-panel-solid w-full max-w-md p-5 sm:rounded-[1.25rem] sm:p-8">
         <Link to="/" className="mx-auto mb-4 block w-fit" aria-label="חזרה לדף הבית">
           <BrandMark variant="full" className="h-36" />
         </Link>
@@ -711,7 +711,7 @@ export function LoginPage() {
         </form>
       </div>
 
-      <AppFooter className="mt-10" />
+      <AppFooter className="mt-10 w-full max-w-md" />
     </div>
   )
 }

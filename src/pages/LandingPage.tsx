@@ -389,7 +389,7 @@ export function LandingPage() {
         <span className="landing-orb landing-orb-c" />
       </div>
       <header className="landing-header sticky top-0 z-40 w-full">
-        <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-4">
+        <div className="mx-auto flex w-full max-w-none items-center justify-between gap-3 px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-4">
           <Link to="/" className="flex items-center gap-2.5">
             <BrandMark className="size-9" />
             <div>
@@ -441,7 +441,7 @@ export function LandingPage() {
 
       <main className="flex-1">
         <section className="landing-hero">
-          <div className="relative mx-auto grid w-full max-w-[1200px] items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:py-24">
+          <div className="relative mx-auto grid w-full max-w-none items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:py-24">
             <div className="landing-hero-copy lg:col-span-6">
               <div className="landing-kicker">
                 <Sparkles className="size-4" aria-hidden />
@@ -681,7 +681,7 @@ export function LandingPage() {
         </section>
 
         <section className="landing-stats border-b border-[var(--landing-line)]">
-          <div className="mx-auto grid w-full max-w-[1200px] grid-cols-2 gap-4 px-4 py-10 sm:px-6 md:grid-cols-4 md:gap-5 md:py-12">
+          <div className="mx-auto grid w-full max-w-none grid-cols-2 gap-4 px-4 py-10 sm:px-6 md:grid-cols-4 md:gap-5 md:py-12">
             <div className="landing-stat text-center">
               <p className="font-display text-3xl font-extrabold tabular-nums" data-count="3">3</p>
               <p className="mt-1.5 text-sm opacity-75">מחלקות לשיבוץ עמדות</p>
@@ -713,7 +713,7 @@ export function LandingPage() {
 
         <LandingComparison />
 
-        <section id="features" className="mx-auto w-full max-w-[1200px] scroll-mt-24 px-4 py-20 sm:px-6 lg:py-28">
+        <section id="features" className="mx-auto w-full max-w-none scroll-mt-24 px-4 py-20 sm:px-6 lg:py-28">
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-[58ch]">
               <Badge tone="info">יכולות המערכת</Badge>
@@ -779,7 +779,7 @@ export function LandingPage() {
         </section>
 
         <section id="capabilities" className="scroll-mt-24 border-y border-[var(--landing-line)]">
-          <div className="mx-auto w-full max-w-[1200px] px-4 py-20 sm:px-6 lg:py-28">
+          <div className="mx-auto w-full max-w-none px-4 py-20 sm:px-6 lg:py-28">
             <div className="max-w-[58ch]">
               <Badge tone="info">מה יש במערכת</Badge>
               <h2 className="mt-4 font-display text-3xl font-extrabold tracking-[-0.02em] text-ink sm:text-4xl">
@@ -808,7 +808,7 @@ export function LandingPage() {
         </section>
 
         <section id="how" className="scroll-mt-24 border-y border-[var(--landing-line)]">
-          <div className="mx-auto w-full max-w-[1200px] px-4 py-20 sm:px-6 lg:py-28">
+          <div className="mx-auto w-full max-w-none px-4 py-20 sm:px-6 lg:py-28">
             <div className="max-w-[54ch]">
               <Badge tone="neutral">איך זה עובד</Badge>
               <h2 className="mt-4 font-display text-3xl font-extrabold tracking-[-0.02em] text-ink sm:text-4xl">
@@ -853,7 +853,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className="mx-auto w-full max-w-[1200px] px-4 py-20 sm:px-6 lg:py-28">
+        <section className="mx-auto w-full max-w-none px-4 py-20 sm:px-6 lg:py-28">
           <div className="landing-cta-band flex flex-col items-start justify-between gap-8 p-8 sm:flex-row sm:items-center sm:p-12">
             <div className="max-w-[52ch]">
               <h2 className="font-display text-3xl font-extrabold tracking-[-0.02em] text-ink sm:text-4xl">
@@ -877,7 +877,7 @@ export function LandingPage() {
       </main>
 
       <footer className="border-t border-[var(--landing-line)]">
-        <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-ink-soft sm:px-6">
+        <div className="mx-auto flex w-full max-w-none flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-ink-soft sm:px-6">
           <div className="flex items-center gap-2">
             <BrandMark className="size-6" />
             <span className="font-semibold text-ink">שיבוצון</span>

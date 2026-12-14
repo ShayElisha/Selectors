@@ -90,7 +90,7 @@ export function LandingModulesShowcase() {
 
   return (
     <section id="modules" className="scroll-mt-24 border-b border-[var(--landing-line)]">
-      <div className="mx-auto w-full max-w-[1200px] px-4 py-20 sm:px-6 lg:py-28">
+      <div className="mx-auto w-full max-w-none px-4 py-20 sm:px-6 lg:py-28">
         <div className="max-w-[62ch]">
           <Badge tone="info">כללי שיבוץ לפי מחלקה</Badge>
           <h2 className="mt-4 font-display text-3xl font-extrabold tracking-[-0.02em] text-ink sm:text-4xl">

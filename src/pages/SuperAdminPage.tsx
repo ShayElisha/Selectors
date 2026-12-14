@@ -664,7 +664,7 @@ export function SuperAdminPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-4 py-8 sm:px-6">
+    <div className="flex min-h-dvh w-full flex-col px-4 py-8 sm:px-6">
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <BrandMark className="size-12" />

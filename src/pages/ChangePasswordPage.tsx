@@ -108,7 +108,7 @@ export function ChangePasswordPage() {
       title="החלפת סיסמה"
       subtitle="הסיסמה החדשה מחליפה את הנוכחית מיד. אין צורך להתחבר מחדש."
     >
-      <form onSubmit={(e) => void submit(e)} className="mx-auto max-w-md space-y-4">
+      <form onSubmit={(e) => void submit(e)} className="w-full space-y-4">
         <PasswordField
           id="current-password"
           label="סיסמה נוכחית"

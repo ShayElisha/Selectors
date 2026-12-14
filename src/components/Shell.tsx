@@ -577,7 +577,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh w-full min-w-0 flex-col overflow-x-clip">
       <header className="sticky top-0 z-40 w-full border-b border-line/70 bg-bg/85 backdrop-blur-md no-print">
-        <div className="mx-auto flex w-full min-w-0 max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="min-w-0 max-w-full">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -882,7 +882,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <div className="mx-auto flex w-full min-w-0 max-w-[1200px] flex-1 flex-col px-4 pb-28 pt-5 sm:px-6 lg:pb-10">
+      <div className="flex w-full min-w-0 flex-1 flex-col px-4 pb-28 pt-5 sm:px-6 lg:pb-10">
       <nav
         className="relative z-30 mb-6 hidden rounded-xl border border-line/80 bg-card/85 p-1 shadow-[var(--shadow-sm)] backdrop-blur-md lg:block no-print"
         aria-label="ניווט ראשי"
@@ -1084,7 +1084,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-40 border-t border-line/80 bg-card/90 px-1 pb-[env(safe-area-inset-bottom)] pt-1.5 shadow-[0_-8px_24px_rgb(15_28_46/0.05)] backdrop-blur-xl lg:hidden no-print"
         aria-label="ניווט מובייל"
       >
-        <div className="mx-auto flex max-w-lg justify-around">
+        <div className="flex w-full justify-around">
           {(isRostering ? ROSTER_ALL_NAV : ALL_NAV)
             .filter((n) =>
               (isRostering ? ROSTER_MOBILE_PRIMARY : MOBILE_PRIMARY).includes(
