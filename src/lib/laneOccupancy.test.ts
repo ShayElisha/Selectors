@@ -3,6 +3,7 @@ import type { Lane, ShiftSchedule } from '../types'
 import {
   applySeatOccupancyChange,
   laneOccupancyRowsForShift,
+  seatSegmentsAfterReturn,
 } from './laneOccupancy'
 
 const lane = (id: string, name: string): Lane => ({
@@ -194,6 +195,127 @@ describe('laneOccupancyRowsForShift', () => {
     ])
     expect(rows.find((row) => row.laneId === 'lane-2')?.occupants).toEqual([
       expect.objectContaining({ workerId: 'rachel', label: '18:00–21:30' }),
+    ])
+  })
+
+  it('does not keep a corrected station stay after the person is seated elsewhere', () => {
+    const rows = laneOccupancyRowsForShift(
+      shift({
+        activeLaneIds: ['lane-1', 'lane-2'],
+        presentWorkerIds: ['rachel', 'adi'],
+        assignments: [
+          { laneId: 'lane-1', workerIds: ['ronit'] },
+          { laneId: 'lane-2', workerIds: ['adi', 'rachel'] },
+        ],
+        workerWindows: { rachel: '1800-0630' },
+        seatSegments: [
+          {
+            workerId: 'rachel',
+            laneId: 'lane-1',
+            fromMinutes: 870,
+            toMinutes: 1116,
+          },
+        ],
+        seatSpan: { startMinutes: 870, endMinutes: 1290 },
+      }),
+      new Map([
+        ['lane-1', lane('lane-1', 'נתיב 9-10')],
+        ['lane-2', lane('lane-2', 'נתיב 11-12')],
+      ]),
+      models,
+    )
+
+    expect(
+      rows
+        .find((row) => row.laneId === 'lane-1')
+        ?.occupants.some((item) => item.workerId === 'rachel'),
+    ).toBe(false)
+    expect(rows.find((row) => row.laneId === 'lane-2')?.occupants).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ workerId: 'rachel', label: '18:00–21:30' }),
+      ]),
+    )
+  })
+
+  it('keeps a previous station stay when the move was documented', () => {
+    const rows = laneOccupancyRowsForShift(
+      shift({
+        activeLaneIds: ['lane-1', 'lane-2'],
+        presentWorkerIds: ['rachel'],
+        assignments: [{ laneId: 'lane-2', workerIds: ['rachel'] }],
+        workerWindows: { rachel: '1800-2130' },
+        seatSegments: [
+          {
+            workerId: 'rachel',
+            laneId: 'lane-1',
+            fromMinutes: 1080,
+            toMinutes: 1116,
+          },
+          {
+            workerId: 'rachel',
+            laneId: 'lane-2',
+            fromMinutes: 1116,
+            toMinutes: 1290,
+          },
+        ],
+        seatSpan: { startMinutes: 870, endMinutes: 1290 },
+        shiftOperationEvents: [
+          {
+            id: 'e1',
+            kind: 'worker_moved',
+            effectiveAt: new Date(2026, 10, 24, 18, 36).toISOString(),
+            recordedAt: new Date(2026, 10, 24, 18, 36).toISOString(),
+            actorId: 'm',
+            actorName: 'מנהל',
+            workerId: 'rachel',
+            workerName: 'רחל',
+            fromLaneId: 'lane-1',
+            toLaneId: 'lane-2',
+          },
+        ],
+      }),
+      new Map([
+        ['lane-1', lane('lane-1', 'נתיב 9-10')],
+        ['lane-2', lane('lane-2', 'נתיב 11-12')],
+      ]),
+      models,
+    )
+
+    expect(rows.find((row) => row.laneId === 'lane-1')?.occupants).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ workerId: 'rachel', label: '18:00–18:36' }),
+      ]),
+    )
+  })
+})
+
+describe('seatSegmentsAfterReturn', () => {
+  it('drops the removed person station records when they return to the shift', () => {
+    expect(
+      seatSegmentsAfterReturn(
+        [
+          {
+            workerId: 'rachel',
+            laneId: 'lane-1',
+            fromMinutes: 870,
+            toMinutes: 1116,
+          },
+          {
+            workerId: 'ronit',
+            laneId: 'lane-1',
+            fromMinutes: 870,
+            toMinutes: 1110,
+          },
+        ],
+        'rachel',
+      ),
+    ).toEqual([
+      {
+        workerId: 'ronit',
+        laneId: 'lane-1',
+        fromMinutes: 870,
+        toMinutes: 1110,
+      },
     ])
   })
 })

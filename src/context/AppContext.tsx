@@ -106,6 +106,7 @@ import {
 } from '../lib/assignLocks'
 import { rotationOverrideWarning } from '../lib/rotationOverride'
 import { planRemoval, removalMinute, type SelfHealPlan } from '../lib/selfHeal'
+import { seatSegmentsAfterReturn } from '../lib/laneOccupancy'
 import { namesMatchForSignOff, normalizeSignOff } from '../lib/shiftSignOff'
 import {
   clearAppDataCache,
@@ -2934,9 +2935,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
               : []),
           ]
         }
+        const returnedSegments = seatSegmentsAfterReturn(d.seatSegments, workerId)
         const next = {
           ...d,
           presentWorkerIds,
+          ...(returnedSegments !== d.seatSegments
+            ? {
+                seatSegments: returnedSegments,
+                ...(returnedSegments ? {} : { seatSpan: undefined }),
+              }
+            : {}),
           ...(early
             ? {
                 workerWindows,
@@ -4922,10 +4930,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 workerWindowPresets,
               )?.endMinutes ?? spanEnd
             : undefined
+        const priorSegments = seatSegmentsAfterReturn(
+          d.seatSegments,
+          args.workerId,
+        )
         const seatSegments =
           placedLaneId && model && spanEnd != null && dutyEnd != null
             ? [
-                ...(d.seatSegments ?? []).filter(
+                ...(priorSegments ?? []).filter(
                   (segment) =>
                     !(
                       segment.workerId === args.workerId &&
@@ -4942,7 +4954,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
                   toMinutes: Math.min(spanEnd, dutyEnd),
                 },
               ]
-            : d.seatSegments
+            : priorSegments
         const seatSpan =
           seatSegments?.length && model
             ? {
@@ -4966,6 +4978,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ...d,
             presentWorkerIds: [...d.presentWorkerIds, args.workerId],
             assignments,
+            seatSegments,
+            seatSpan: seatSegments?.length ? seatSpan : undefined,
             workerWindows: nextWindows,
             workerWindowPresets,
             windowAdjustments,

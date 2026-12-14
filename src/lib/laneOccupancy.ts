@@ -45,7 +45,8 @@ export type LaneOccupancyShift = Pick<
   | 'workerWindowPresets'
   | 'windowAdjustments'
   | 'earlyLeaveAt'
->
+> &
+  Partial<Pick<ShiftSchedule, 'presentWorkerIds'>>
 
 function shiftSpanMinutes(
   shift: Pick<ShiftSchedule, 'shiftType' | 'seatSpan'>,
@@ -105,13 +106,56 @@ function peakConcurrent(segments: LaneOccupantSegment[]): number {
   return peak
 }
 
+/**
+ * A removal documents the station the person left. If that person is still
+ * on the shift and already seated elsewhere, with no documented station change
+ * and no stay recorded on the current station, the earlier lane was a board
+ * correction and should not appear as a second station record.
+ */
+function isUndocumentedCorrectionSegment(
+  shift: LaneOccupancyShift,
+  segment: { workerId: string; laneId: string; toMinutes: number },
+  span: { startMinutes: number; endMinutes: number },
+): boolean {
+  if (!shift.presentWorkerIds?.includes(segment.workerId)) return false
+  if (segment.toMinutes >= span.endMinutes) return false
+  const currentLaneId = shift.assignments.find((row) =>
+    row.workerIds.includes(segment.workerId),
+  )?.laneId
+  if (!currentLaneId || currentLaneId === segment.laneId) return false
+  const hasCurrentLaneSegment = (shift.seatSegments ?? []).some(
+    (item) =>
+      item.workerId === segment.workerId && item.laneId === currentLaneId,
+  )
+  if (hasCurrentLaneSegment) return false
+  return !(shift.shiftOperationEvents ?? []).some(
+    (event) => event.workerId === segment.workerId,
+  )
+}
+
+/** Drop station records for a person who was removed and then added back. */
+export function seatSegmentsAfterReturn(
+  segments: SeatSegment[] | undefined,
+  workerId: string,
+): SeatSegment[] | undefined {
+  if (!segments?.length) return segments
+  const kept = segments.filter((segment) => segment.workerId !== workerId)
+  if (kept.length === segments.length) return segments
+  return kept.length ? kept : undefined
+}
+
 function segmentsFromSeatData(
   shift: LaneOccupancyShift,
   laneId: string,
   span: { startMinutes: number; endMinutes: number },
 ): LaneOccupantSegment[] {
   return (shift.seatSegments ?? [])
-    .filter((segment) => segment.laneId === laneId && segment.workerId)
+    .filter(
+      (segment) =>
+        segment.laneId === laneId &&
+        segment.workerId &&
+        !isUndocumentedCorrectionSegment(shift, segment, span),
+    )
     .map((segment) => {
       const fromMinutes = Math.max(span.startMinutes, segment.fromMinutes)
       const toMinutes = Math.min(span.endMinutes, segment.toMinutes)
