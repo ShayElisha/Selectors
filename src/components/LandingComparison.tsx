@@ -45,13 +45,13 @@ export function LandingComparison() {
   const [focus, setFocus] = useState<'both' | 'without' | 'with'>('both')
 
   return (
-    <section id="compare" className="scroll-mt-24 border-b border-line/60 bg-bg">
+    <section id="compare" className="scroll-mt-24 border-b border-[var(--landing-line)]">
       <div className="mx-auto w-full max-w-[1200px] px-4 py-20 sm:px-6 lg:py-28">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-[60ch]">
             <Badge tone="warn">ההבדל בשטח</Badge>
             <h2 className="mt-4 font-display text-3xl font-extrabold tracking-[-0.025em] text-ink sm:text-4xl">
-              מה קורה בארגון <span className="text-accent">עם שיבוצון</span> — ומה קורה בלעדיו?
+              מה קורה בארגון <span className="text-[var(--landing-amber)]">עם שיבוצון</span> — ומה קורה בלעדיו?
             </h2>
             <p className="mt-3 text-base leading-7 text-ink-soft">
               השוואה ישירה בין שיבוץ עמדות ידני לבין לוח שנבנה לפי הסמכה, תקן ורוטציה.

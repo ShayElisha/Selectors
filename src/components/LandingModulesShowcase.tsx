@@ -31,25 +31,25 @@ const SECURITY_SHIFTS = {
   morning: {
     label: 'בוקר 07:00',
     posts: [
-      { code: 'מאבטח #01', role: 'אחמ״ש', cert: 'מוסמך א׳', rest: '12 ש׳ מנוחה' },
-      { code: 'מאבטח #04', role: 'סיור רכוב', cert: 'נהיגה מבצעית', rest: '10 ש׳ מנוחה' },
-      { code: 'מאבטח #07', role: 'שער ראשי', cert: 'מוסמך א׳', rest: '9 ש׳ מנוחה' },
+      { code: 'נועה אלמוג', role: 'עמדת תמר', cert: 'מוסמך א׳', rest: '12 ש׳ מנוחה' },
+      { code: 'יואב ברק', role: 'עמדת אורן', cert: 'מוסמך ב׳', rest: '10 ש׳ מנוחה' },
+      { code: 'מאיה שקד', role: 'עמדת ברוש', cert: 'מוסמך א׳', rest: '9 ש׳ מנוחה' },
     ],
   },
   evening: {
     label: 'צהריים 15:00',
     posts: [
-      { code: 'מאבטח #02', role: 'אחמ״ש', cert: 'מוסמך א׳', rest: '14 ש׳ מנוחה' },
-      { code: 'מאבטח #05', role: 'עמדת בקרה', cert: 'מוקדן', rest: '11 ש׳ מנוחה' },
-      { code: 'מאבטח #08', role: 'שער ראשי', cert: 'מוסמך א׳', rest: '8.5 ש׳ מנוחה' },
+      { code: 'איתי גפן', role: 'עמדת תמר', cert: 'מוסמך א׳', rest: '14 ש׳ מנוחה' },
+      { code: 'תמר רימון', role: 'עמדת אורן', cert: 'מוסמך ב׳', rest: '11 ש׳ מנוחה' },
+      { code: 'ליאור נחל', role: 'עמדת ברוש', cert: 'מוסמך א׳', rest: '8.5 ש׳ מנוחה' },
     ],
   },
   night: {
     label: 'לילה 23:00',
     posts: [
-      { code: 'מאבטח #03', role: 'אחמ״ש לילה', cert: 'מוסמך א׳', rest: '16 ש׳ מנוחה' },
-      { code: 'מאבטח #06', role: 'סיור היקפי', cert: 'נהיגה מבצעית', rest: '12 ש׳ מנוחה' },
-      { code: 'מאבטח #09', role: 'מוקד 24/7', cert: 'מוקדן', rest: '10 ש׳ מנוחה' },
+      { code: 'הילה אורן', role: 'עמדת תמר', cert: 'מוסמך א׳', rest: '16 ש׳ מנוחה' },
+      { code: 'עומר גפן', role: 'עמדת אורן', cert: 'מוסמך ב׳', rest: '12 ש׳ מנוחה' },
+      { code: 'נועה אלמוג', role: 'עמדת ברוש', cert: 'מוסמך א׳', rest: '10 ש׳ מנוחה' },
     ],
   },
 } as const
@@ -68,16 +68,16 @@ export function LandingModulesShowcase() {
   const [rotationStep, setRotationStep] = useState(0)
   const [borrowedActive, setBorrowedActive] = useState(false)
 
-  const selectorUnits = ['סלקטור #01', 'סלקטור #02', 'סלקטור #03', 'סלקטור #04']
-  const selectorStations = ['שער צפוני', 'שער דרומי', 'עמדת VIP', 'רזרבה פעילה']
+  const selectorUnits = ['נועה אלמוג', 'יואב ברק', 'מאיה שקד', 'איתי גפן']
+  const selectorStations = ['עמדת אלון', 'עמדת נחל', 'עמדת גפן', 'עמדת רימון']
 
   // 2. Inspectors module state
   const [showOverlaps, setShowOverlaps] = useState(true)
   const [attendance, setAttendance] = useState<Record<string, AttendanceStatus>>({
-    'בקר #01': 'present',
-    'בקר #02': 'present',
-    'בקר #03': 'late',
-    'בקר #04': 'present',
+    'נועה אלמוג': 'present',
+    'יואב ברק': 'present',
+    'מאיה שקד': 'late',
+    'איתי גפן': 'present',
   })
 
   const presentCount = Object.values(attendance).filter((s) => s === 'present').length
@@ -115,7 +115,7 @@ export function LandingModulesShowcase() {
   return (
     <section
       id="modules"
-      className="scroll-mt-24 border-b border-line/60 bg-bg"
+      className="scroll-mt-24 border-b border-[var(--landing-line)]"
     >
       <div className="mx-auto w-full max-w-[1200px] px-4 py-20 sm:px-6 lg:py-28">
         <div className="max-w-[60ch]">
@@ -188,7 +188,7 @@ export function LandingModulesShowcase() {
                       : 'bg-surface text-accent ring-1 ring-accent/30 hover:bg-accent hover:text-white'
                   }`}
                 >
-                  {borrowedActive ? '✓ בקר #08 מושאל' : '+ השאל תקן'}
+                  {borrowedActive ? '✓ תמר רימון מושאלת' : '+ השאל תקן'}
                 </button>
               </div>
             </div>

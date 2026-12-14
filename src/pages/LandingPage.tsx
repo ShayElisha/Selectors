@@ -23,96 +23,215 @@ import { Badge } from '../components/DesignSystem'
 import { LandingModulesShowcase } from '../components/LandingModulesShowcase'
 import { LandingComparison } from '../components/LandingComparison'
 
-type FeatureCategory = 'all' | 'algorithm' | 'operations' | 'team'
+type FeatureCategory = 'all' | 'assignment' | 'operations' | 'reports' | 'manage'
 
 const FEATURES = [
   {
     icon: Sparkles,
-    category: 'algorithm' as const,
-    title: 'שיבוץ אוטומטי לעמדות',
-    text: 'ממלא כל נתיב לפי הסמכה, תקן וקושי, ומשאיר אפשרות לתקן ידנית על הלוח.',
-  },
-  {
-    icon: RotateCcw,
-    category: 'algorithm' as const,
-    title: 'רוטציה הוגנת בין עמדות',
-    text: 'מעדיף מי שלא ישב לאחרונה באותו נתיב, ומאזן עומס בין משמרות בוקר, צהריים ולילה.',
-  },
-  {
-    icon: ShieldCheck,
-    category: 'algorithm' as const,
-    title: 'הסמכות ותקן לכל עמדה',
-    text: 'לעמדה נכנס רק מי שעומד בדרישות שלה, ובלי לחרוג ממספר האנשים שהנתיב צריך.',
+    category: 'assignment' as const,
+    title: 'שיבוץ אוטומטי',
+    text: 'מריצים שיבוץ כנקודת פתיחה. המערכת ממלאת עמדות לפי הסמכה, תקן, קושי ורוטציה, עם סרגל התקדמות עד שהלוח מוכן.',
   },
   {
     icon: SlidersHorizontal,
-    category: 'operations' as const,
-    title: 'שיבוץ ידני על לוח המשמרת',
-    text: 'אפשר להזיז אדם בין עמדות, לנעול נתיב ולפתוח אותו מחדש בלי לאבד את שאר השיבוץ.',
+    category: 'assignment' as const,
+    title: 'שיבוץ ידני על הלוח',
+    text: 'אפשר להזיז אדם בין עמדות, לנעול נתיב ולפתוח אותו מחדש. בשיבוץ ידני מי שחסר הסמכה מסומן על הלוח.',
   },
   {
     icon: FileSpreadsheet,
-    category: 'algorithm' as const,
+    category: 'assignment' as const,
     title: 'הסבר לכל שיבוץ',
-    text: 'לכל אדם מופיע למה הוא שובץ לעמדה: מי ישב שם לאחרונה, כמה זמן עבר, ומה העומס מול המועמד הבא.',
+    text: 'לכל אדם ששובץ יש הסבר למה הוא נבחר: מי ישב אחרון בעמדה, כמה זמן עבר, ומה העומס מול המועמד הבא.',
   },
   {
     icon: Layers,
-    category: 'operations' as const,
-    title: 'סבבים והחלפת עמדות',
-    text: 'במשמרת עם סבבים העמדות מתחלפות לאורך היום, בלי להשאיר את אותו אדם באותו נתיב שני סבבים ברצף.',
+    category: 'assignment' as const,
+    title: 'סבבים או עמדה לכל המשמרת',
+    text: 'לכל מחלקה אפשר לבחור אם האנשים נשארים בנתיב אחד או מתחלפים בסבבים. סלקטור לא נשאר באותו נתיב שני סבבים ברצף.',
   },
   {
     icon: Clock,
-    category: 'operations' as const,
-    title: 'חלונות שעות על השיבוץ',
-    text: 'אפשר להתחיל מוקדם, לסיים מוקדם או להאריך עמדה נקודתית, והלוח נשאר לפי השעות האמיתיות.',
+    category: 'assignment' as const,
+    title: 'שעות אישיות ויציאה מוקדמת',
+    text: 'אפשר לתת חלון שעות אישי, לסמן איחור או יציאה מוקדמת, והעומס מחושב לפי השעות שבאמת ישבו בעמדה.',
+  },
+  {
+    icon: RotateCcw,
+    category: 'assignment' as const,
+    title: 'מילוי חוזר באמצע המשמרת',
+    text: 'כשמישהו יורד באמצע, המערכת מציעה איך למלא את העמדות שוב. אפשר לאשר את ההצעה או לתקן ידנית.',
+  },
+  {
+    icon: Lock,
+    category: 'assignment' as const,
+    title: 'חתימה, נעילה וגרסאות',
+    text: 'בסגירת משמרת הלוח ננעל בחתימה. משמרות פתוחות אפשר לנעול יחד, ואפשר לשחזר גרסה קודמת של שיבוץ.',
+  },
+  {
+    icon: Printer,
+    category: 'assignment' as const,
+    title: 'ייצוא, הדפסה ושיתוף',
+    text: 'אחרי שמירה אפשר לייצא תמונת לוח, להדפיס לתלייה, ולהכין טקסט לשיתוף עם העמדות והאנשים.',
   },
   {
     icon: Map,
     category: 'operations' as const,
     title: 'מפת עמדות חיה',
-    text: 'רואים מי יושב בכל עמדה עכשיו, אילו נתיבים פתוחים, ומה השתנה באמצע המשמרת.',
-  },
-  {
-    icon: Users,
-    category: 'team' as const,
-    title: 'נוכחות לפני השיבוץ',
-    text: 'רק מי שסומן כנוכח נכנס לשיבוץ העמדות, כך שהלוח משקף את הצוות שנמצא במשמרת.',
+    text: 'מפה של העמדות והכיסוי לפי השיבוץ השמור, כולל מי חסר בעמדה ומי לא משובץ בסבב הנוכחי.',
   },
   {
     icon: BarChart3,
     category: 'operations' as const,
-    title: 'היסטוריה ומעקב נתיבים',
-    text: 'כל שיבוץ שמור נשאר זמין לפתיחה, להשוואה ולבדיקת העומס שכל אדם צבר בעמדות.',
+    title: 'מעקב נתיבים',
+    text: 'מפת חום של כמה פעמים כל אדם ישב בכל נתיב, עם סינון, מיון והשוואת עומס לממוצע הצוות.',
   },
   {
-    icon: Printer,
-    category: 'team' as const,
-    title: 'הדפסה של לוח העמדות',
-    text: 'אפשר להדפיס את השיבוץ לתלייה, עם העמדות והאנשים ששובצו לכל אחת מהן.',
+    icon: ShieldCheck,
+    category: 'operations' as const,
+    title: 'אירועים ותקלות',
+    text: 'יומן אירועים תפעוליים ותקלות ציוד, עם חומרה, סטטוס וטיפול. דיווחי עובדים נפתחים אחרי אישור מנהל.',
+  },
+  {
+    icon: FileSpreadsheet,
+    category: 'operations' as const,
+    title: 'תדריכים ובנק שאלות',
+    text: 'סעיפי תדריך משותפים לצוות, ובנק שאלות ותשובות לתדרוך ולתרגול.',
+  },
+  {
+    icon: Clock,
+    category: 'operations' as const,
+    title: 'ביטולים, ציוד ומסירת משמרת',
+    text: 'מעקב אחרי אי־הגעות, ביטולים ויציאות מוקדמות, בקשות ציוד, ומסירה מוכנה למשמרת הבאה.',
+  },
+  {
+    icon: Users,
+    category: 'operations' as const,
+    title: 'עמילי מכס',
+    text: 'מאגר חברות ואנשי קשר עם מספרים לחיוג מהיר, ככלי עזר לתפעול היומיומי.',
+  },
+  {
+    icon: BarChart3,
+    category: 'reports' as const,
+    title: 'סטטיסטיקות ואנליזה',
+    text: 'עומס לפי בוקר, צהריים ולילה, פער הוגנות בין אנשים, ואירועים כמו חזרה מהירה לאותה עמדה. אפשר לייצא לאקסל.',
+  },
+  {
+    icon: FileSpreadsheet,
+    category: 'reports' as const,
+    title: 'היסטוריית שיבוצים',
+    text: 'כל משמרת שמורה נשארת לפתיחה, להשוואה ולשחזור גרסה קודמת.',
+  },
+  {
+    icon: FileSpreadsheet,
+    category: 'reports' as const,
+    title: 'שכר, נוכחות ויומן פעולות',
+    text: 'סיכום שעות ונוכחות לייצוא, ויומן שמראה מי שינה מה ומתי, כולל לפני ואחרי.',
+  },
+  {
+    icon: Users,
+    category: 'manage' as const,
+    title: 'אנשים, נתיבים והסמכות',
+    text: 'מאגר כוח אדם עם פרופיל והסמכות, נתיבים עם תקן ועוצמה, וקטלוג הסמכות שקובע מי כשיר לכל עמדה.',
+  },
+  {
+    icon: Clock,
+    category: 'manage' as const,
+    title: 'משמרות ושעות אישיות',
+    text: 'מגדירים מתי כל משמרת מתחילה ונגמרת, ושומרים חלונות שעות אישיים שמופיעים בבחירת המשמרת.',
+  },
+  {
+    icon: ShieldCheck,
+    category: 'manage' as const,
+    title: 'מנהלים, הרשאות ופורטל עובדים',
+    text: 'מנהל הארגון קובע גישה לכל מודול. לעובדים יש פורטל אישי, ולארגון יש הגדרות שיבוץ לכל מחלקה.',
   },
   {
     icon: Layers,
-    category: 'team' as const,
-    title: 'סלקטורים, בודקים ומאבטחים',
-    text: 'שיבוץ העמדות עובד לכל מחלקה לפי הכללים שלה. סידור העבודה נשאר מודול נפרד לצד השיבוץ.',
+    category: 'manage' as const,
+    title: 'סידור עבודה',
+    text: 'מודול נפרד לסידור משמרות: תקופות, אילוצים, חופשות, החלפות, נוכחות, הסעות ודוחות סידור.',
   },
 ] as const
 
 const CATEGORY_TABS: { id: FeatureCategory; label: string }[] = [
-  { id: 'all', label: 'כל היכולות (12)' },
-  { id: 'algorithm', label: 'שיבוץ ואלגוריתם' },
-  { id: 'operations', label: 'לוח ותפעול' },
-  { id: 'team', label: 'צוות ועמדות' },
+  { id: 'all', label: `כל היכולות (${FEATURES.length})` },
+  { id: 'assignment', label: 'שיבוץ עמדות' },
+  { id: 'operations', label: 'תפעול' },
+  { id: 'reports', label: 'דוחות' },
+  { id: 'manage', label: 'ניהול' },
 ]
+
+const CAPABILITY_GROUPS = [
+  {
+    title: 'שיבוץ עמדות',
+    items: [
+      'שיבוץ אוטומטי ושיבוץ ידני',
+      'הסבר לכל שיבוץ',
+      'סבבים והחלפת צהריים',
+      'שעות אישיות ויציאה מוקדמת',
+      'מילוי חוזר באמצע המשמרת',
+      'חתימה, נעילה ושחזור גרסאות',
+      'ייצוא לוח, הדפסה ושיתוף',
+    ],
+  },
+  {
+    title: 'תפעול',
+    items: [
+      'מפת עמדות חיה',
+      'מעקב נתיבים',
+      'אירועים ותקלות',
+      'תדריכים ובנק שאלות',
+      'ביטולים וחוסרים',
+      'בקשות ציוד',
+      'מסירת משמרת',
+      'נעילת משמרות',
+      'עמילי מכס',
+    ],
+  },
+  {
+    title: 'דוחות',
+    items: [
+      'מרכז דוחות',
+      'סטטיסטיקות ואנליזה',
+      'היסטוריית שיבוצים',
+      'שכר ונוכחות',
+      'יומן פעולות',
+    ],
+  },
+  {
+    title: 'ניהול',
+    items: [
+      'אנשים ופרופילים',
+      'נתיבים ועמדות',
+      'קטלוג הסמכות',
+      'מודלי משמרות',
+      'שעות אישיות',
+      'ניהול מנהלים והרשאות',
+      'הגדרות שיבוץ',
+      'פורטל עובדים',
+    ],
+  },
+  {
+    title: 'סידור עבודה',
+    items: [
+      'תקופות סידור ולוח שבועי',
+      'אילוצים וזמינות',
+      'חופשות',
+      'בקשות והחלפות',
+      'נוכחות מחלקות',
+      'הסעות',
+      'דוחות סידור',
+    ],
+  },
+] as const
 
 const STEPS = [
   {
     num: '01',
     title: 'מגדירים עמדות, תקנים והסמכות',
     text: 'קובעים אילו נתיבים פעילים, כמה אנשים צריך בכל עמדה, ואילו הסמכות נדרשות כדי לשבת בה.',
-    highlight: 'עמדות קשות, בינוניות וקלות, כולל עמדת מנהל השער.',
+    highlight: 'עמדות קשות, בינוניות וקלות, כל אחת עם תקן משלה.',
   },
   {
     num: '02',
@@ -129,17 +248,17 @@ const STEPS = [
 ] as const
 
 const BOARD_LANES = [
-  { name: 'מנהל שער', intensity: 'בינוני', person: 'שי', filled: true },
-  { name: 'נתיב 9-10', intensity: 'קשה', person: 'רונית', filled: true },
-  { name: 'נתיב 11-12', intensity: 'קשה', person: 'עדי', filled: false },
-  { name: 'נתיב 13-14', intensity: 'קל', person: 'עדן', filled: true },
-  { name: 'מכס', intensity: 'קל', person: 'ליטבק', filled: true },
+  { code: 'א1', name: 'עמדת אלון', intensity: 'בינוני', person: 'נועה אלמוג', filled: true },
+  { code: 'א2', name: 'עמדת נחל', intensity: 'קשה', person: 'יואב ברק', filled: true },
+  { code: 'ב1', name: 'עמדת גפן', intensity: 'קשה', person: 'מאיה שקד', filled: false },
+  { code: 'ב2', name: 'עמדת רימון', intensity: 'קל', person: 'איתי גפן', filled: true },
+  { code: 'ג1', name: 'עמדת תמר', intensity: 'קל', person: 'תמר רימון', filled: true },
 ] as const
 
 const ROTATION_ROWS = [
-  { lane: 'נתיב 9-10', last: 'רונית', next: 'עדי', gap: 'לפני 6 ימים' },
-  { lane: 'נתיב 11-12', last: 'שיר', next: 'רונית', gap: 'לפני 4 ימים' },
-  { lane: 'נתיב 13-14', last: 'עדן', next: 'ליטבק', gap: 'לפני 8 ימים' },
+  { lane: 'עמדת נחל', last: 'יואב ברק', next: 'מאיה שקד', gap: 'לפני 6 ימים' },
+  { lane: 'עמדת גפן', last: 'ליאור נחל', next: 'יואב ברק', gap: 'לפני 4 ימים' },
+  { lane: 'עמדת רימון', last: 'איתי גפן', next: 'תמר רימון', gap: 'לפני 8 ימים' },
 ] as const
 
 type DemoTab = 'board' | 'rotation' | 'explain'
@@ -164,8 +283,8 @@ export function LandingPage() {
   const filledCount = BOARD_LANES.filter((lane) => lane.filled || autoFilled).length
 
   return (
-    <div className="flex min-h-dvh flex-col bg-bg text-text">
-      <header className="sticky top-0 z-40 w-full border-b border-line/70 bg-bg/90 backdrop-blur-md">
+    <div className="landing-page flex min-h-dvh flex-col text-text">
+      <header className="landing-header sticky top-0 z-40 w-full">
         <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-4">
           <Link to="/" className="flex items-center gap-2.5">
             <BrandMark className="size-9" />
@@ -195,6 +314,9 @@ export function LandingPage() {
             <a href="#features" className="transition hover:text-ink">
               יכולות
             </a>
+            <a href="#capabilities" className="transition hover:text-ink">
+              מה יש במערכת
+            </a>
             <a href="#how" className="transition hover:text-ink">
               איך זה עובד
             </a>
@@ -214,21 +336,17 @@ export function LandingPage() {
       </header>
 
       <main className="flex-1">
-        <section className="relative overflow-hidden border-b border-line/60">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -top-24 left-1/2 h-72 w-[720px] -translate-x-1/2 rounded-full bg-accent/[0.08] blur-3xl"
-          />
+        <section className="landing-hero">
           <div className="relative mx-auto grid w-full max-w-[1200px] items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:py-24">
             <div className="lg:col-span-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-accent/25 bg-accent/10 px-3.5 py-1.5 text-sm font-semibold text-accent">
+              <div className="landing-kicker">
                 <Sparkles className="size-4" aria-hidden />
-                מערכת שיבוץ העמדות לסלקטורים, בודקים ומאבטחים
+                לוח שיבוץ עמדות לצוותי שטח
               </div>
 
               <h1 className="mt-6 font-display text-[2.15rem] font-extrabold leading-[1.18] tracking-[-0.025em] text-ink sm:text-5xl lg:text-[3.35rem]">
                 שיבוץ עמדות הוגן, לפי הסמכה ורוטציה —{' '}
-                <span className="text-accent">בלחיצת כפתור אחת.</span>
+                <span className="text-[var(--landing-amber)]">בלחיצת כפתור אחת.</span>
               </h1>
 
               <p className="mt-5 max-w-[46ch] text-base leading-8 text-ink-soft sm:text-lg">
@@ -265,9 +383,9 @@ export function LandingPage() {
             </div>
 
             <div id="preview" className="scroll-mt-24 lg:col-span-6">
-              <div className="ui-card overflow-hidden p-0 shadow-lg">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 bg-surface px-4 py-3.5">
-                  <div className="flex items-center gap-1 rounded-xl bg-card p-1 ring-1 ring-line">
+              <div className="landing-board">
+                <div className="landing-board-bar">
+                  <div className="flex items-center gap-1 rounded-full bg-black/15 p-1">
                     {(
                       [
                         { id: 'board', label: 'לוח עמדות' },
@@ -279,27 +397,25 @@ export function LandingPage() {
                         key={t.id}
                         type="button"
                         onClick={() => setDemoTab(t.id)}
-                        className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
-                          demoTab === t.id
-                            ? 'bg-accent text-white shadow-sm'
-                            : 'text-ink-soft hover:text-ink'
-                        }`}
+                        className={`landing-tab ${demoTab === t.id ? 'is-active' : ''}`}
                       >
                         {t.label}
                       </button>
                     ))}
                   </div>
-                  <Badge tone="ok">הדגמה פעילה</Badge>
+                  <span className="rounded-full bg-[var(--landing-amber)] px-2.5 py-1 text-xs font-bold text-[#1b140c]">
+                    הדגמה פיקטיבית
+                  </span>
                 </div>
 
                 {demoTab === 'board' ? (
                   <div className="space-y-4 p-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <p className="text-sm font-bold text-ink">
-                          משמרת צהריים · שיבוץ עמדות
+                        <p className="text-sm font-bold">
+                          משמרת צהריים · לוח לדוגמה
                         </p>
-                        <p className="mt-0.5 text-sm text-ink-soft">
+                        <p className="mt-0.5 text-sm opacity-75">
                           {autoFilled
                             ? 'העמדה הריקה מולאה לפי רוטציה, בלי להחזיר את מי שישב שם לאחרונה'
                             : 'לחצו כדי לשבץ אוטומטית את העמדה שעדיין ריקה'}
@@ -326,51 +442,45 @@ export function LandingPage() {
                       </button>
                     </div>
 
-                    <div className="overflow-hidden rounded-xl border border-line">
-                      <div className="grid grid-cols-[1.2fr_0.7fr_1fr] bg-surface px-3 py-2 text-xs font-semibold text-ink-soft">
-                        <span>עמדה</span>
-                        <span>עצימות</span>
-                        <span>משובץ</span>
-                      </div>
+                    <div className="space-y-2">
                       {BOARD_LANES.map((lane) => {
                         const filled = lane.filled || autoFilled
                         return (
                           <div
                             key={lane.name}
-                            className="grid grid-cols-[1.2fr_0.7fr_1fr] items-center border-t border-line px-3 py-2.5 text-sm"
+                            className={`landing-slot ${filled ? 'is-filled' : 'is-empty'}`}
                           >
-                            <span className="font-semibold text-ink">{lane.name}</span>
-                            <span className="text-ink-soft">{lane.intensity}</span>
+                            <span className="landing-post">{lane.code}</span>
+                            <div>
+                              <p className="text-sm font-bold">{lane.name}</p>
+                              <p className="text-xs opacity-70">{lane.intensity}</p>
+                            </div>
                             {filled ? (
-                              <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                              <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
                                 {lane.person}
                                 {!lane.filled ? (
-                                  <Check className="size-3.5 text-ok" aria-hidden />
+                                  <Check className="size-3.5 text-[var(--landing-amber)]" aria-hidden />
                                 ) : null}
                               </span>
                             ) : (
-                              <span className="font-semibold text-danger">עמדה ריקה</span>
+                              <span className="text-sm font-bold text-[var(--landing-amber)]">עמדה ריקה</span>
                             )}
                           </div>
                         )
                       })}
                     </div>
 
-                    <div className="rounded-xl border border-line bg-surface p-3.5">
+                    <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
                       <div className="flex items-center justify-between text-sm">
-                        <span className="font-semibold text-ink">עמדות מאוישות</span>
-                        <span
-                          className={`tabular-nums font-bold ${
-                            autoFilled ? 'text-ok' : 'text-accent'
-                          }`}
-                        >
+                        <span className="font-semibold">עמדות מאוישות</span>
+                        <span className="tabular-nums font-bold text-[var(--landing-amber)]">
                           {filledCount}/{BOARD_LANES.length}
                         </span>
                       </div>
-                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2">
+                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-black/20">
                         <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            autoFilled ? 'w-full bg-ok' : 'w-4/5 bg-accent'
+                          className={`h-full rounded-full bg-[var(--landing-amber)] transition-all duration-500 ${
+                            autoFilled ? 'w-full' : 'w-4/5'
                           }`}
                         />
                       </div>
@@ -382,8 +492,8 @@ export function LandingPage() {
                   <div className="space-y-4 p-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <p className="text-sm font-bold text-ink">רוטציה בין עמדות</p>
-                        <p className="mt-0.5 text-sm text-ink-soft">
+                        <p className="text-sm font-bold">רוטציה בין עמדות</p>
+                        <p className="mt-0.5 text-sm opacity-75">
                           המועמד הבא הוא מי שהיה רחוק יותר מהנתיב
                         </p>
                       </div>
@@ -403,15 +513,19 @@ export function LandingPage() {
                         return (
                           <div
                             key={row.lane}
-                            className="rounded-xl border border-line bg-surface px-3.5 py-3"
+                            className="landing-slot is-filled"
                           >
-                            <div className="flex items-center justify-between gap-3">
-                              <span className="text-sm font-bold text-ink">{row.lane}</span>
-                              <span className="text-xs text-ink-soft">{current.gap}</span>
+                            <span className="landing-post">{String(index + 1).padStart(2, '0')}</span>
+                            <div>
+                              <div className="flex items-center justify-between gap-3">
+                                <span className="text-sm font-bold">{current.lane}</span>
+                                <span className="text-xs opacity-70">{current.gap}</span>
+                              </div>
+                              <p className="mt-1 text-sm opacity-80">
+                                ישב לאחרונה: {current.last} · הבא בתור: {current.next}
+                              </p>
                             </div>
-                            <p className="mt-1 text-sm text-ink-soft">
-                              ישב לאחרונה: {current.last} · הבא בתור: {current.next}
-                            </p>
+                            <span />
                           </div>
                         )
                       })}
@@ -422,34 +536,35 @@ export function LandingPage() {
                 {demoTab === 'explain' ? (
                   <div className="space-y-3 p-5">
                     <div>
-                      <p className="text-sm font-bold text-ink">למה עדי שובצה לנתיב 11-12</p>
-                      <p className="mt-0.5 text-sm text-ink-soft">
+                      <p className="text-sm font-bold">למה מאיה שקד שובצה לעמדת גפן</p>
+                      <p className="mt-0.5 text-sm opacity-75">
                         ההסבר נשמר עם השיבוץ ואפשר לפתוח אותו שוב מהלוח
                       </p>
                     </div>
                     {[
-                      'יש לה את ההסמכות שהנתיב דורש, והתקן של העמדה עדיין לא מלא.',
-                      'שיר ישבה בנתיב הזה לאחרונה, ולכן עדי קיבלה עדיפות.',
+                      'יש לה את ההסמכות שהעמדה דורשת, והתקן עדיין לא מלא.',
+                      'ליאור נחל ישב בעמדה הזו לאחרונה, ולכן מאיה קיבלה עדיפות.',
                       'העומס שלה במשמרות האחרונות נמוך יותר משל המועמד הבא.',
                     ].map((reason) => (
                       <div
                         key={reason}
-                        className="flex items-start gap-2 rounded-xl border border-line bg-surface px-3.5 py-3 text-sm leading-6 text-ink"
+                        className="landing-slot is-filled text-sm leading-6"
                       >
-                        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden />
+                        <CheckCircle2 className="size-4 shrink-0 text-[var(--landing-amber)]" aria-hidden />
                         <span>{reason}</span>
+                        <span />
                       </div>
                     ))}
                   </div>
                 ) : null}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 bg-surface px-5 py-3 text-xs text-ink-soft">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 px-5 py-3 text-xs opacity-80">
                   <span className="inline-flex items-center gap-1.5">
-                    <ShieldCheck className="size-3 text-accent" aria-hidden />
+                    <ShieldCheck className="size-3 text-[var(--landing-amber)]" aria-hidden />
                     הסמכה ותקן נשמרים בכל שיבוץ
                   </span>
-                  <span className="inline-flex items-center gap-1 font-medium text-ink">
-                    <Users className="size-3 text-accent" aria-hidden />
+                  <span className="inline-flex items-center gap-1 font-medium">
+                    <Users className="size-3 text-[var(--landing-amber)]" aria-hidden />
                     שיבוץ ידני נשאר זמין על הלוח
                   </span>
                 </div>
@@ -458,23 +573,23 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className="border-b border-line/60 bg-card">
-          <div className="mx-auto grid w-full max-w-[1200px] grid-cols-2 gap-6 px-4 py-10 sm:px-6 md:grid-cols-4 md:gap-8 md:py-12">
-            <div className="text-center">
-              <p className="font-display text-3xl font-extrabold tabular-nums text-ink">3</p>
-              <p className="mt-1.5 text-sm text-ink-soft">מחלקות לשיבוץ עמדות</p>
+        <section className="border-b border-[var(--landing-line)]">
+          <div className="mx-auto grid w-full max-w-[1200px] grid-cols-2 gap-4 px-4 py-10 sm:px-6 md:grid-cols-4 md:gap-5 md:py-12">
+            <div className="landing-stat text-center">
+              <p className="font-display text-3xl font-extrabold tabular-nums">3</p>
+              <p className="mt-1.5 text-sm opacity-75">מחלקות לשיבוץ עמדות</p>
             </div>
-            <div className="text-center">
-              <p className="font-display text-3xl font-extrabold tabular-nums text-ink">28</p>
-              <p className="mt-1.5 text-sm text-ink-soft">ימי רוטציה שנבדקים לפני שיבוץ</p>
+            <div className="landing-stat text-center">
+              <p className="font-display text-3xl font-extrabold tabular-nums">28</p>
+              <p className="mt-1.5 text-sm opacity-75">ימי רוטציה שנבדקים לפני שיבוץ</p>
             </div>
-            <div className="text-center">
-              <p className="font-display text-3xl font-extrabold tabular-nums text-ink">14</p>
-              <p className="mt-1.5 text-sm text-ink-soft">ימי עומס ומנוחה לכל אדם</p>
+            <div className="landing-stat text-center">
+              <p className="font-display text-3xl font-extrabold tabular-nums">14</p>
+              <p className="mt-1.5 text-sm opacity-75">ימי עומס ומנוחה לכל אדם</p>
             </div>
-            <div className="text-center">
-              <p className="font-display text-3xl font-extrabold tabular-nums text-ink">100%</p>
-              <p className="mt-1.5 text-sm text-ink-soft">שליטה מהנייד ומהדסקטופ</p>
+            <div className="landing-stat text-center">
+              <p className="font-display text-3xl font-extrabold tabular-nums">100%</p>
+              <p className="mt-1.5 text-sm opacity-75">שליטה מהנייד ומהדסקטופ</p>
             </div>
           </div>
         </section>
@@ -488,10 +603,10 @@ export function LandingPage() {
             <div className="max-w-[58ch]">
               <Badge tone="info">יכולות המערכת</Badge>
               <h2 className="mt-4 font-display text-3xl font-extrabold tracking-[-0.02em] text-ink sm:text-4xl">
-                כל מה שצריך כדי לשבץ עמדות בראש שקט
+                היכולות האמיתיות של שיבוצון
               </h2>
               <p className="mt-3 text-base leading-relaxed text-ink-soft">
-                סננו לפי תחום כדי לראות איך שיבוצון בונה לוח עמדות הוגן וברור.
+                אלה המסכים והפעולות שקיימים במערכת, לפי שיבוץ עמדות, תפעול, דוחות וניהול.
               </p>
             </div>
 
@@ -506,8 +621,8 @@ export function LandingPage() {
                   }}
                   className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
                     featureCat === tab.id
-                      ? 'bg-accent text-white shadow-sm'
-                      : 'bg-card text-ink-soft ring-1 ring-line hover:text-ink'
+                      ? 'bg-[var(--landing-board)] text-white shadow-sm'
+                      : 'bg-[var(--landing-card)] text-ink-soft ring-1 ring-[var(--landing-line)] hover:text-ink'
                   }`}
                 >
                   {tab.label}
@@ -522,9 +637,9 @@ export function LandingPage() {
               return (
                 <article
                   key={f.title}
-                  className="ui-card flex flex-col gap-4 p-6 transition duration-150 hover:-translate-y-0.5 hover:border-accent/40"
+                  className="landing-feature flex flex-col gap-4 transition duration-150 hover:-translate-y-0.5"
                 >
-                  <div className="flex size-12 items-center justify-center rounded-xl bg-accent/10 text-accent">
+                  <div className="flex size-12 items-center justify-center rounded-2xl bg-[var(--landing-amber-soft)] text-[var(--landing-board)]">
                     <Icon className="size-6" aria-hidden />
                   </div>
                   <h3 className="font-display text-lg font-bold leading-snug text-ink">
@@ -548,7 +663,36 @@ export function LandingPage() {
           ) : null}
         </section>
 
-        <section id="how" className="scroll-mt-24 border-y border-line/60 bg-bg">
+        <section id="capabilities" className="scroll-mt-24 border-y border-[var(--landing-line)]">
+          <div className="mx-auto w-full max-w-[1200px] px-4 py-20 sm:px-6 lg:py-28">
+            <div className="max-w-[58ch]">
+              <Badge tone="info">מה יש במערכת</Badge>
+              <h2 className="mt-4 font-display text-3xl font-extrabold tracking-[-0.02em] text-ink sm:text-4xl">
+                כל היכולות לפי תחומי העבודה
+              </h2>
+              <p className="mt-3 text-base leading-relaxed text-ink-soft">
+                הרשימה משקפת את המסכים שקיימים בשיבוצון, ולא הדגמה כללית.
+              </p>
+            </div>
+            <div className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {CAPABILITY_GROUPS.map((group) => (
+                <article key={group.title} className="landing-feature">
+                  <h3 className="font-display text-lg font-bold text-ink">{group.title}</h3>
+                  <ul className="mt-4 space-y-2">
+                    {group.items.map((item) => (
+                      <li key={item} className="flex items-start gap-2 text-sm leading-6 text-ink-soft">
+                        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[var(--landing-amber)]" aria-hidden />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="how" className="scroll-mt-24 border-y border-[var(--landing-line)]">
           <div className="mx-auto w-full max-w-[1200px] px-4 py-20 sm:px-6 lg:py-28">
             <div className="max-w-[54ch]">
               <Badge tone="neutral">איך זה עובד</Badge>
@@ -565,10 +709,8 @@ export function LandingPage() {
                     key={s.num}
                     type="button"
                     onClick={() => setActiveStep(idx)}
-                    className={`ui-card relative p-6 text-right transition ${
-                      isActive
-                        ? 'border-accent/60 bg-accent/[0.04] ring-1 ring-accent/25'
-                        : 'hover:border-line'
+                    className={`landing-feature relative text-right transition ${
+                      isActive ? 'ring-2 ring-[var(--landing-amber)]' : ''
                     }`}
                   >
                     <span
@@ -597,7 +739,7 @@ export function LandingPage() {
         </section>
 
         <section className="mx-auto w-full max-w-[1200px] px-4 py-20 sm:px-6 lg:py-28">
-          <div className="ui-card flex flex-col items-start justify-between gap-8 border-accent/30 bg-accent/[0.06] p-8 sm:flex-row sm:items-center sm:p-12">
+          <div className="landing-cta-band flex flex-col items-start justify-between gap-8 p-8 sm:flex-row sm:items-center sm:p-12">
             <div className="max-w-[52ch]">
               <h2 className="font-display text-3xl font-extrabold tracking-[-0.02em] text-ink sm:text-4xl">
                 מוכנים לשבץ עמדות בלי לבנות את הלוח ידנית?
@@ -619,7 +761,7 @@ export function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-line/70 bg-bg">
+      <footer className="border-t border-[var(--landing-line)]">
         <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-ink-soft sm:px-6">
           <div className="flex items-center gap-2">
             <BrandMark className="size-6" />
