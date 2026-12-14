@@ -11,7 +11,8 @@ import { INTENSITY_LABELS } from '../constants'
 import { useApp } from '../context/AppContext'
 import { isGateManagerLane } from '../lib/gateManager'
 import { visibleExplanationReasons } from './AssignmentExplainDialog'
-import { Ltr, TraineeBadge } from './ui'
+import { GuestBadge, Ltr, TraineeBadge } from './ui'
+import { resolvePersonName, useGuestWorkers, workersWithGuests } from '../lib/guestWorkers'
 import { effectiveStaffingStandard } from '../lib/shiftStaffing'
 import { laneLiveStatus, type LaneLiveStatus } from '../lib/laneLiveStatus'
 import { resolveShiftModels } from '../lib/shiftModels'
@@ -29,6 +30,7 @@ export type GatePerson = {
   id: string
   name: string
   trainingRole?: 'trainee' | 'mentor'
+  guest?: boolean
 }
 
 export type GateIsland = {
@@ -74,13 +76,16 @@ export function spotlightRoundIndex(
 function peopleFromIds(
   ids: string[],
   workers: Worker[],
+  shift?: ShiftSchedule,
+  guests?: { id: string; fullName: string }[],
 ): GatePerson[] {
   return ids.filter(Boolean).map((id) => {
     const worker = workers.find((item) => item.id === id)
     return {
       id,
-      name: worker?.fullName ?? id,
+      name: resolvePersonName(id, worker?.fullName, shift, guests),
       trainingRole: worker?.trainingRole,
+      guest: Boolean(shift?.guestWorkerIds?.includes(id)),
     }
   })
 }
@@ -91,6 +96,7 @@ function islandsFromAssignments(
   workers: Worker[],
   assignments: LaneAssignment[],
   liveStatuses: Map<string, LaneLiveStatus>,
+  guests?: { id: string; fullName: string }[],
 ): GateIsland[] {
   const order = new Map(lanes.map((lane, index) => [lane.id, index]))
   const islands: GateIsland[] = []
@@ -102,10 +108,14 @@ function islandsFromAssignments(
     const assigned = peopleFromIds(
       liveStatus?.activeWorkerIds ?? row?.workerIds ?? [],
       workers,
+      shift,
+      guests,
     )
     const ended = peopleFromIds(
       liveStatus?.currentShiftEndedWorkerIds ?? [],
       workers,
+      shift,
+      guests,
     )
     const required =
       liveStatus?.required ??
@@ -194,6 +204,7 @@ function IslandNode({
               <li key={person.id} className="gate-island__person">
                 <span className="truncate">{person.name}</span>
                 {person.trainingRole === 'trainee' ? <TraineeBadge /> : null}
+                {person.guest ? <GuestBadge /> : null}
               </li>
             ))
           )}
@@ -225,6 +236,11 @@ export function GateMapKiosk({
   workers: Worker[]
 }) {
   const { data, module } = useApp()
+  const guestCatalog = useGuestWorkers()
+  const roster = useMemo(
+    () => workersWithGuests(workers, shift, guestCatalog),
+    [workers, shift, guestCatalog],
+  )
   const [now, setNow] = useState(() => Date.now())
   const [selectedLaneId, setSelectedLaneId] = useState<string | null>(null)
   const rounds = shift.rounds ?? []
@@ -287,16 +303,18 @@ export function GateMapKiosk({
       islandsFromAssignments(
         shift,
         lanes,
-        workers,
+        roster,
         currentAssignments,
         liveStatuses,
+        guestCatalog,
       ),
     [
       shift,
       lanes,
-      workers,
+      roster,
       currentAssignments,
       liveStatuses,
+      guestCatalog,
     ],
   )
 
@@ -368,8 +386,12 @@ export function GateMapKiosk({
 
   const ramashName =
     shift.gateManagerWorkerId
-      ? workers.find((worker) => worker.id === shift.gateManagerWorkerId)
-          ?.fullName
+      ? resolvePersonName(
+          shift.gateManagerWorkerId,
+          roster.find((worker) => worker.id === shift.gateManagerWorkerId)?.fullName,
+          shift,
+          guestCatalog,
+        )
       : undefined
 
   const assignedIds = new Set(
@@ -388,11 +410,12 @@ export function GateMapKiosk({
         !endedWorkerIds.has(id),
     )
     .map((id) => {
-      const worker = workers.find((item) => item.id === id)
+      const worker = roster.find((item) => item.id === id)
       return {
         id,
-        name: worker?.fullName ?? id,
+        name: resolvePersonName(id, worker?.fullName, shift, guestCatalog),
         trainingRole: worker?.trainingRole,
+        guest: Boolean(shift.guestWorkerIds?.includes(id)),
       } satisfies GatePerson
     })
 
@@ -498,6 +521,7 @@ export function GateMapKiosk({
               <li key={person.id} className="gate-map__bench-person">
                 <span className="truncate">{person.name}</span>
                 {person.trainingRole === 'trainee' ? <TraineeBadge /> : null}
+                {person.guest ? <GuestBadge /> : null}
               </li>
             ))}
           </ul>
@@ -565,6 +589,7 @@ export function GateMapKiosk({
                         {person.trainingRole === 'trainee' ? (
                           <TraineeBadge />
                         ) : null}
+                        {person.guest ? <GuestBadge /> : null}
                       </div>
                       {reasons.length > 0 ? (
                         <>

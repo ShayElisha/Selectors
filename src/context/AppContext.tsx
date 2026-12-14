@@ -499,6 +499,7 @@ export interface ShiftDraft {
   presentWorkerIds: string[]
   /** Present workers from other modules — not in auto-assign pool. */
   guestWorkerIds?: string[]
+  guestWorkers?: { id: string; fullName: string }[]
   /** Designated מנהל שער — present, no lane required */
   gateManagerWorkerId?: string
   /** Trainee locked with mentor + lane from the attendance step. */
@@ -677,7 +678,11 @@ interface AppContextValue {
    */
   setManualPlacement: (workerId: string, laneId: string | null) => void
   /** Mark workers from other modules as present guests (manual board only). */
-  addGuestWorkers: (workerIds: string[]) => void
+  addGuestWorkers: (
+    workerIds: string[],
+    guests?: { id: string; fullName: string }[],
+  ) => void
+  rememberGuestWorkers: (guests: { id: string; fullName: string }[]) => void
   setWorkerWindow: (workerId: string, windowId: string | null) => void
   setWindowAdjustment: (
     workerId: string,
@@ -1165,6 +1170,7 @@ function snapshotDraft(d: ShiftDraft): string {
     activeLaneIds: d.activeLaneIds,
     presentWorkerIds: d.presentWorkerIds,
     guestWorkerIds: d.guestWorkerIds ?? [],
+    guestWorkers: d.guestWorkers ?? [],
     gateManagerWorkerId: d.gateManagerWorkerId ?? '',
     trainingPairs: d.trainingPairs ?? [],
     manualPlacements: d.manualPlacements ?? [],
@@ -1761,6 +1767,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           activeLaneIds: item.activeLaneIds,
           presentWorkerIds: item.presentWorkerIds,
           guestWorkerIds: item.guestWorkerIds,
+          guestWorkers: item.guestWorkers,
           gateManagerWorkerId,
           trainingPairs: normalizeTrainingPairs(item.trainingPairs),
           assignments: padAssignments(
@@ -2469,6 +2476,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       activeLaneIds: d.activeLaneIds,
       presentWorkerIds: d.presentWorkerIds,
       ...(d.guestWorkerIds?.length ? { guestWorkerIds: d.guestWorkerIds } : {}),
+      ...(d.guestWorkers?.length ? { guestWorkers: d.guestWorkers } : {}),
       ...(gateManagerWorkerId ? { gateManagerWorkerId } : {}),
       ...(d.trainingPairs?.length
         ? { trainingPairs: normalizeTrainingPairs(d.trainingPairs) }
@@ -2817,6 +2825,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ...d,
             presentWorkerIds,
             guestWorkerIds: guestWorkerIds.length ? guestWorkerIds : undefined,
+            guestWorkers: guestWorkerIds.length
+              ? (d.guestWorkers ?? []).filter((guest) => guestWorkerIds.includes(guest.id))
+              : undefined,
             gateManagerWorkerId,
             assignments,
             ...(opts?.workerWindows ? { workerWindows: opts.workerWindows } : {}),
@@ -3030,6 +3041,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ...d,
           presentWorkerIds,
           guestWorkerIds: guestWorkerIds.length ? guestWorkerIds : undefined,
+          guestWorkers: guestWorkerIds.length
+            ? (d.guestWorkers ?? []).filter((guest) => guestWorkerIds.includes(guest.id))
+            : undefined,
           gateManagerWorkerId,
           trainingPairs: trainingPairs.length ? trainingPairs : undefined,
           manualPlacements: manualPlacements.length ? manualPlacements : undefined,
@@ -3138,7 +3152,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   const addGuestWorkers = useCallback(
-    (workerIds: string[]) => {
+    (
+      workerIds: string[],
+      guests: { id: string; fullName: string }[] = [],
+    ) => {
       const ids = [...new Set(workerIds.map((id) => id.trim()).filter(Boolean))]
       if (ids.length === 0) return
       setDraft((d) => {
@@ -3146,12 +3163,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const guestWorkerIds = [
           ...new Set([...(d.guestWorkerIds ?? []), ...ids]),
         ]
+        const names = new Map(
+          (d.guestWorkers ?? []).map((guest) => [guest.id, guest]),
+        )
+        for (const guest of guests) {
+          const fullName = guest.fullName.trim()
+          if (guest.id && fullName) names.set(guest.id, { id: guest.id, fullName })
+        }
+        const guestWorkers = guestWorkerIds
+          .map((id) => names.get(id))
+          .filter((guest): guest is { id: string; fullName: string } => Boolean(guest))
         const presentWorkerIds = [
           ...new Set([...d.presentWorkerIds, ...ids]),
         ]
         if (usesRounds(d)) {
           return withGateManagerSync(
-            { ...d, presentWorkerIds, guestWorkerIds },
+            { ...d, presentWorkerIds, guestWorkerIds, guestWorkers },
             data.lanes,
           )
         }
@@ -3159,6 +3186,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ...d,
           presentWorkerIds,
           guestWorkerIds,
+          guestWorkers,
           unassignedWorkerIds: computeUnassignedWorkerIds(
             presentWorkerIds,
             d.assignments,
@@ -3168,6 +3196,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
       })
     },
     [data.lanes],
+  )
+
+  const rememberGuestWorkers = useCallback(
+    (guests: { id: string; fullName: string }[]) => {
+      setDraft((d) => {
+        if (!d?.guestWorkerIds?.length) return d
+        const wanted = new Set(d.guestWorkerIds)
+        const names = new Map((d.guestWorkers ?? []).map((guest) => [guest.id, guest]))
+        let changed = false
+        for (const guest of guests) {
+          const fullName = guest.fullName.trim()
+          if (!wanted.has(guest.id) || !fullName) continue
+          if (names.get(guest.id)?.fullName !== fullName) {
+            names.set(guest.id, { id: guest.id, fullName })
+            changed = true
+          }
+        }
+        if (!changed) return d
+        const next = {
+          ...d,
+          guestWorkers: d.guestWorkerIds
+            .map((id) => names.get(id))
+            .filter((guest): guest is { id: string; fullName: string } => Boolean(guest)),
+        }
+        if (
+          draftBaselineRef.current &&
+          snapshotDraft(d) === draftBaselineRef.current
+        ) {
+          draftBaselineRef.current = snapshotDraft(next)
+        }
+        return next
+      })
+    },
+    [],
   )
 
   const setGateManager = useCallback(
@@ -4190,10 +4252,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const laneLabel = lane?.name || laneId
         const prevId = padded.find((a) => a.laneId === laneId)?.workerIds[slotIndex] || ''
         const prevName = prevId
-          ? data.workers.find((w) => w.id === prevId)?.fullName || prevId
+          ? data.workers.find((w) => w.id === prevId)?.fullName ||
+            d.guestWorkers?.find((guest) => guest.id === prevId)?.fullName ||
+            prevId
           : '(ריק)'
         const nextName = workerId
-          ? data.workers.find((w) => w.id === workerId)?.fullName || workerId
+          ? data.workers.find((w) => w.id === workerId)?.fullName ||
+            d.guestWorkers?.find((guest) => guest.id === workerId)?.fullName ||
+            workerId
           : '(ריק)'
         const fromLaneId = workerId
           ? padded.find(
@@ -4454,7 +4520,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         laneB.workerIds[b.slotIndex] = idA
 
         const nameOf = (id: string) =>
-          id ? data.workers.find((w) => w.id === id)?.fullName || id : '(ריק)'
+          id
+            ? data.workers.find((w) => w.id === id)?.fullName ||
+              d.guestWorkers?.find((guest) => guest.id === id)?.fullName ||
+              id
+            : '(ריק)'
         const labelOf = (laneId: string) =>
           data.lanes.find((l) => l.id === laneId)?.name || laneId
         const operationEvents: ShiftOperationEvent[] = []
@@ -4629,9 +4699,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })
         if (!next) return d
         const leavingName =
-          data.workers.find((worker) => worker.id === leavingId)?.fullName || leavingId
+          data.workers.find((worker) => worker.id === leavingId)?.fullName ||
+          d.guestWorkers?.find((guest) => guest.id === leavingId)?.fullName ||
+          leavingId
         const nextName =
           data.workers.find((worker) => worker.id === replacementId)?.fullName ||
+          d.guestWorkers?.find((guest) => guest.id === replacementId)?.fullName ||
           replacementId
         const laneId = d.assignments.find((row) =>
           row.workerIds.includes(leavingId),
@@ -5387,6 +5460,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       })
       if (hardStreaks.length > 0) {
         const nameById = new Map(next.workers.map((w) => [w.id, w.fullName]))
+        for (const guest of synced.guestWorkers ?? []) {
+          if (!nameById.has(guest.id)) nameById.set(guest.id, guest.fullName)
+        }
         ensureHardLaneStreakNotices(
           hardStreaks.map((row) => ({
             ...row,
@@ -6373,6 +6449,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setTrainingPair,
       setManualPlacement,
       addGuestWorkers,
+      rememberGuestWorkers,
       setWorkerWindow,
       setWindowAdjustment,
       setDefaultLateMinutes,
@@ -6493,6 +6570,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setTrainingPair,
       setManualPlacement,
       addGuestWorkers,
+      rememberGuestWorkers,
       setWorkerWindow,
       setWindowAdjustment,
       setDefaultLateMinutes,

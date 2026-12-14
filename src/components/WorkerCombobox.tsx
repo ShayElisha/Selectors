@@ -2,12 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Search } from 'lucide-react'
 import { avatarColor } from '../lib/avatarColor'
-import { TraineeBadge } from './ui'
+import { GuestBadge, TraineeBadge } from './ui'
 import type { Worker } from '../types'
 
 export interface WorkerChoice {
   worker: Worker
   description?: string
+  guest?: boolean
 }
 
 function workerInitials(name: string): string {
@@ -192,6 +193,7 @@ export function WorkerCombobox({
         {selected?.worker.trainingRole === 'trainee' ? (
           <TraineeBadge className="shrink-0" />
         ) : null}
+        {selected?.guest ? <GuestBadge /> : null}
         {selected?.description ? (
           <span className="hidden max-w-[35%] truncate text-xs text-ink-soft sm:block">
             {selected.description}
@@ -248,7 +250,7 @@ export function WorkerCombobox({
                   {placeholder}
                   {!value ? <Check className="ms-auto size-4" aria-hidden /> : null}
                 </button>
-                {filtered.map(({ worker, description }, index) => (
+                {filtered.map(({ worker, description, guest }, index) => (
                   <button
                     id={`${id}-option-${index}`}
                     key={worker.id}
@@ -276,6 +278,7 @@ export function WorkerCombobox({
                         {worker.trainingRole === 'trainee' ? (
                           <TraineeBadge className="shrink-0" />
                         ) : null}
+                        {guest ? <GuestBadge /> : null}
                       </span>
                       {description ? (
                         <span className="block truncate text-xs text-ink-soft">

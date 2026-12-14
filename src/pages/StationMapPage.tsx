@@ -10,6 +10,8 @@ import { formatShiftModelWindow } from '../lib/shiftModels'
 import { isGateManagerLane } from '../lib/gateManager'
 import { formatShiftDate } from '../lib/hebrew'
 import type { Lane, LaneAssignment, ShiftSchedule, ShiftType, StaffingStandard } from '../types'
+import { useGuestWorkers } from '../lib/guestWorkers'
+import { GuestBadge } from '../components/ui'
 
 type Station = {
   lane: Lane
@@ -48,12 +50,13 @@ function daysSinceLabel(days: number | null): string {
   return `לפני ${days} ימים`
 }
 
-function StationCard({ station, active, onClick, workerNames, workerTraining }: {
+function StationCard({ station, active, onClick, workerNames, workerTraining, guestIds }: {
   station: Station
   active: boolean
   onClick: () => void
   workerNames: Map<string, string>
   workerTraining: Map<string, 'trainee' | 'mentor' | undefined>
+  guestIds: Set<string>
 }) {
   const hasGap = station.missing > 0
   const Icon = hasGap ? AlertTriangle : Check
@@ -79,6 +82,7 @@ function StationCard({ station, active, onClick, workerNames, workerTraining }: 
           {station.workerIds.length ? station.workerIds.slice(0, 3).map((id) => (
             <span key={id} className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-surface px-2 py-1 text-[11px] font-medium text-ink">
               <span className="truncate">{workerNames.get(id) || 'עובד לא מזוהה'}</span>
+              {guestIds.has(id) ? <GuestBadge /> : null}
               {workerTraining.get(id) === 'trainee' ? (
                 <span className="shrink-0 rounded bg-accent-soft px-1 text-[9px] font-bold text-accent">מתלמד</span>
               ) : null}
@@ -96,6 +100,7 @@ function StationCard({ station, active, onClick, workerNames, workerTraining }: 
 
 export function StationMapPage() {
   const { data, module } = useApp()
+  const guestCatalog = useGuestWorkers()
   const moduleKey =
     module === 'inspectors'
       ? 'inspectors'
@@ -124,7 +129,22 @@ export function StationMapPage() {
         ? 'security'
         : 'selector'
   const shift = useMemo(() => selectedShift(data, date, shiftType, audience), [data, date, shiftType, audience])
-  const workerNames = useMemo(() => new Map(data.workers.map((worker) => [worker.id, worker.fullName])), [data.workers])
+  const workerNames = useMemo(() => {
+    const map = new Map(data.workers.map((worker) => [worker.id, worker.fullName]))
+    for (const guest of guestCatalog) {
+      if (!map.has(guest.id)) map.set(guest.id, guest.fullName)
+    }
+    for (const item of data.history) {
+      for (const guest of item.guestWorkers ?? []) {
+        if (!map.has(guest.id) || !map.get(guest.id)) map.set(guest.id, guest.fullName)
+      }
+    }
+    if (shift) {
+      for (const guest of shift.guestWorkers ?? []) map.set(guest.id, guest.fullName)
+    }
+    return map
+  }, [data.workers, data.history, guestCatalog, shift])
+  const guestIds = useMemo(() => new Set(shift?.guestWorkerIds ?? []), [shift?.guestWorkerIds])
   const workerTraining = useMemo(
     () =>
       new Map(
@@ -223,7 +243,7 @@ export function StationMapPage() {
             <div className="pointer-events-none absolute inset-0 opacity-40" aria-hidden style={{ backgroundImage: 'linear-gradient(to right, var(--color-line, #94a3b8) 1px, transparent 1px), linear-gradient(to bottom, var(--color-line, #94a3b8) 1px, transparent 1px)', backgroundSize: '36px 36px', maskImage: 'linear-gradient(to bottom, black, transparent)' }} />
             <div className="relative mx-auto grid max-w-5xl grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {stations.map((station) => (
-                <StationCard key={station.lane.id} station={station} active={station.lane.id === selectedLaneId} onClick={() => setSelectedLaneId((current) => current === station.lane.id ? null : station.lane.id)} workerNames={workerNames} workerTraining={workerTraining} />
+                <StationCard key={station.lane.id} station={station} active={station.lane.id === selectedLaneId} onClick={() => setSelectedLaneId((current) => current === station.lane.id ? null : station.lane.id)} workerNames={workerNames} workerTraining={workerTraining} guestIds={guestIds} />
               ))}
             </div>
             {stations.length === 0 ? <EmptyState title="לא הוגדרו עמדות במשמרת הזו" text="בחר תאריך או משמרת אחרים, או הוסף עמדות לשיבוץ." /> : null}
@@ -251,6 +271,7 @@ export function StationMapPage() {
                     <PersonChip
                       name={workerNames.get(id) || 'עובד לא מזוהה'}
                       trainingRole={workerTraining.get(id)}
+                      guest={guestIds.has(id)}
                     />
                     {reasons.length ? (
                       <div className="mt-2">
@@ -291,6 +312,7 @@ export function StationMapPage() {
                             <li key={candidate.workerId} className="rounded-lg bg-surface px-2.5 py-2">
                               <p className="text-xs font-semibold text-ink">
                                 {candidate.rank}. {workerNames.get(candidate.workerId) || 'עובד לא מזוהה'}
+                                {guestIds.has(candidate.workerId) ? ' · אורח' : ''}
                                 {candidate.workerId === id ? <span className="ms-1 text-ok">נבחר</span> : null}
                               </p>
                               <p className="mt-0.5 text-[11px] leading-relaxed text-ink-soft">
@@ -321,6 +343,7 @@ export function StationMapPage() {
                 key={id}
                 name={workerNames.get(id) || 'עובד לא מזוהה'}
                 trainingRole={workerTraining.get(id)}
+                guest={guestIds.has(id)}
               />
             ))}
           </div>

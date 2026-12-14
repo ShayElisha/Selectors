@@ -147,6 +147,7 @@ export function ShiftPage() {
     setTrainingPair,
     setManualPlacement,
     addGuestWorkers,
+    rememberGuestWorkers,
     setGateManager,
     setAllActiveLanes,
     setAllActiveWorkers,
@@ -261,7 +262,18 @@ export function ShiftPage() {
 
   const closeSummary = useMemo(() => {
     if (!draft) return null
-    return buildShiftCloseSummary(draft, data.lanes, data.workers)
+    return buildShiftCloseSummary(draft, data.lanes, [
+      ...data.workers,
+      ...(draft.guestWorkers ?? []).map((guest) => ({
+        id: guest.id,
+        fullName: guest.fullName,
+        phone: '',
+        certifications: [],
+        status: 'active' as const,
+        isInspector: true,
+        isManager: false,
+      })),
+    ])
   }, [draft, data.lanes, data.workers])
 
   const qualityVsHistory = useMemo(() => {
@@ -345,7 +357,12 @@ export function ShiftPage() {
         const assignment = draft.assignments.find((a) => a.laneId === laneId)
         const workers = (assignment?.workerIds ?? [])
           .filter(Boolean)
-          .map((id) => data.workers.find((w) => w.id === id)?.fullName ?? id)
+          .map(
+            (id) =>
+              data.workers.find((w) => w.id === id)?.fullName ??
+              draft?.guestWorkers?.find((guest) => guest.id === id)?.fullName ??
+              id,
+          )
         return [
           {
             laneName: lane.name,
@@ -365,7 +382,10 @@ export function ShiftPage() {
   const unassignedNames = useMemo(() => {
     if (!draft) return []
     return draft.unassignedWorkerIds.map(
-      (id) => data.workers.find((w) => w.id === id)?.fullName ?? id,
+      (id) =>
+        data.workers.find((w) => w.id === id)?.fullName ??
+        draft?.guestWorkers?.find((guest) => guest.id === id)?.fullName ??
+        id,
     )
   }, [draft, data.workers])
 
@@ -375,7 +395,9 @@ export function ShiftPage() {
     }
     const lanes = selectorLanes(data.lanes, draft.activeLaneIds)
     const nameOf = (id: string) =>
-      data.workers.find((w) => w.id === id)?.fullName ?? id
+      data.workers.find((w) => w.id === id)?.fullName ??
+      draft.guestWorkers?.find((guest) => guest.id === id)?.fullName ??
+      id
     return {
       laneNames: lanes.map((lane) => lane.name),
       rounds: (draft.rounds ?? []).map((round) => ({
@@ -500,10 +522,26 @@ export function ShiftPage() {
     void loadGuestCatalog()
   }, [draft?.guestWorkerIds, guestCatalog.length, loadGuestCatalog])
 
-  const guestWorkerModels = useMemo(
-    () => guestCatalog.map(guestWorkerAsWorker),
-    [guestCatalog],
-  )
+  useEffect(() => {
+    if (!draft?.guestWorkerIds?.length || guestCatalog.length === 0) return
+    rememberGuestWorkers(
+      guestCatalog.map((guest) => ({ id: guest.id, fullName: guest.fullName })),
+    )
+  }, [draft?.guestWorkerIds, guestCatalog, rememberGuestWorkers])
+
+  const guestWorkerModels = useMemo(() => {
+    const live = guestCatalog.map(guestWorkerAsWorker)
+    const snapshots = (draft?.guestWorkers ?? []).map((guest) =>
+      guestWorkerAsWorker({
+        id: guest.id,
+        fullName: guest.fullName,
+        phone: '',
+        sourceModule: 'selectors',
+        certifications: [],
+      }),
+    )
+    return mergeShiftRoster(live, snapshots)
+  }, [guestCatalog, draft?.guestWorkers])
   const shiftRoster = useMemo(
     () => mergeShiftRoster(data.workers, guestWorkerModels),
     [data.workers, guestWorkerModels],
@@ -923,7 +961,7 @@ export function ShiftPage() {
 
   const stepIndex = STEPS.findIndex((s) => s.id === shiftStep)
   const unassignedWorkers = draft.unassignedWorkerIds
-    .map((id) => data.workers.find((w) => w.id === id))
+    .map((id) => shiftRoster.find((w) => w.id === id))
     .filter(Boolean)
 
   const pickLane = data.lanes.find((l) => l.id === pickLaneId)
@@ -2508,6 +2546,7 @@ export function ShiftPage() {
               draft.presentWorkerIds,
               draft.gateManagerWorkerId,
             )}
+            guestIds={guestIdSet}
             overrides={draft.staffingOverrides}
             windowAdjustments={draft.windowAdjustments}
             workerWindows={draft.workerWindows}
@@ -2518,7 +2557,10 @@ export function ShiftPage() {
             ramashName={
               draft.gateManagerWorkerId
                 ? data.workers.find((w) => w.id === draft.gateManagerWorkerId)
-                    ?.fullName ?? ''
+                    ?.fullName ??
+                  draft.guestWorkers?.find((guest) => guest.id === draft.gateManagerWorkerId)
+                    ?.fullName ??
+                  ''
                 : ''
             }
             managerId={draft.gateManagerWorkerId}
@@ -2584,7 +2626,7 @@ export function ShiftPage() {
           ) : null}
           <ShiftDropSummary
             drops={draft.shiftDrops ?? []}
-            workers={data.workers}
+            workers={shiftRoster}
             onUndo={undoShiftDrop}
           />
 
@@ -2829,6 +2871,7 @@ export function ShiftPage() {
                             .map(
                               (id) =>
                                 data.workers.find((w) => w.id === id)?.fullName ??
+                                draft.guestWorkers?.find((guest) => guest.id === id)?.fullName ??
                                 id,
                             )
                             .join(' · ')
@@ -2856,6 +2899,7 @@ export function ShiftPage() {
                           .map(
                             (id) =>
                               data.workers.find((w) => w.id === id)?.fullName ??
+                              draft.guestWorkers?.find((guest) => guest.id === id)?.fullName ??
                               id,
                           )
                           .join(' · ')
@@ -3016,6 +3060,7 @@ export function ShiftPage() {
                           w && (
                             <option key={w.id} value={w.id}>
                               {w.fullName}
+                              {guestIdSet.has(w.id) ? ' · אורח' : ''}
                               {w.trainingRole === 'trainee' ? ' · מתלמד' : ''}
                               {!pickLane || isQualified(w, pickLane)
                                 ? ''
@@ -3028,7 +3073,7 @@ export function ShiftPage() {
                   {pickLane &&
                     pickWorkerId &&
                     (() => {
-                      const w = data.workers.find((x) => x.id === pickWorkerId)
+                      const w = shiftRoster.find((x) => x.id === pickWorkerId)
                       return w && !isQualified(w, pickLane) ? (
                         <p className="text-[11px] text-warn sm:text-xs">
                           שימו לב: ל{people.singular} זה חסרה הסמכה מלאה לנתיב
@@ -3169,7 +3214,7 @@ export function ShiftPage() {
       ) : null}
       {dropWorkerId && draft
         ? (() => {
-            const worker = data.workers.find((item) => item.id === dropWorkerId)
+            const worker = shiftRoster.find((item) => item.id === dropWorkerId)
             if (!worker) return null
             return (
               <ShiftDropDialog
@@ -3252,8 +3297,11 @@ export function ShiftPage() {
                             {picked ? <Check className="size-3" /> : null}
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block text-sm font-semibold text-ink">
+                            <span className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-ink">
                               {g.fullName}
+                              <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-bold text-accent">
+                                אורח
+                              </span>
                             </span>
                             <span className="block text-[12px] text-ink-soft">
                               {MODULE_LABELS[g.sourceModule]} ·{' '}
@@ -3279,7 +3327,12 @@ export function ShiftPage() {
                 className="ui-btn ui-btn-primary"
                 disabled={guestPickIds.length === 0}
                 onClick={() => {
-                  addGuestWorkers(guestPickIds)
+                  addGuestWorkers(
+                    guestPickIds,
+                    guestCatalog
+                      .filter((guest) => guestPickIds.includes(guest.id))
+                      .map((guest) => ({ id: guest.id, fullName: guest.fullName })),
+                  )
                   setGuestPickerOpen(false)
                   setGuestPickIds([])
                 }}
@@ -3297,7 +3350,7 @@ export function ShiftPage() {
           lanes={managedLanes(data.lanes).filter((lane) =>
             draft.activeLaneIds.includes(lane.id),
           )}
-          workers={data.workers}
+          workers={shiftRoster}
           onClose={() => setCompareOptions(null)}
           onChoose={chooseBoardOption}
         />

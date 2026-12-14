@@ -191,6 +191,12 @@ export function BoardStep({
     () => mergeShiftRoster(data.workers, extraWorkers),
     [data.workers, extraWorkers],
   )
+  const rosterName = (id: string) =>
+    rosterWorkers.find((w) => w.id === id)?.fullName ??
+    draft.guestWorkers?.find((guest) => guest.id === id)?.fullName ??
+    id
+  const rosterWorker = (id: string) =>
+    rosterWorkers.find((w) => w.id === id)
   const workerWindowPresets = useMemo(
     () =>
       mergeWorkerWindowCatalog(
@@ -523,8 +529,26 @@ export function BoardStep({
   }, [])
 
   const explanationGroups = useMemo(
-    () => groupExplanations(draft.explanations ?? [], data.lanes, data.workers),
-    [draft.explanations, data.lanes, data.workers],
+    () =>
+      groupExplanations(
+        draft.explanations ?? [],
+        data.lanes,
+        mergeShiftRoster(
+          data.workers,
+          (draft.guestWorkers ?? []).map((guest) => ({
+            id: guest.id,
+            fullName: guest.fullName,
+            phone: '',
+            certifications: [],
+            status: 'active' as const,
+            isInspector: true,
+            isManager: false,
+          })),
+        ).map((worker) =>
+          rosterWorkers.find((item) => item.id === worker.id) ?? worker,
+        ),
+      ),
+    [draft.explanations, draft.guestWorkers, data.lanes, data.workers, rosterWorkers],
   )
 
   const whyNotByLane = useMemo(() => {
@@ -738,7 +762,7 @@ export function BoardStep({
         !windowEligibleForSeat(windowId, draft.shiftType, workerWindowPresets)
       ) {
         const name =
-          data.workers.find((w) => w.id === workerId)?.fullName ?? workerId
+          rosterName(workerId)
         notify.error('מחוץ לשעות', `${name} לא זמין/ה במשמרת הזו לפי השעות שנבחרו`)
         return
       }
@@ -750,7 +774,7 @@ export function BoardStep({
       )
       if (other) {
         const name =
-          data.workers.find((w) => w.id === workerId)?.fullName ?? workerId
+          rosterName(workerId)
         showToast(`${name} הועבר/ה מנתיב ${other}`)
       }
       const currentWorkerId =
@@ -808,7 +832,7 @@ export function BoardStep({
   const gateManagerName = useMemo(() => {
     const id = draft.gateManagerWorkerId
     if (!id) return undefined
-    return data.workers.find((w) => w.id === id)?.fullName ?? id
+    return rosterName(id)
   }, [draft.gateManagerWorkerId, data.workers])
 
   const runShare = async (mode: 'whatsapp' | 'download') => {
@@ -1000,9 +1024,6 @@ export function BoardStep({
             : 'ללא הסמכה',
         )
       }
-      if (guestIds.has(w.id)) {
-        details.unshift('אורח')
-      }
       if (w.trainingRole === 'trainee') {
         details.unshift('מתלמד')
       }
@@ -1033,6 +1054,7 @@ export function BoardStep({
           <WorkerCombobox
             options={workers.map((worker) => ({
               worker,
+              guest: guestIds.has(worker.id),
               description: optionDescription(worker),
             }))}
             value={workerId}
@@ -1062,6 +1084,7 @@ export function BoardStep({
             <WorkerCombobox
               options={workers.map((worker) => ({
                 worker,
+                guest: guestIds.has(worker.id),
                 description: optionDescription(worker),
               }))}
               value={workerId}
@@ -1122,7 +1145,7 @@ export function BoardStep({
         </p>
         <ul className="space-y-2">
           {uniqueWorkerIds.map((workerId) => {
-            const worker = data.workers.find((item) => item.id === workerId)
+            const worker = rosterWorker(workerId)
             const end = workerShiftEnd(
               draft,
               workerId,
@@ -1145,7 +1168,12 @@ export function BoardStep({
               >
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-ink">
-                    {worker?.fullName ?? workerId}
+                    {worker?.fullName ?? rosterName(workerId)}
+                    {guestIds.has(workerId) ? (
+                      <span className="ms-1 rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-bold text-accent">
+                        אורח
+                      </span>
+                    ) : null}
                   </p>
                   <p className="mt-0.5 text-[11px] text-ink-soft">
                     {hasRecordedEnd
@@ -1777,7 +1805,7 @@ export function BoardStep({
                                       }}
                                       className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] text-brand transition hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand no-print"
                                       title="החלפה"
-                                      aria-label={`החלפה ל${data.workers.find((worker) => worker.id === workerId)?.fullName ?? people.singular}`}
+                                      aria-label={`החלפה ל${rosterName(workerId)}`}
                                     >
                                       <ArrowLeftRight
                                         className="size-3.5"
@@ -2003,7 +2031,7 @@ export function BoardStep({
                             onClick={() => {
                               const parked = assignmentSlots.filter(Boolean).map(
                                 (id) =>
-                                  data.workers.find((worker) => worker.id === id)?.fullName ?? id,
+                                  rosterName(id),
                               )
                               runWithUndo(
                                 parked.length > 0
@@ -2061,8 +2089,8 @@ export function BoardStep({
                               </button>
                             ) : null}
                             {slots.filter(Boolean).map((id) => {
-                              const worker = data.workers.find((item) => item.id === id)
-                              const name = worker?.fullName ?? id
+                              const worker = rosterWorker(id)
+                              const name = worker?.fullName ?? rosterName(id)
                               return (
                                 <div key={id} className="border-t border-line/70 px-2 py-2 first:border-t-0">
                                   <p className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-ink-soft">
@@ -2070,6 +2098,11 @@ export function BoardStep({
                                     {worker?.trainingRole === 'trainee' ? (
                                       <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-bold text-accent ring-1 ring-accent/25">
                                         מתלמד
+                                      </span>
+                                    ) : null}
+                                    {guestIds.has(id) ? (
+                                      <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-bold text-accent ring-1 ring-accent/25">
+                                        אורח
                                       </span>
                                     ) : null}
                                   </p>
@@ -2196,7 +2229,7 @@ export function BoardStep({
                             }}
                             className="inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] text-brand transition hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand no-print"
                             title="החלפה"
-                            aria-label={`החלפה ל${data.workers.find((worker) => worker.id === workerId)?.fullName ?? people.singular}`}
+                            aria-label={`החלפה ל${rosterName(workerId)}`}
                           >
                             <ArrowLeftRight className="size-4" aria-hidden />
                           </button>
@@ -2264,14 +2297,19 @@ export function BoardStep({
             </p>
             <ul className="flex flex-wrap gap-1.5 no-print">
               {draft.unassignedWorkerIds.map((id) => {
-                const worker = data.workers.find((w) => w.id === id)
-                const name = worker?.fullName ?? id
+                const worker = rosterWorker(id)
+                const name = worker?.fullName ?? rosterName(id)
                 return (
                   <li
                     key={id}
                     className="inline-flex items-center gap-1 rounded-full border border-line/80 bg-card px-2.5 py-1 text-xs text-ink shadow-sm"
                   >
                     <span>{name}</span>
+                    {guestIds.has(id) ? (
+                      <span className="rounded-md bg-accent-soft px-1 py-0.5 text-[10px] font-bold text-accent ring-1 ring-accent/25">
+                        אורח
+                      </span>
+                    ) : null}
                     {worker?.trainingRole === 'trainee' ? (
                       <span className="rounded-md bg-accent-soft px-1 py-0.5 text-[10px] font-bold text-accent ring-1 ring-accent/25">
                         מתלמד
@@ -2324,7 +2362,7 @@ export function BoardStep({
 
       <ShiftDropSummary
         drops={draft.shiftDrops ?? []}
-        workers={data.workers}
+        workers={rosterWorkers}
         onUndo={undoShiftDrop}
       />
 
@@ -2424,9 +2462,7 @@ export function BoardStep({
 
       {pendingAssignment
         ? (() => {
-            const worker = data.workers.find(
-              (item) => item.id === pendingAssignment.workerId,
-            )
+            const worker = rosterWorker(pendingAssignment.workerId)
             const lane = data.lanes.find(
               (item) => item.id === pendingAssignment.laneId,
             )
@@ -2445,7 +2481,8 @@ export function BoardStep({
                     תיעוד שינוי בשיבוץ
                   </h3>
                   <p className="mb-3 text-sm text-ink-soft">
-                    {worker?.fullName ?? 'העובד'} · {lane?.name ?? 'העמדה'}
+                    {worker?.fullName ?? rosterName(pendingAssignment.workerId)}
+                    {guestIds.has(pendingAssignment.workerId) ? ' · אורח' : ''} · {lane?.name ?? 'העמדה'}
                   </p>
                   <label className="mb-3 flex items-start gap-2 text-xs text-ink-soft">
                     <input
@@ -2499,7 +2536,7 @@ export function BoardStep({
       {swapTarget
         ? (() => {
             const lane = data.lanes.find((l) => l.id === swapTarget.laneId)
-            const current = data.workers.find((w) => w.id === swapTarget.workerId)
+            const current = rosterWorker(swapTarget.workerId)
             if (!lane) return null
 
             type SwapOption = {
@@ -2528,13 +2565,13 @@ export function BoardStep({
                 ) {
                   return
                 }
-                const otherWorker = data.workers.find((w) => w.id === wid)
+                const otherWorker = rosterWorker(wid)
                 options.push({
                   laneId: otherLaneId,
                   slotIndex,
                   workerId: wid,
                   laneName: otherLane.name,
-                  workerName: otherWorker?.fullName ?? wid,
+                  workerName: otherWorker?.fullName ?? rosterName(wid),
                   lacksCertHere: otherWorker
                     ? !isQualified(otherWorker, lane)
                     : false,
@@ -2568,6 +2605,7 @@ export function BoardStep({
                         </h3>
                         <p className="text-xs text-ink-soft">
                           {lane.name} · {current?.fullName ?? '—'}
+                          {current && guestIds.has(current.id) ? ' · אורח' : ''}
                         </p>
                       </div>
                     </div>
@@ -2682,12 +2720,12 @@ export function BoardStep({
       {leaveTarget
         ? (() => {
             const lane = data.lanes.find((item) => item.id === leaveTarget.laneId)
-            const current = data.workers.find((worker) => worker.id === leaveTarget.workerId)
+            const current = rosterWorker(leaveTarget.workerId)
             const seated = new Set(
               draft.assignments.flatMap((row) => row.workerIds.filter(Boolean)),
             )
             seated.delete(leaveTarget.workerId)
-            const options = data.workers
+            const options = rosterWorkers
               .filter(
                 (worker) =>
                   worker.status === 'active' &&
@@ -2695,6 +2733,9 @@ export function BoardStep({
                   worker.id !== leaveTarget.workerId &&
                   worker.id !== draft.gateManagerWorkerId &&
                   !seated.has(worker.id) &&
+                  (!guestIds.has(worker.id) || draft.presentWorkerIds.includes(worker.id)) &&
+                  (!extraWorkers.some((guest) => guest.id === worker.id) ||
+                    draft.presentWorkerIds.includes(worker.id)) &&
                   lane != null &&
                   isQualified(worker, lane),
               )
@@ -2713,7 +2754,8 @@ export function BoardStep({
                         החלפה באמצע משמרת
                       </h3>
                       <p className="text-xs text-ink-soft">
-                        {current?.fullName ?? '—'} יוצא מ{lane?.name ?? 'הנתיב'}. שאר האנשים נשארים במקום.
+                        {current?.fullName ?? '—'}
+                        {current && guestIds.has(current.id) ? ' · אורח' : ''} יוצא מ{lane?.name ?? 'הנתיב'}. שאר האנשים נשארים במקום.
                       </p>
                     </div>
                     <button
@@ -2815,7 +2857,7 @@ export function BoardStep({
       />
       {dropWorkerId
         ? (() => {
-            const worker = data.workers.find((item) => item.id === dropWorkerId)
+            const worker = rosterWorker(dropWorkerId)
             if (!worker) return null
             return (
               <ShiftDropDialog

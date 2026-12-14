@@ -87,7 +87,10 @@ export function buildHistoryCsv(
     } else {
       for (const row of rows) {
         const names = row.workerIds
-          .map((id) => workersById.get(id)?.fullName ?? id)
+          .map((id) => {
+            const name = workersById.get(id)?.fullName ?? id
+            return shift.guestWorkerIds?.includes(id) ? `${name} (אורח)` : name
+          })
           .join(' · ')
         body.push([
           shift.date,

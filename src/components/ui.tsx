@@ -78,12 +78,22 @@ export function TraineeBadge({
   )
 }
 
+export function GuestBadge() {
+  return (
+    <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-bold text-accent ring-1 ring-accent/25">
+      אורח
+    </span>
+  )
+}
+
 export function PersonChip({
   name,
   trainingRole,
+  guest = false,
 }: {
   name: string
   trainingRole?: 'trainee' | 'mentor' | null
+  guest?: boolean
 }) {
   return (
     <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line/80 bg-surface/80 py-0.5 pe-2.5 ps-0.5 text-[11px] font-medium text-ink sm:text-xs">
@@ -95,6 +105,7 @@ export function PersonChip({
       </span>
       <span className="truncate">{name}</span>
       {trainingRole === 'trainee' ? <TraineeBadge /> : null}
+      {guest ? <GuestBadge /> : null}
     </span>
   )
 }

@@ -78,6 +78,13 @@ import {
 import { nowMinutesLocal } from '../lib/managerNotifications'
 import { liveShiftHeadcountSnapshot } from '../lib/workerShiftStatus'
 import { pathForView } from '../routes'
+import {
+  isGuestPerson,
+  resolvePersonName,
+  useGuestWorkers,
+  workersWithGuests,
+} from '../lib/guestWorkers'
+import { GuestBadge } from '../components/ui'
 
 /** Optional health snapshot if/when persisted on ShiftSchedule. */
 export interface ShiftHealthSnapshot {
@@ -119,6 +126,7 @@ type HomeLanePerson = {
   id: string
   name: string
   trainingRole?: 'trainee' | 'mentor'
+  guest?: boolean
   windowLabel: string
   /** Clear station window, e.g. 14:30–18:30 */
   timeLabel?: string
@@ -131,7 +139,7 @@ type HomeLaneRow = {
   staffingStandard: number
   assigned: number
   workers: HomeLanePerson[]
-  endedWorkers: { id: string; name: string; timeLabel?: string }[]
+  endedWorkers: { id: string; name: string; timeLabel?: string; guest?: boolean }[]
   autoClosed: boolean
   manuallyReopened: boolean
 }
@@ -330,11 +338,13 @@ function InspectorAvatar({
   name,
   initials,
   trainingRole,
+  guest,
 }: {
   id: string
   name: string
   initials: string
   trainingRole?: 'trainee' | 'mentor'
+  guest?: boolean
 }) {
   return (
     <span
@@ -353,6 +363,7 @@ function InspectorAvatar({
           מתלמד
         </span>
       ) : null}
+      {guest ? <GuestBadge /> : null}
     </span>
   )
 }
@@ -450,6 +461,7 @@ function LaneTable({
                               name={person.name}
                               initials={workerInitials.get(person.id) ?? initialsForWorker(person.name)}
                               trainingRole={person.trainingRole}
+                              guest={person.guest}
                             />
                             <span
                               className="text-xs font-semibold tabular-nums text-ink-soft sm:hidden"
@@ -469,6 +481,7 @@ function LaneTable({
                             className="flex flex-wrap items-center justify-center gap-1"
                           >
                             <span className="font-medium text-ink">{person.name}</span>
+                            {person.guest ? <GuestBadge /> : null}
                             {person.timeLabel ? (
                               <span className="rounded bg-surface px-1 py-0.5 font-semibold tabular-nums">
                                 <Ltr>{person.timeLabel}</Ltr>
@@ -685,6 +698,7 @@ export function HomePage() {
     module,
     assignmentModes,
   } = useApp()
+  const guestCatalog = useGuestWorkers()
   const inspectorModule = module === 'inspectors'
   const moduleAudience = audienceForModule(module)
   const showSelectorEntry =
@@ -946,7 +960,12 @@ export function HomePage() {
 
         for (const segment of occupants) {
           const worker = data.workers.find((item) => item.id === segment.workerId)
-          const name = worker?.fullName ?? segment.workerId
+          const name = resolvePersonName(
+            segment.workerId,
+            worker?.fullName,
+            activeShift,
+            guestCatalog,
+          )
           const preset = workerWindowById(
             activeShift.workerWindows?.[segment.workerId],
             data.workerWindowPresets,
@@ -955,6 +974,12 @@ export function HomePage() {
             id: segment.workerId,
             name,
             trainingRole: worker?.trainingRole,
+            guest: isGuestPerson(
+              segment.workerId,
+              activeShift,
+              new Set(data.workers.map((item) => item.id)),
+              guestCatalog,
+            ),
             windowLabel: preset?.label ?? personalWindowLabel(segment.workerId),
             timeLabel: segment.label,
           }
@@ -977,6 +1002,12 @@ export function HomePage() {
               id: segment.workerId,
               name,
               timeLabel: segment.label,
+              guest: isGuestPerson(
+                segment.workerId,
+                activeShift,
+                new Set(data.workers.map((item) => item.id)),
+                guestCatalog,
+              ),
             })
           }
         }
@@ -1000,8 +1031,9 @@ export function HomePage() {
             )
             workers.push({
               id: workerId,
-              name: worker?.fullName ?? workerId,
+              name: resolvePersonName(workerId, worker?.fullName, activeShift, guestCatalog),
               trainingRole: worker?.trainingRole,
+              guest: Boolean(activeShift.guestWorkerIds?.includes(workerId)),
               windowLabel: preset?.label ?? personalWindowLabel(workerId),
               timeLabel,
             })
@@ -1009,7 +1041,13 @@ export function HomePage() {
           for (const id of status.currentShiftEndedWorkerIds) {
             endedWorkers.push({
               id,
-              name: data.workers.find((worker) => worker.id === id)?.fullName ?? id,
+              name: resolvePersonName(
+                id,
+                data.workers.find((worker) => worker.id === id)?.fullName,
+                activeShift,
+                guestCatalog,
+              ),
+              guest: Boolean(activeShift.guestWorkerIds?.includes(id)),
               timeLabel: workerDutyTimeLabel(
                 activeShift,
                 id,
@@ -1048,6 +1086,7 @@ export function HomePage() {
     nowTick,
     personalWindowLabel,
     shiftModels,
+    guestCatalog,
   ])
 
   const currentUnassigned = useMemo(() => {
@@ -1061,12 +1100,13 @@ export function HomePage() {
         const worker = data.workers.find((w) => w.id === id)
         return {
           id,
-          name: worker?.fullName ?? id,
+          name: resolvePersonName(id, worker?.fullName, currentShift, guestCatalog),
           trainingRole: worker?.trainingRole,
+          guest: Boolean(currentShift.guestWorkerIds?.includes(id)),
           windowLabel: personalWindowLabel(id),
         }
       })
-  }, [currentShift, data.workers, personalWindowLabel])
+  }, [currentShift, data.workers, personalWindowLabel, guestCatalog])
 
   const displayedTableRows = useMemo((): HomeLaneRow[] => {
     if (!displayedShift) return []
@@ -1085,14 +1125,21 @@ export function HomePage() {
         const lane = lanesById.get(row.laneId)
         const workers: HomeLanePerson[] = row.occupants.map((occupant) => {
           const worker = data.workers.find((item) => item.id === occupant.workerId)
+          const guest = Boolean(displayedShift.guestWorkerIds?.includes(occupant.workerId))
           const preset = workerWindowById(
             displayedShift.workerWindows?.[occupant.workerId],
             data.workerWindowPresets,
           )
           return {
             id: occupant.workerId,
-            name: worker?.fullName ?? occupant.workerId,
+            name: resolvePersonName(
+              occupant.workerId,
+              worker?.fullName,
+              displayedShift,
+              guestCatalog,
+            ),
             trainingRole: worker?.trainingRole,
+            guest,
             windowLabel: preset?.label ?? 'כל המשמרת',
             timeLabel: occupant.label,
           }
@@ -1126,6 +1173,7 @@ export function HomePage() {
     data.workers,
     data.workerWindowPresets,
     shiftModels,
+    guestCatalog,
   ])
 
   const displayedUnassigned = useMemo(() => {
@@ -1144,12 +1192,13 @@ export function HomePage() {
         )
         return {
           id: workerId,
-          name: worker?.fullName ?? workerId,
+          name: resolvePersonName(workerId, worker?.fullName, displayedShift, guestCatalog),
           trainingRole: worker?.trainingRole,
+          guest: Boolean(displayedShift.guestWorkerIds?.includes(workerId)),
           windowLabel: preset?.label ?? 'כל המשמרת',
         }
       })
-  }, [displayedShift, shownIsCurrent, currentUnassigned, data.workers, data.workerWindowPresets])
+  }, [displayedShift, shownIsCurrent, currentUnassigned, data.workers, data.workerWindowPresets, guestCatalog])
 
   const workerInitials = useMemo(() => {
     const workersById = new Map<string, { id: string; name: string }>()
@@ -1348,7 +1397,15 @@ export function HomePage() {
         const assignment = shift.assignments.find((a) => a.laneId === laneId)
         const workers = (assignment?.workerIds ?? [])
           .filter(Boolean)
-          .map((id) => data.workers.find((w) => w.id === id)?.fullName ?? id)
+          .map((id) => {
+            const name = resolvePersonName(
+              id,
+              data.workers.find((w) => w.id === id)?.fullName,
+              shift,
+              guestCatalog,
+            )
+            return shift.guestWorkerIds?.includes(id) ? `${name} (אורח)` : name
+          })
         return [
           {
             laneName: lane.name,
@@ -1368,9 +1425,22 @@ export function HomePage() {
       const gateId = shift.gateManagerWorkerId?.trim() || ''
       const unassigned = shift.presentWorkerIds
         .filter((id) => id && id !== gateId && !assignedIds.has(id))
-        .map((id) => data.workers.find((w) => w.id === id)?.fullName ?? id)
+        .map((id) => {
+          const name = resolvePersonName(
+            id,
+            data.workers.find((w) => w.id === id)?.fullName,
+            shift,
+            guestCatalog,
+          )
+          return shift.guestWorkerIds?.includes(id) ? `${name} (אורח)` : name
+        })
       const gateManagerName = gateId
-        ? data.workers.find((w) => w.id === gateId)?.fullName ?? gateId
+        ? resolvePersonName(
+            gateId,
+            data.workers.find((w) => w.id === gateId)?.fullName,
+            shift,
+            guestCatalog,
+          )
         : undefined
 
       await downloadBoardImage(
@@ -1723,7 +1793,7 @@ export function HomePage() {
               <GateMapKiosk
                 shift={currentShift}
                 lanes={data.lanes}
-                workers={data.workers}
+                workers={workersWithGuests(data.workers, currentShift, guestCatalog)}
               />
             ) : undefined}
           >
@@ -1738,16 +1808,22 @@ export function HomePage() {
                   layout={module === 'selectors' ? 'table' : 'cards'}
                   rounds={displayedShift.rounds ?? []}
                   lanes={selectorLanes(data.lanes, displayedShift.activeLaneIds)}
-                  workers={data.workers.filter((worker) =>
+                  workers={workersWithGuests(data.workers, displayedShift, guestCatalog).filter((worker) =>
                     displayedShift.presentWorkerIds.includes(worker.id),
                   )}
+                  guestIds={new Set(displayedShift.guestWorkerIds ?? [])}
                   overrides={displayedShift.staffingOverrides}
                   ramashName={
                     displayedShift.gateManagerWorkerId
-                      ? data.workers.find(
-                          (worker) =>
-                            worker.id === displayedShift.gateManagerWorkerId,
-                        )?.fullName ?? ''
+                      ? resolvePersonName(
+                          displayedShift.gateManagerWorkerId,
+                          data.workers.find(
+                            (worker) =>
+                              worker.id === displayedShift.gateManagerWorkerId,
+                          )?.fullName,
+                          displayedShift,
+                          guestCatalog,
+                        )
                       : ''
                   }
                 />
@@ -1782,6 +1858,7 @@ export function HomePage() {
                           name={person.name}
                           initials={workerInitials.get(person.id) ?? initialsForWorker(person.name)}
                           trainingRole={person.trainingRole}
+                          guest={person.guest}
                         />
                         <span className="text-xs font-medium tabular-nums text-ink-soft">
                           <Ltr>{person.windowLabel}</Ltr>
@@ -1991,7 +2068,7 @@ export function HomePage() {
                     <button type="button" onClick={() => setView('handoff')} className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-start transition hover:bg-card">
                       <span className="min-w-0">
                         <span className="block truncate text-[13px] font-semibold text-ink">{note.title}</span>
-                        <span className="block truncate text-xs text-ink-soft">{note.ownerWorkerId ? `אחראי: ${data.workers.find((worker) => worker.id === note.ownerWorkerId)?.fullName ?? 'לא ידוע'}` : 'ללא אחראי'}{note.dueDate ? ` · יעד: ${formatShiftDate(note.dueDate)}` : ''}</span>
+                        <span className="block truncate text-xs text-ink-soft">{note.ownerWorkerId ? `אחראי: ${resolvePersonName(note.ownerWorkerId, data.workers.find((worker) => worker.id === note.ownerWorkerId)?.fullName, null, guestCatalog)}` : 'ללא אחראי'}{note.dueDate ? ` · יעד: ${formatShiftDate(note.dueDate)}` : ''}</span>
                       </span>
                       {note.overdue ? <span className="shrink-0 rounded-full bg-hard-soft px-2 py-0.5 text-[11px] font-semibold text-hard">באיחור</span> : null}
                     </button>

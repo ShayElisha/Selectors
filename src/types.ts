@@ -243,6 +243,8 @@ export interface ShiftSchedule {
    * Workers borrowed from other org modules — manual board placement only.
    */
   guestWorkerIds?: string[]
+  /** Names saved with borrowed guests so later screens can show them. */
+  guestWorkers?: { id: string; fullName: string }[]
   /**
    * Optional designated gate manager for this shift (מנהל שער).
    * Must be a present manager; auto-assigned to the מנהל שער station.

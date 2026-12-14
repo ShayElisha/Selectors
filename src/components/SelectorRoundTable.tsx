@@ -37,6 +37,7 @@ export function SelectorRoundTable({
   compact = false,
   managerRequired = false,
   stickyOffsetClass = 'top-14',
+  guestIds,
 }: {
   rounds: SelectorRound[]
   lanes: Lane[]
@@ -72,6 +73,7 @@ export function SelectorRoundTable({
   managerRequired?: boolean
   /** Sticky offset under the page header (Tailwind top-* class). */
   stickyOffsetClass?: string
+  guestIds?: Set<string>
 }) {
   const options = workers.map((worker) => {
     const timing = timingBadgesForWorker({
@@ -83,6 +85,7 @@ export function SelectorRoundTable({
     })
     return {
       worker,
+      guest: guestIds?.has(worker.id),
       description: timing.map((b) => b.shortLabel).join(' · ') || undefined,
     }
   })
@@ -110,6 +113,7 @@ export function SelectorRoundTable({
         onChange={onChange}
         onRemoveLane={onRemoveLane}
         managerRequired={managerRequired}
+        guestIds={guestIds}
       />
     )
   }
@@ -360,6 +364,7 @@ function SelectorRoundLegacyTable({
   onChange,
   onRemoveLane,
   managerRequired = false,
+  guestIds,
 }: {
   rounds: SelectorRound[]
   lanes: Lane[]
@@ -378,6 +383,7 @@ function SelectorRoundLegacyTable({
   ) => void
   onRemoveLane?: (laneId: string) => void
   managerRequired?: boolean
+  guestIds?: Set<string>
 }) {
   const byId = new Map(workers.map((worker) => [worker.id, worker]))
   const nameOf = (id: string) => byId.get(id)?.fullName ?? id
@@ -539,6 +545,7 @@ function SelectorRoundLegacyTable({
                                 {workers.map((worker) => (
                                   <option key={worker.id} value={worker.id}>
                                     {worker.fullName}
+                                    {guestIds?.has(worker.id) ? ' · אורח' : ''}
                                   </option>
                                 ))}
                               </select>
@@ -548,6 +555,11 @@ function SelectorRoundLegacyTable({
                                 className="inline-flex flex-wrap items-center gap-1 font-medium text-ink"
                               >
                                 {workerId ? nameOf(workerId) : '—'}
+                                {workerId && guestIds?.has(workerId) ? (
+                                  <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-bold text-accent ring-1 ring-accent/25">
+                                    אורח
+                                  </span>
+                                ) : null}
                                 {workerId &&
                                 byId.get(workerId)?.trainingRole ===
                                   'trainee' ? (

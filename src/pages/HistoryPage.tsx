@@ -18,6 +18,13 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import { fetchShiftVersionsRemote } from '../api'
+import {
+  guestWorkerAsWorker,
+  isGuestPerson,
+  resolvePersonName,
+  useGuestWorkers,
+  workersWithGuests,
+} from '../lib/guestWorkers'
 import { useApp } from '../context/AppContext'
 import {
   EmptyState,
@@ -477,6 +484,7 @@ type WorkerEndRow = {
   workerId: string
   name: string
   trainingRole?: 'trainee' | 'mentor'
+  guest?: boolean
   end: NonNullable<ReturnType<typeof workerShiftEnd>>
   earlyLeaveAt?: number
 }
@@ -521,7 +529,7 @@ function EndTimeGroups({ rows }: { rows: WorkerEndRow[] }) {
                     title={worker.earlyLeaveAt != null ? 'יציאה מוקדמת' : undefined}
                     className={worker.earlyLeaveAt != null ? 'rounded-full ring-1 ring-warn/40' : undefined}
                   >
-                    <PersonChip name={worker.name} trainingRole={worker.trainingRole} />
+                    <PersonChip name={worker.name} trainingRole={worker.trainingRole} guest={worker.guest} />
                   </span>
                 ))}
               </div>
@@ -538,11 +546,15 @@ function LaneTable({
   groups,
   workersById,
   search,
+  guestIds,
+  localIds,
 }: {
   rows: LaneOccupancyRow[]
   groups: ReturnType<typeof groupExplanations>
   workersById: Map<string, ReturnType<typeof useApp>['data']['workers'][number]>
   search: string
+  guestIds: Set<string>
+  localIds: Set<string>
 }) {
   const groupByLane = new Map(groups.map((group) => [group.laneId, group]))
   return (
@@ -608,7 +620,8 @@ function LaneTable({
                     <ul className="space-y-1">
                       {row.occupants.map((occupant) => {
                         const worker = workersById.get(occupant.workerId)
-                        const name = worker?.fullName ?? occupant.workerId
+                        const name = resolvePersonName(occupant.workerId, worker?.fullName)
+                        const guest = guestIds.has(occupant.workerId) || (!localIds.has(occupant.workerId) && Boolean(worker))
                         const placement = placements.get(occupant.workerId)
                         const reason = visibleExplanationReasons(
                           placement?.reasons ?? [],
@@ -636,6 +649,7 @@ function LaneTable({
                               <PersonChip
                                 name={name}
                                 trainingRole={worker?.trainingRole}
+                                guest={guest}
                               />
                             </span>
                             <span className="rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink-soft">
@@ -674,13 +688,28 @@ function ShiftDetails({
   onOpen: () => void
 }) {
   const { data, module } = useApp()
+  const guestCatalog = useGuestWorkers()
   const lanesById = useMemo(
     () => new Map(data.lanes.map((lane) => [lane.id, lane])),
     [data.lanes],
   )
   const workersById = useMemo(
-    () => new Map(data.workers.map((worker) => [worker.id, worker])),
+    () =>
+      new Map(
+        workersWithGuests(data.workers, shift, guestCatalog).map((worker) => [
+          worker.id,
+          worker,
+        ]),
+      ),
+    [data.workers, shift, guestCatalog],
+  )
+  const localIds = useMemo(
+    () => new Set(data.workers.map((worker) => worker.id)),
     [data.workers],
+  )
+  const guestIds = useMemo(
+    () => new Set(shift.guestWorkerIds ?? []),
+    [shift.guestWorkerIds],
   )
   const models = resolveShiftModels(data.shiftModels, module)
   const rows = useMemo(
@@ -694,8 +723,14 @@ function ShiftDetails({
     [shift, lanesById, models, data.workerWindowPresets],
   )
   const explanationGroups = useMemo(
-    () => buildExplanationGroups(shift, data.lanes, data.workers, data.history),
-    [shift, data.lanes, data.workers, data.history],
+    () =>
+      buildExplanationGroups(
+        shift,
+        data.lanes,
+        workersWithGuests(data.workers, shift, guestCatalog),
+        data.history,
+      ),
+    [shift, data.lanes, data.workers, data.history, guestCatalog],
   )
   const visibleOperationEvents = filterMidShiftOperationEvents(
     shift.shiftOperationEvents,
@@ -715,8 +750,11 @@ function ShiftDetails({
       ? [
           {
             workerId,
-            name: workersById.get(workerId)?.fullName ?? workerId,
+            name: resolvePersonName(workerId, workersById.get(workerId)?.fullName, shift, guestCatalog),
             trainingRole: workersById.get(workerId)?.trainingRole,
+            guest:
+              guestIds.has(workerId) ||
+              isGuestPerson(workerId, shift, localIds, guestCatalog),
             end,
             earlyLeaveAt: shift.earlyLeaveAt?.[workerId],
           },
@@ -736,9 +774,10 @@ function ShiftDetails({
             <SelectorRoundTable
               rounds={shift.rounds ?? []}
               lanes={selectorLanes(data.lanes, shift.activeLaneIds)}
-              workers={data.workers.filter((worker) =>
+              workers={workersWithGuests(data.workers, shift, guestCatalog).filter((worker) =>
                 shift.presentWorkerIds.includes(worker.id),
               )}
+              guestIds={guestIds}
               overrides={shift.staffingOverrides}
               ramashName={
                 shift.gateManagerWorkerId
@@ -754,6 +793,8 @@ function ShiftDetails({
               groups={explanationGroups}
               workersById={workersById}
               search={search}
+              guestIds={guestIds}
+              localIds={localIds}
             />
           )}
         </section>
@@ -791,7 +832,21 @@ function ShiftDetails({
                       : `הוסר/ה מ${event.fromLaneName ?? 'הנתיב'}`
                 return (
                   <li key={event.id} className="rounded-lg bg-card px-3 py-2 text-[13px]">
-                    <p className="font-semibold text-ink">{event.workerName} {action}</p>
+                    <p className="font-semibold text-ink">
+                      {resolvePersonName(
+                        event.workerId,
+                        workersById.get(event.workerId)?.fullName ??
+                          (event.workerName === event.workerId ? undefined : event.workerName),
+                        shift,
+                        guestCatalog,
+                      )}{' '}
+                      {guestIds.has(event.workerId) ? (
+                        <span className="ms-1 rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-bold text-accent">
+                          אורח
+                        </span>
+                      ) : null}{' '}
+                      {action}
+                    </p>
                     <p className="mt-0.5 text-ink-soft">
                       בתוקף: {event.effectiveAt ? formatOperationTime(event.effectiveAt) : 'לא צוין (ייתכן מתחילת המשמרת)'}
                       {' · '}נרשם: {formatOperationTime(event.recordedAt)}
@@ -1048,19 +1103,40 @@ export function HistoryPage() {
     }
   }, [range, customFrom, customTo])
 
-  const workersById = useMemo(
-    () => new Map(data.workers.map((w) => [w.id, w])),
-    [data.workers],
-  )
+  const guestCatalog = useGuestWorkers()
+  const workersById = useMemo(() => {
+    const map = new Map(data.workers.map((w) => [w.id, w]))
+    for (const guest of guestCatalog) {
+      if (!map.has(guest.id)) map.set(guest.id, guestWorkerAsWorker(guest))
+    }
+    for (const shift of data.history) {
+      for (const guest of shift.guestWorkers ?? []) {
+        if (!map.has(guest.id)) {
+          map.set(
+            guest.id,
+            guestWorkerAsWorker({
+              id: guest.id,
+              fullName: guest.fullName,
+              phone: '',
+              sourceModule: 'selectors',
+              certifications: [],
+            }),
+          )
+        }
+      }
+    }
+    return map
+  }, [data.workers, data.history, guestCatalog])
 
-  const matrix = useMemo(
-    () =>
-      buildHistoryMatrix(data.workers, data.lanes, data.history, {
-        fromDate,
-        toDate,
-      }),
-    [data.workers, data.lanes, data.history, fromDate, toDate],
-  )
+  const matrix = useMemo(() => {
+    const extras = [...workersById.values()]
+      .filter((worker) => !data.workers.some((local) => local.id === worker.id))
+      .map((worker) => ({ ...worker, isInspector: false, status: 'inactive' as const }))
+    return buildHistoryMatrix([...data.workers, ...extras], data.lanes, data.history, {
+      fromDate,
+      toDate,
+    })
+  }, [data.workers, data.lanes, data.history, fromDate, toDate, workersById])
 
   const matrixView = useMemo(() => {
     const columns = hideNights
@@ -1205,7 +1281,7 @@ export function HistoryPage() {
 
   const handleExportExcel = () => {
     downloadHistoryExcel(shiftsForExport, {
-      workers: data.workers,
+      workers: [...workersById.values()],
       lanes: data.lanes,
       shiftModels,
       fromDate,
@@ -1426,7 +1502,14 @@ export function HistoryPage() {
                           <td
                             className={`sticky start-0 z-20 border-b border-line px-3 py-2 font-semibold whitespace-nowrap text-ink ${rowBg}`}
                           >
-                            {row.fullName}
+                            <span className="inline-flex items-center gap-1.5">
+                              {row.fullName}
+                              {!data.workers.some((worker) => worker.id === row.workerId) ? (
+                                <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-bold text-accent">
+                                  אורח
+                                </span>
+                              ) : null}
+                            </span>
                           </td>
                           {matrixView.columns.map((col) => {
                             const cell = row.cells[col.key]
