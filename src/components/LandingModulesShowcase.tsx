@@ -121,11 +121,11 @@ export function LandingModulesShowcase() {
         <div className="max-w-[60ch]">
           <Badge tone="info">הדגמה חיה לכל המודולים</Badge>
           <h2 className="mt-4 font-display text-3xl font-extrabold tracking-[-0.02em] text-ink sm:text-4xl">
-            כל מחלקה מקבלת כלים ייעודיים — כולם מחוברים ללוח אחד
+            כל מחלקה משבצת עמדות לפי הכללים שלה
           </h2>
           <p className="mt-3 text-base leading-7 text-ink-soft">
-            לחצו על הכפתורים בכל כרטיס כדי להתנסות בזמן אמת ביכולות של סלקטורים, בודקים, אבטחה
-            ופורטל המנהלים.
+            לחצו על הכפתורים בכל כרטיס כדי לראות רוטציית עמדות, נוכחות בעמדה וכיסוי תחנות
+            אצל סלקטורים, בודקים ומאבטחים.
           </p>
         </div>
 

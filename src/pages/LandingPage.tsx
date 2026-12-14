@@ -2,25 +2,19 @@ import { useState } from 'react'
 import {
   ArrowLeft,
   BarChart3,
-  Bell,
-  Bus,
-  CalendarCheck2,
-  CalendarRange,
   Check,
   CheckCircle2,
   Clock,
-  Copy,
   FileSpreadsheet,
   Layers,
   Lock,
-  MessageSquare,
+  Map,
   Printer,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Users,
-  X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { BrandMark } from '../components/BrandMark'
@@ -35,146 +29,128 @@ const FEATURES = [
   {
     icon: Sparkles,
     category: 'algorithm' as const,
-    title: 'אלגוריתם שיבוץ אוטומטי חכם',
-    text: 'בונה סידור מאוזן תוך שמירה על שעות מנוחה דו-כיווניות, מכסת לילות רצופים, יום מנוחה שבועי (עד 6 ימים ברצף) ודרישות הסמכה.',
+    title: 'שיבוץ אוטומטי לעמדות',
+    text: 'ממלא כל נתיב לפי הסמכה, תקן וקושי, ומשאיר אפשרות לתקן ידנית על הלוח.',
   },
   {
-    icon: Clock,
+    icon: RotateCcw,
     category: 'algorithm' as const,
-    title: 'משמרות מיוחדות, חופפות והארכות',
-    text: 'תמיכה מובנית במשמרות חלקיות וארוכות — ממלא חוסרים אוטומטית באמצעות הארכות רצופות ומציג מצבת כוח אדם לפי שעה.',
-  },
-  {
-    icon: Layers,
-    category: 'operations' as const,
-    title: '4 מודולים במערכת אחת',
-    text: 'סלקטורים, בודקים, מאבטחים וסידור עבודה ארגוני — עם השאלת תקנים נקודתית בין מחלקות ומניעת חפיפות.',
-  },
-  {
-    icon: CalendarCheck2,
-    category: 'team' as const,
-    title: 'זמינות ואילוצים בלחיצה',
-    text: 'טבלה שבועית ירוק/אדום מהנייד לכל חבר צוות, כולל דדליין שבועי אוטומטי ומכסת חסימות מוגדרת מראש.',
-  },
-  {
-    icon: MessageSquare,
-    category: 'team' as const,
-    title: 'החלפת משמרות דו-שלבית + צ׳אט',
-    text: 'בחירה ישירה מתוך לוח המשמרות, אישור מחליף, אישור סידור העבודה, בקשות הצטרפות ביום חופש וצ׳אט מובנה.',
-  },
-  {
-    icon: Bus,
-    category: 'team' as const,
-    title: 'רשימת הסעות אוטומטית לפי ערים',
-    text: 'מקבץ משובצים לטבלאות לפי עיר וכתובת — מוכן להעתקה ל-WhatsApp, ייצוא CSV/PDF ושליחה במייל לחברת ההסעות.',
-  },
-  {
-    icon: BarChart3,
-    category: 'operations' as const,
-    title: 'נוכחות, דוחות ובקרה חיה',
-    text: 'אישור נוכחות יומי לכלל המחלקות, דוח היעדרויות וביטולים לפי משמרת ויום בשבוע, והיסטוריית חסימות חודשית.',
+    title: 'רוטציה הוגנת בין עמדות',
+    text: 'מעדיף מי שלא ישב לאחרונה באותו נתיב, ומאזן עומס בין משמרות בוקר, צהריים ולילה.',
   },
   {
     icon: ShieldCheck,
-    category: 'operations' as const,
-    title: 'ניהול מנהלים והרשאות מודולים',
-    text: 'פתיחת חשבונות מנהל ללא כרטיס עובד, הגדרת גישה מדויקת לכל מודול, ויומן פעולות מלא לכל שינוי בסידור.',
+    category: 'algorithm' as const,
+    title: 'הסמכות ותקן לכל עמדה',
+    text: 'לעמדה נכנס רק מי שעומד בדרישות שלה, ובלי לחרוג ממספר האנשים שהנתיב צריך.',
   },
   {
     icon: SlidersHorizontal,
-    category: 'algorithm' as const,
-    title: 'עריכת שעות פרטנית לכל שיבוץ',
-    text: 'צריך להתחיל שעה מוקדם יותר או להאריך משמרת נקודתית? משנים שעות ישירות על השיבוץ בלי לשבור את מודל המשמרות.',
-  },
-  {
-    icon: CalendarRange,
-    category: 'team' as const,
-    title: 'ניהול חופשות וטווחי היעדרות',
-    text: 'הגשת בקשות חופשה לפי טווח תאריכים מהנייד, אישור מנהלים וסימון אוטומטי שמונע שיבוץ בימי חופש.',
-  },
-  {
-    icon: Printer,
     category: 'operations' as const,
-    title: 'הדפסה לתלייה + תזכורות אוטומטיות',
-    text: 'תצוגת הדפסה נקייה לתלייה בחמ״ל או במשרד, יחד עם התראה אוטומטית שנשלחת שעתיים לפני תחילת כל משמרת.',
+    title: 'שיבוץ ידני על לוח המשמרת',
+    text: 'אפשר להזיז אדם בין עמדות, לנעול נתיב ולפתוח אותו מחדש בלי לאבד את שאר השיבוץ.',
   },
   {
     icon: FileSpreadsheet,
     category: 'algorithm' as const,
-    title: 'סנכרון ענן ללא התנגשויות שמירה',
-    text: 'מספר מנהלים יכולים לעבוד במקביל על הסידור — המערכת שומרת על עקביות מלאה ומונעת דריסת נתונים.',
+    title: 'הסבר לכל שיבוץ',
+    text: 'לכל אדם מופיע למה הוא שובץ לעמדה: מי ישב שם לאחרונה, כמה זמן עבר, ומה העומס מול המועמד הבא.',
+  },
+  {
+    icon: Layers,
+    category: 'operations' as const,
+    title: 'סבבים והחלפת עמדות',
+    text: 'במשמרת עם סבבים העמדות מתחלפות לאורך היום, בלי להשאיר את אותו אדם באותו נתיב שני סבבים ברצף.',
+  },
+  {
+    icon: Clock,
+    category: 'operations' as const,
+    title: 'חלונות שעות על השיבוץ',
+    text: 'אפשר להתחיל מוקדם, לסיים מוקדם או להאריך עמדה נקודתית, והלוח נשאר לפי השעות האמיתיות.',
+  },
+  {
+    icon: Map,
+    category: 'operations' as const,
+    title: 'מפת עמדות חיה',
+    text: 'רואים מי יושב בכל עמדה עכשיו, אילו נתיבים פתוחים, ומה השתנה באמצע המשמרת.',
+  },
+  {
+    icon: Users,
+    category: 'team' as const,
+    title: 'נוכחות לפני השיבוץ',
+    text: 'רק מי שסומן כנוכח נכנס לשיבוץ העמדות, כך שהלוח משקף את הצוות שנמצא במשמרת.',
+  },
+  {
+    icon: BarChart3,
+    category: 'operations' as const,
+    title: 'היסטוריה ומעקב נתיבים',
+    text: 'כל שיבוץ שמור נשאר זמין לפתיחה, להשוואה ולבדיקת העומס שכל אדם צבר בעמדות.',
+  },
+  {
+    icon: Printer,
+    category: 'team' as const,
+    title: 'הדפסה של לוח העמדות',
+    text: 'אפשר להדפיס את השיבוץ לתלייה, עם העמדות והאנשים ששובצו לכל אחת מהן.',
+  },
+  {
+    icon: Layers,
+    category: 'team' as const,
+    title: 'סלקטורים, בודקים ומאבטחים',
+    text: 'שיבוץ העמדות עובד לכל מחלקה לפי הכללים שלה. סידור העבודה נשאר מודול נפרד לצד השיבוץ.',
   },
 ] as const
 
 const CATEGORY_TABS: { id: FeatureCategory; label: string }[] = [
   { id: 'all', label: 'כל היכולות (12)' },
   { id: 'algorithm', label: 'שיבוץ ואלגוריתם' },
-  { id: 'operations', label: 'תפעול ובקרה' },
-  { id: 'team', label: 'צוות והסעות' },
+  { id: 'operations', label: 'לוח ותפעול' },
+  { id: 'team', label: 'צוות ועמדות' },
 ]
 
 const STEPS = [
   {
     num: '01',
-    title: 'מגדירים מחלקות, משמרות ותקנים',
-    text: 'בוחרים את המודולים הפעילים בארגון, מגדירים משמרות רגילות ומיוחדות וקובעים כמה תקנים והסמכות נדרשים לכל משבצת.',
-    highlight: 'תמיכה במשמרות רגילות, מיוחדות, חופפות והארכות שעות פרטניות.',
+    title: 'מגדירים עמדות, תקנים והסמכות',
+    text: 'קובעים אילו נתיבים פעילים, כמה אנשים צריך בכל עמדה, ואילו הסמכות נדרשות כדי לשבת בה.',
+    highlight: 'עמדות קשות, בינוניות וקלות, כולל עמדת מנהל השער.',
   },
   {
     num: '02',
-    title: 'הצוות מסמן זמינות מהנייד',
-    text: 'כל חבר צוות נכנס לפורטל האישי, מסמן זמינות שבועית בלחיצה, מגיש חופשות ובקשות החלפה עד הדדליין שהגדרתם.',
-    highlight: 'דדליין שבועי אוטומטי, מכסת חסימות מבוקרת ותזכורות חכמות.',
+    title: 'מסמנים מי נוכח במשמרת',
+    text: 'בוחרים את הצוות שנמצא היום, ואת מי שמתחיל או מסיים בשעה אחרת משאר המשמרת.',
+    highlight: 'רק הנוכחים נכנסים לשיבוץ העמדות.',
   },
   {
     num: '03',
-    title: 'מריצים אלגוריתם ומפרסמים בלחיצה',
-    text: 'המערכת בונה סידור אופטימלי, מטפלת בחוסרים עם משמרות חופפות, מדפיסה לתלייה ושולחת תזכורת אוטומטית שעתיים לפני משמרת.',
-    highlight: 'פרסום מיידי ללוח, רשימת הסעות אוטומטית ודוח כיסוי בזמן אמת.',
+    title: 'משבצים לעמדות ומפרסמים את הלוח',
+    text: 'המערכת משבצת אוטומטית לפי רוטציה והוגנות, ואפשר לתקן ידנית, להסביר כל בחירה ולשמור את המשמרת.',
+    highlight: 'לוח עמדות מוכן להדפסה, להיסטוריה ולמעקב חי.',
   },
 ] as const
 
-const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳'] as const
-const SHIFTS = ['בוקר', 'צהריים', 'לילה'] as const
-
-const SHUTTLE_ROUTES = [
-  { city: 'תל אביב', time: '06:15', count: 6, stations: 'סלקטור #01–#04 · בקר #02 · מאבטח #03' },
-  { city: 'חיפה', time: '06:00', count: 4, stations: 'סלקטור #07–#08 · בקר #05 · מאבטח #06' },
-  { city: 'ירושלים', time: '05:50', count: 3, stations: 'סלקטור #11 · בקר #09 · מאבטח #10' },
+const BOARD_LANES = [
+  { name: 'מנהל שער', intensity: 'בינוני', person: 'שי', filled: true },
+  { name: 'נתיב 9-10', intensity: 'קשה', person: 'רונית', filled: true },
+  { name: 'נתיב 11-12', intensity: 'קשה', person: 'עדי', filled: false },
+  { name: 'נתיב 13-14', intensity: 'קל', person: 'עדן', filled: true },
+  { name: 'מכס', intensity: 'קל', person: 'ליטבק', filled: true },
 ] as const
 
-type DemoTab = 'roster' | 'availability' | 'shuttles'
+const ROTATION_ROWS = [
+  { lane: 'נתיב 9-10', last: 'רונית', next: 'עדי', gap: 'לפני 6 ימים' },
+  { lane: 'נתיב 11-12', last: 'שיר', next: 'רונית', gap: 'לפני 4 ימים' },
+  { lane: 'נתיב 13-14', last: 'עדן', next: 'ליטבק', gap: 'לפני 8 ימים' },
+] as const
+
+type DemoTab = 'board' | 'rotation' | 'explain'
 
 export function LandingPage() {
-  const [demoTab, setDemoTab] = useState<DemoTab>('roster')
+  const [demoTab, setDemoTab] = useState<DemoTab>('board')
   const [autoFilled, setAutoFilled] = useState(false)
-  const [blockedSlots, setBlockedSlots] = useState<Record<string, boolean>>({
-    '0-2': true,
-    '3-1': true,
-  })
-  const [selectedCity, setSelectedCity] = useState<string>('הכל')
-  const [copiedShuttle, setCopiedShuttle] = useState(false)
+  const [rotationStep, setRotationStep] = useState(0)
   const [featureCat, setFeatureCat] = useState<FeatureCategory>('all')
   const [showAllFeatures, setShowAllFeatures] = useState(false)
   const [activeStep, setActiveStep] = useState<number>(0)
-
-  const blockedCount = Object.values(blockedSlots).filter(Boolean).length
-
-  function toggleSlot(dayIdx: number, shiftIdx: number) {
-    const key = `${dayIdx}-${shiftIdx}`
-    setBlockedSlots((prev) => {
-      const nextVal = !prev[key]
-      if (nextVal && Object.values(prev).filter(Boolean).length >= 3) {
-        return prev
-      }
-      return { ...prev, [key]: nextVal }
-    })
-  }
-
-  function handleCopyShuttle() {
-    setCopiedShuttle(true)
-    window.setTimeout(() => setCopiedShuttle(false), 2000)
-  }
 
   const filteredFeatures =
     featureCat === 'all'
@@ -185,14 +161,10 @@ export function LandingPage() {
       ? filteredFeatures
       : filteredFeatures.slice(0, 6)
 
-  const filteredShuttles =
-    selectedCity === 'הכל'
-      ? SHUTTLE_ROUTES
-      : SHUTTLE_ROUTES.filter((r) => r.city === selectedCity)
+  const filledCount = BOARD_LANES.filter((lane) => lane.filled || autoFilled).length
 
   return (
     <div className="flex min-h-dvh flex-col bg-bg text-text">
-      {/* Full-bleed sticky header */}
       <header className="sticky top-0 z-40 w-full border-b border-line/70 bg-bg/90 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-4">
           <Link to="/" className="flex items-center gap-2.5">
@@ -202,7 +174,7 @@ export function LandingPage() {
                 שיבוצון
               </span>
               <span className="block text-[11px] text-ink-soft">
-                סידור עבודה ושיבוץ עמדות
+                שיבוץ עמדות לצוותי שטח
               </span>
             </div>
           </Link>
@@ -242,7 +214,6 @@ export function LandingPage() {
       </header>
 
       <main className="flex-1">
-        {/* Hero Section */}
         <section className="relative overflow-hidden border-b border-line/60">
           <div
             aria-hidden
@@ -252,16 +223,16 @@ export function LandingPage() {
             <div className="lg:col-span-6">
               <div className="inline-flex items-center gap-2 rounded-full border border-accent/25 bg-accent/10 px-3.5 py-1.5 text-sm font-semibold text-accent">
                 <Sparkles className="size-4" aria-hidden />
-                מערכת סידור העבודה החכמה לצוותי שטח ואבטחה
+                מערכת שיבוץ העמדות לסלקטורים, בודקים ומאבטחים
               </div>
 
               <h1 className="mt-6 font-display text-[2.15rem] font-extrabold leading-[1.18] tracking-[-0.025em] text-ink sm:text-5xl lg:text-[3.35rem]">
-                סידור עבודה שלם, מאוזן וללא חפיפות —{' '}
+                שיבוץ עמדות הוגן, לפי הסמכה ורוטציה —{' '}
                 <span className="text-accent">בלחיצת כפתור אחת.</span>
               </h1>
 
               <p className="mt-5 max-w-[46ch] text-base leading-8 text-ink-soft sm:text-lg">
-                שיבוץ אוטומטי, זמינות מהנייד, החלפות משמרת ונוכחות חיה — בלוח אחד שמתאים לצוותים גדולים ולכמה מחלקות.
+                מי יושב בכל נתיב נקבע לפי תקן, הסמכה ומי שהיה רחוק מהעמדה. אפשר לשבץ אוטומטית, לתקן על הלוח, ולראות הסבר לכל בחירה.
               </p>
 
               <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -274,7 +245,7 @@ export function LandingPage() {
                 </Link>
               </div>
               <p className="mt-3 text-sm text-ink-soft">
-                ההרשמה לוקחת דקה, ואפשר להתנסות בלוח כאן לפני שנכנסים.
+                ההרשמה לוקחת דקה, ואפשר להתנסות בלוח העמדות כאן לפני שנכנסים.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-ink-soft">
@@ -293,17 +264,15 @@ export function LandingPage() {
               </div>
             </div>
 
-            {/* Interactive Live Product Simulator */}
             <div id="preview" className="scroll-mt-24 lg:col-span-6">
               <div className="ui-card overflow-hidden p-0 shadow-lg">
-                {/* Simulator mode switcher */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 bg-surface px-4 py-3.5">
                   <div className="flex items-center gap-1 rounded-xl bg-card p-1 ring-1 ring-line">
                     {(
                       [
-                        { id: 'roster', label: 'לוח סידור חי' },
-                        { id: 'availability', label: 'זמינות מהנייד' },
-                        { id: 'shuttles', label: 'הסעות' },
+                        { id: 'board', label: 'לוח עמדות' },
+                        { id: 'rotation', label: 'רוטציה' },
+                        { id: 'explain', label: 'הסבר שיבוץ' },
                       ] as const
                     ).map((t) => (
                       <button
@@ -320,23 +289,20 @@ export function LandingPage() {
                       </button>
                     ))}
                   </div>
-                  <Badge tone="ok">
-                    הדגמה פעילה
-                  </Badge>
+                  <Badge tone="ok">הדגמה פעילה</Badge>
                 </div>
 
-                {/* Tab 1: Interactive Auto-Schedule Roster */}
-                {demoTab === 'roster' ? (
+                {demoTab === 'board' ? (
                   <div className="space-y-4 p-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <p className="text-sm font-bold text-ink">
-                          משמרת א׳–ג׳ · מחלקת סלקטורים ובקרה
+                          משמרת צהריים · שיבוץ עמדות
                         </p>
                         <p className="mt-0.5 text-sm text-ink-soft">
                           {autoFilled
-                            ? 'האלגוריתם מילא את החוסרים ושמר על שעות מנוחה'
-                            : 'לחץ על הכפתור כדי להריץ שיבוץ אוטומטי על 2 חוסרים'}
+                            ? 'העמדה הריקה מולאה לפי רוטציה, בלי להחזיר את מי שישב שם לאחרונה'
+                            : 'לחצו כדי לשבץ אוטומטית את העמדה שעדיין ריקה'}
                         </p>
                       </div>
                       <button
@@ -354,103 +320,57 @@ export function LandingPage() {
                         ) : (
                           <>
                             <Sparkles className="size-3.5" aria-hidden />
-                            הרץ שיבוץ אוטומטי
+                            שיבוץ אוטומטי
                           </>
                         )}
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2.5 text-sm">
-                      <div className="rounded-xl border border-line bg-surface p-3">
-                        <div className="mb-2 flex flex-col gap-0.5">
-                          <span className="font-bold text-ink">בוקר</span>
-                          <span className="tabular-nums text-[11px] text-ink-soft">07:00–15:00</span>
-                        </div>
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between rounded-lg bg-card px-2 py-1.5 ring-1 ring-line">
-                            <span className="font-medium text-ink">סלקטור #01</span>
-                            <span className="size-1.5 rounded-full bg-ok" />
-                          </div>
-                          <div className="flex items-center justify-between rounded-lg bg-card px-2 py-1.5 ring-1 ring-line">
-                            <span className="font-medium text-ink">בקר #02</span>
-                            <span className="size-1.5 rounded-full bg-ok" />
-                          </div>
-                          {autoFilled ? (
-                            <div className="flex items-center justify-between rounded-lg bg-ok/10 px-2 py-1.5 ring-1 ring-ok/35 transition">
-                              <span className="font-semibold text-ok">סלקטור #05</span>
-                              <Check className="size-3 text-ok" aria-hidden />
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-between rounded-lg border border-dashed border-danger/50 bg-danger/5 px-2 py-1.5 text-danger">
-                              <span className="font-semibold">חוסר (1)</span>
-                              <span className="text-[11px]">פנוי</span>
-                            </div>
-                          )}
-                        </div>
+                    <div className="overflow-hidden rounded-xl border border-line">
+                      <div className="grid grid-cols-[1.2fr_0.7fr_1fr] bg-surface px-3 py-2 text-xs font-semibold text-ink-soft">
+                        <span>עמדה</span>
+                        <span>עצימות</span>
+                        <span>משובץ</span>
                       </div>
-
-                      <div className="rounded-xl border border-line bg-surface p-3">
-                        <div className="mb-2 flex flex-col gap-0.5">
-                          <span className="font-bold text-ink">צהריים</span>
-                          <span className="tabular-nums text-[11px] text-ink-soft">15:00–23:00</span>
-                        </div>
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between rounded-lg bg-card px-2 py-1.5 ring-1 ring-line">
-                            <span className="font-medium text-ink">סלקטור #03</span>
-                            <span className="size-1.5 rounded-full bg-ok" />
+                      {BOARD_LANES.map((lane) => {
+                        const filled = lane.filled || autoFilled
+                        return (
+                          <div
+                            key={lane.name}
+                            className="grid grid-cols-[1.2fr_0.7fr_1fr] items-center border-t border-line px-3 py-2.5 text-sm"
+                          >
+                            <span className="font-semibold text-ink">{lane.name}</span>
+                            <span className="text-ink-soft">{lane.intensity}</span>
+                            {filled ? (
+                              <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                                {lane.person}
+                                {!lane.filled ? (
+                                  <Check className="size-3.5 text-ok" aria-hidden />
+                                ) : null}
+                              </span>
+                            ) : (
+                              <span className="font-semibold text-danger">עמדה ריקה</span>
+                            )}
                           </div>
-                          <div className="flex items-center justify-between rounded-lg bg-card px-2 py-1.5 ring-1 ring-line">
-                            <span className="font-medium text-ink">מאבטח #04</span>
-                            <span className="size-1.5 rounded-full bg-ok" />
-                          </div>
-                          <div className="flex items-center justify-between rounded-lg bg-card px-2 py-1.5 ring-1 ring-line">
-                            <span className="font-medium text-ink">ראש משמרת</span>
-                            <span className="size-1.5 rounded-full bg-ok" />
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="rounded-xl border border-accent/35 bg-accent/5 p-3">
-                        <div className="mb-2 flex flex-col gap-0.5">
-                          <span className="font-bold text-accent">מיוחדת ★</span>
-                          <span className="tabular-nums text-[11px] text-accent">11:00–19:00</span>
-                        </div>
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between rounded-lg bg-card px-2 py-1.5 ring-1 ring-accent/25">
-                            <span className="font-medium text-ink">בקר #06</span>
-                            <span className="text-[11px] font-semibold text-accent">חופפת</span>
-                          </div>
-                          {autoFilled ? (
-                            <div className="flex items-center justify-between rounded-lg bg-accent/15 px-2 py-1.5 ring-1 ring-accent/40 transition">
-                              <span className="font-semibold text-accent">הארכה #01</span>
-                              <span className="text-[11px] font-bold text-accent">+4ש׳</span>
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-between rounded-lg border border-dashed border-accent/50 bg-card px-2 py-1.5 text-accent">
-                              <span className="font-semibold">חוסר שיא</span>
-                              <span className="text-[11px]">ממתין</span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
+                        )
+                      })}
                     </div>
 
-                    {/* Live Coverage meter */}
                     <div className="rounded-xl border border-line bg-surface p-3.5">
                       <div className="flex items-center justify-between text-sm">
-                        <span className="font-semibold text-ink">כיסוי שבועי אוטומטי</span>
+                        <span className="font-semibold text-ink">עמדות מאוישות</span>
                         <span
                           className={`tabular-nums font-bold ${
                             autoFilled ? 'text-ok' : 'text-accent'
                           }`}
                         >
-                          {autoFilled ? '100% (8/8 משבצות)' : '75% (6/8 משבצות)'}
+                          {filledCount}/{BOARD_LANES.length}
                         </span>
                       </div>
                       <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2">
                         <div
                           className={`h-full rounded-full transition-all duration-500 ${
-                            autoFilled ? 'w-full bg-ok' : 'w-[75%] bg-accent'
+                            autoFilled ? 'w-full bg-ok' : 'w-4/5 bg-accent'
                           }`}
                         />
                       </div>
@@ -458,152 +378,79 @@ export function LandingPage() {
                   </div>
                 ) : null}
 
-                {/* Tab 2: Interactive Availability Grid */}
-                {demoTab === 'availability' ? (
-                  <div className="space-y-4 p-5">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-bold text-ink">
-                          טבלת זמינות שבועית — לחץ על משבצת לשינוי
-                        </p>
-                        <p className="mt-0.5 text-sm text-ink-soft">
-                          ירוק = זמין לשיבוץ · אדום = חסימה (מכסה: עד 3 בשבוע)
-                        </p>
-                      </div>
-                      <Badge tone={blockedCount >= 3 ? 'warn' : 'ok'}>
-                        {blockedCount}/3 חסימות
-                      </Badge>
-                    </div>
-
-                    <div className="overflow-x-auto">
-                      <table className="w-full border-separate border-spacing-1.5 text-center text-xs">
-                        <thead>
-                          <tr>
-                            <th className="py-1 text-right text-[11px] font-semibold text-ink-soft">
-                              משמרת
-                            </th>
-                            {DAYS.map((d) => (
-                              <th key={d} className="py-1 font-bold text-ink">
-                                יום {d}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {SHIFTS.map((shift, sIdx) => (
-                            <tr key={shift}>
-                              <td className="py-1 text-right font-semibold text-ink-soft">
-                                {shift}
-                              </td>
-                              {DAYS.map((d, dIdx) => {
-                                const isBlocked = !!blockedSlots[`${dIdx}-${sIdx}`]
-                                return (
-                                  <td key={d}>
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleSlot(dIdx, sIdx)}
-                                      className={`flex w-full items-center justify-center gap-1 rounded-lg px-2 py-2 text-[11px] font-bold transition ${
-                                        isBlocked
-                                          ? 'bg-danger/15 text-danger ring-1 ring-danger/35'
-                                          : 'bg-ok/15 text-ok ring-1 ring-ok/30 hover:bg-ok/25'
-                                      }`}
-                                    >
-                                      {isBlocked ? (
-                                        <>
-                                          <X className="size-3" aria-hidden />
-                                          חסום
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Check className="size-3" aria-hidden />
-                                          זמין
-                                        </>
-                                      )}
-                                    </button>
-                                  </td>
-                                )
-                              })}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                ) : null}
-
-                {/* Tab 3: Interactive Shuttles by City */}
-                {demoTab === 'shuttles' ? (
+                {demoTab === 'rotation' ? (
                   <div className="space-y-4 p-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {['הכל', 'תל אביב', 'חיפה', 'ירושלים'].map((city) => (
-                          <button
-                            key={city}
-                            type="button"
-                            onClick={() => setSelectedCity(city)}
-                            className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${
-                              selectedCity === city
-                                ? 'bg-accent text-white'
-                                : 'bg-surface-2 text-ink-soft hover:text-ink'
-                            }`}
-                          >
-                            {city}
-                          </button>
-                        ))}
+                      <div>
+                        <p className="text-sm font-bold text-ink">רוטציה בין עמדות</p>
+                        <p className="mt-0.5 text-sm text-ink-soft">
+                          המועמד הבא הוא מי שהיה רחוק יותר מהנתיב
+                        </p>
                       </div>
                       <button
                         type="button"
-                        onClick={handleCopyShuttle}
-                        className="ui-btn ui-btn-sm ui-btn-ghost"
+                        onClick={() => setRotationStep((step) => step + 1)}
+                        className="ui-btn ui-btn-sm ui-btn-primary"
                       >
-                        {copiedShuttle ? (
-                          <>
-                            <Check className="size-3.5 text-ok" aria-hidden />
-                            הועתק ל-WhatsApp
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="size-3.5" aria-hidden />
-                            העתק רשימה
-                          </>
-                        )}
+                        <RotateCcw className="size-3.5" aria-hidden />
+                        סבב הבא
                       </button>
                     </div>
-
                     <div className="space-y-2">
-                      {filteredShuttles.map((route) => (
-                        <div
-                          key={route.city}
-                          className="flex items-center justify-between gap-3 rounded-xl border border-line/70 bg-surface-2/40 px-3 py-2.5"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <Bus className="size-3.5 text-accent" aria-hidden />
-                              <span className="text-xs font-bold text-ink">{route.city}</span>
-                              <span className="tabular-nums text-[11px] text-ink-soft">
-                                איסוף {route.time}
-                              </span>
+                      {ROTATION_ROWS.map((row, index) => {
+                        const rotated = (index + rotationStep) % ROTATION_ROWS.length
+                        const current = ROTATION_ROWS[rotated]
+                        return (
+                          <div
+                            key={row.lane}
+                            className="rounded-xl border border-line bg-surface px-3.5 py-3"
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="text-sm font-bold text-ink">{row.lane}</span>
+                              <span className="text-xs text-ink-soft">{current.gap}</span>
                             </div>
-                            <p className="mt-1 truncate text-[11px] text-ink-soft">
-                              {route.stations}
+                            <p className="mt-1 text-sm text-ink-soft">
+                              ישב לאחרונה: {current.last} · הבא בתור: {current.next}
                             </p>
                           </div>
-                          <Badge tone="neutral">{route.count} נוסעים</Badge>
-                        </div>
-                      ))}
+                        )
+                      })}
                     </div>
                   </div>
                 ) : null}
 
-                {/* Bottom live bar */}
+                {demoTab === 'explain' ? (
+                  <div className="space-y-3 p-5">
+                    <div>
+                      <p className="text-sm font-bold text-ink">למה עדי שובצה לנתיב 11-12</p>
+                      <p className="mt-0.5 text-sm text-ink-soft">
+                        ההסבר נשמר עם השיבוץ ואפשר לפתוח אותו שוב מהלוח
+                      </p>
+                    </div>
+                    {[
+                      'יש לה את ההסמכות שהנתיב דורש, והתקן של העמדה עדיין לא מלא.',
+                      'שיר ישבה בנתיב הזה לאחרונה, ולכן עדי קיבלה עדיפות.',
+                      'העומס שלה במשמרות האחרונות נמוך יותר משל המועמד הבא.',
+                    ].map((reason) => (
+                      <div
+                        key={reason}
+                        className="flex items-start gap-2 rounded-xl border border-line bg-surface px-3.5 py-3 text-sm leading-6 text-ink"
+                      >
+                        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden />
+                        <span>{reason}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 bg-surface px-5 py-3 text-xs text-ink-soft">
                   <span className="inline-flex items-center gap-1.5">
-                    <Bell className="size-3 text-accent" aria-hidden />
-                    תזכורת אוטומטית שעתיים לפני כל משמרת
+                    <ShieldCheck className="size-3 text-accent" aria-hidden />
+                    הסמכה ותקן נשמרים בכל שיבוץ
                   </span>
                   <span className="inline-flex items-center gap-1 font-medium text-ink">
                     <Users className="size-3 text-accent" aria-hidden />
-                    סנכרון חי בין כל המודולים
+                    שיבוץ ידני נשאר זמין על הלוח
                   </span>
                 </div>
               </div>
@@ -611,20 +458,19 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* Key numbers / trust strip */}
         <section className="border-b border-line/60 bg-card">
           <div className="mx-auto grid w-full max-w-[1200px] grid-cols-2 gap-6 px-4 py-10 sm:px-6 md:grid-cols-4 md:gap-8 md:py-12">
             <div className="text-center">
-              <p className="font-display text-3xl font-extrabold tabular-nums text-ink">4</p>
-              <p className="mt-1.5 text-sm text-ink-soft">מודולים תפעוליים במערכת אחת</p>
+              <p className="font-display text-3xl font-extrabold tabular-nums text-ink">3</p>
+              <p className="mt-1.5 text-sm text-ink-soft">מחלקות לשיבוץ עמדות</p>
             </div>
             <div className="text-center">
-              <p className="font-display text-3xl font-extrabold tabular-nums text-ink">8 ש׳</p>
-              <p className="mt-1.5 text-sm text-ink-soft">אכיפת מנוחה דו-כיוונית אוטומטית</p>
+              <p className="font-display text-3xl font-extrabold tabular-nums text-ink">28</p>
+              <p className="mt-1.5 text-sm text-ink-soft">ימי רוטציה שנבדקים לפני שיבוץ</p>
             </div>
             <div className="text-center">
-              <p className="font-display text-3xl font-extrabold tabular-nums text-ink">0</p>
-              <p className="mt-1.5 text-sm text-ink-soft">חפיפות בין משמרות ומחלקות</p>
+              <p className="font-display text-3xl font-extrabold tabular-nums text-ink">14</p>
+              <p className="mt-1.5 text-sm text-ink-soft">ימי עומס ומנוחה לכל אדם</p>
             </div>
             <div className="text-center">
               <p className="font-display text-3xl font-extrabold tabular-nums text-ink">100%</p>
@@ -633,22 +479,19 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* Interactive Modules Playground */}
         <LandingModulesShowcase />
 
-        {/* Before vs After Comparison */}
         <LandingComparison />
 
-        {/* Interactive Features Grid */}
         <section id="features" className="mx-auto w-full max-w-[1200px] scroll-mt-24 px-4 py-20 sm:px-6 lg:py-28">
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-[58ch]">
               <Badge tone="info">יכולות המערכת</Badge>
               <h2 className="mt-4 font-display text-3xl font-extrabold tracking-[-0.02em] text-ink sm:text-4xl">
-                כל מה שצריך כדי לנהל משמרות בראש שקט
+                כל מה שצריך כדי לשבץ עמדות בראש שקט
               </h2>
               <p className="mt-3 text-base leading-relaxed text-ink-soft">
-                סנן לפי תחום כדי לראות איך שיבוצון פותרת את האתגרים היומיומיים של ניהול צוותים.
+                סננו לפי תחום כדי לראות איך שיבוצון בונה לוח עמדות הוגן וברור.
               </p>
             </div>
 
@@ -705,13 +548,12 @@ export function LandingPage() {
           ) : null}
         </section>
 
-        {/* Interactive How it works */}
         <section id="how" className="scroll-mt-24 border-y border-line/60 bg-bg">
           <div className="mx-auto w-full max-w-[1200px] px-4 py-20 sm:px-6 lg:py-28">
             <div className="max-w-[54ch]">
               <Badge tone="neutral">איך זה עובד</Badge>
               <h2 className="mt-4 font-display text-3xl font-extrabold tracking-[-0.02em] text-ink sm:text-4xl">
-                שלושה שלבים מהגדרה ועד סידור מפורסם
+                שלושה שלבים עד לוח עמדות מוכן
               </h2>
             </div>
 
@@ -754,12 +596,11 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* Bottom CTA */}
         <section className="mx-auto w-full max-w-[1200px] px-4 py-20 sm:px-6 lg:py-28">
           <div className="ui-card flex flex-col items-start justify-between gap-8 border-accent/30 bg-accent/[0.06] p-8 sm:flex-row sm:items-center sm:p-12">
             <div className="max-w-[52ch]">
               <h2 className="font-display text-3xl font-extrabold tracking-[-0.02em] text-ink sm:text-4xl">
-                מוכנים לעבור לסידור עבודה שעובד בשבילכם?
+                מוכנים לשבץ עמדות בלי לבנות את הלוח ידנית?
               </h2>
               <p className="mt-3 text-base leading-7 text-ink-soft">
                 פתחו חשבון לארגון תוך דקה, או התחברו לחשבון הקיים שלכם כדי להמשיך לעבוד.
@@ -778,13 +619,12 @@ export function LandingPage() {
         </section>
       </main>
 
-      {/* Compact footer */}
       <footer className="border-t border-line/70 bg-bg">
         <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-ink-soft sm:px-6">
           <div className="flex items-center gap-2">
             <BrandMark className="size-6" />
             <span className="font-semibold text-ink">שיבוצון</span>
-            <span>· מערכת סידור עבודה ושיבוץ עמדות</span>
+            <span>· מערכת שיבוץ עמדות</span>
           </div>
           <div className="flex items-center gap-4">
             <Link to="/privacy" className="inline-flex items-center gap-1 transition hover:text-ink">
