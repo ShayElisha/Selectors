@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Lock } from 'lucide-react'
 import { Ltr } from './ui'
 import { formatSignOffStamp, namesMatchForSignOff } from '../lib/shiftSignOff'
@@ -63,8 +64,8 @@ export function ShiftSignOffDialog({
     return () => document.removeEventListener('keydown', onKey)
   }, [busy, onClose])
 
-  return (
-    <div className="fixed inset-0 z-[200] flex items-end justify-center bg-ink/40 p-3 sm:items-center sm:p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-ink/40 p-4">
       <div
         role="dialog"
         aria-modal="true"
@@ -181,6 +182,7 @@ export function ShiftSignOffDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

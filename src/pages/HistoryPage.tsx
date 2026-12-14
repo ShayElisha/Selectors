@@ -143,7 +143,7 @@ function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-end justify-center bg-ink/40 p-3 sm:items-center sm:p-4 no-print"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/40 p-3 sm:items-center sm:p-4 no-print"
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCancel()
@@ -245,7 +245,7 @@ function ShiftVersionsDialog({
   return (
     <>
       <div
-        className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 p-3 sm:items-center sm:p-4 no-print"
+        className="fixed inset-0 z-[90] flex items-center justify-center bg-ink/40 p-3 sm:items-center sm:p-4 no-print"
         role="presentation"
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) onClose()

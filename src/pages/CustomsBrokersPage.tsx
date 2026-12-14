@@ -91,7 +91,7 @@ function ConfirmDialog({
   if (!open) return null
   return createPortal(
     <div
-      className="fixed inset-0 z-[300] flex items-end justify-center bg-ink/40 p-3 sm:items-center"
+      className="fixed inset-0 z-[300] flex items-center justify-center bg-ink/40 p-3 sm:items-center"
       role="presentation"
       onClick={onCancel}
     >
@@ -156,7 +156,7 @@ function BrokerFormModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[300] flex items-end justify-center bg-ink/40 p-3 sm:items-center"
+      className="fixed inset-0 z-[300] flex items-center justify-center bg-ink/40 p-3 sm:items-center"
       role="presentation"
       onClick={onClose}
     >
@@ -242,7 +242,7 @@ function ContactFormModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[300] flex items-end justify-center bg-ink/40 p-3 sm:items-center"
+      className="fixed inset-0 z-[300] flex items-center justify-center bg-ink/40 p-3 sm:items-center"
       role="presentation"
       onClick={onClose}
     >

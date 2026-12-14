@@ -407,6 +407,15 @@ textarea {
   }
 }
 
+/* iOS Safari zooms the page when a focused control is smaller than 16px. */
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 .ui-btn {
   display: inline-flex;
   align-items: center;
@@ -653,14 +662,13 @@ summary:focus-visible {
   animation: ui-page-in 120ms var(--ease) both;
 }
 
+/* Opacity only: a leftover transform would make position:fixed relative to the page. */
 @keyframes ui-page-in {
   from {
     opacity: 0;
-    transform: translateY(3px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -919,11 +927,9 @@ summary:focus-visible {
 @keyframes board-lane-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 

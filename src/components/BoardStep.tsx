@@ -1187,7 +1187,7 @@ export function BoardStep({
   }
 
   return (
-    <section className="board-print-root space-y-4 touch-pan-y sm:space-y-5">
+    <section className="board-print-root space-y-4 touch-pan-y pb-24 sm:space-y-5 lg:pb-20">
       <div className="sticky top-0 z-30 -mx-1 flex flex-wrap items-center gap-2 border-b border-line/70 bg-bg/95 px-1 py-2 backdrop-blur-md no-print sm:px-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
           <span className="rounded-full bg-brand px-2.5 py-1 text-[12px] font-bold text-white">
@@ -2328,7 +2328,8 @@ export function BoardStep({
         onUndo={undoShiftDrop}
       />
 
-      <div className="fixed inset-x-3 bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-[760px] items-center gap-2 rounded-2xl border border-line/80 bg-card/90 p-2.5 shadow-[var(--shadow-lg)] backdrop-blur-xl no-print sm:inset-x-4 lg:bottom-4">
+      {createPortal(
+      <div className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[45] mx-auto flex max-w-[760px] items-center gap-2 rounded-2xl border border-line/80 bg-card/90 p-2.5 shadow-[var(--shadow-lg)] backdrop-blur-xl no-print sm:inset-x-4 lg:bottom-4">
         <div
           className={`flex shrink-0 items-center gap-1.5 ${
             isSaved ? 'text-ok' : 'text-warn'
@@ -2417,7 +2418,9 @@ export function BoardStep({
             </button>
           </>
         )}
-      </div>
+      </div>,
+      document.body,
+      )}
 
       {pendingAssignment
         ? (() => {
@@ -2428,7 +2431,7 @@ export function BoardStep({
               (item) => item.id === pendingAssignment.laneId,
             )
             return createPortal(
-              <div className="fixed inset-0 z-[210] flex items-end justify-center bg-ink/40 p-3 no-print sm:items-center sm:p-4">
+              <div className="fixed inset-0 z-[210] flex items-center justify-center bg-ink/40 p-3 no-print sm:items-center sm:p-4">
                 <div
                   role="dialog"
                   aria-modal="true"
@@ -2548,7 +2551,7 @@ export function BoardStep({
             })
 
             return createPortal(
-              <div className="fixed inset-0 z-[200] flex items-end justify-center bg-ink/40 p-3 no-print sm:items-center sm:p-4">
+              <div className="fixed inset-0 z-[200] flex items-center justify-center bg-ink/40 p-3 no-print sm:items-center sm:p-4">
                 <div
                   role="dialog"
                   aria-modal="true"
@@ -2697,7 +2700,7 @@ export function BoardStep({
               )
               .sort((a, b) => a.fullName.localeCompare(b.fullName, 'he'))
             return createPortal(
-              <div className="fixed inset-0 z-[200] flex items-end justify-center bg-ink/40 p-3 no-print sm:items-center sm:p-4">
+              <div className="fixed inset-0 z-[200] flex items-center justify-center bg-ink/40 p-3 no-print sm:items-center sm:p-4">
                 <div
                   role="dialog"
                   aria-modal="true"
@@ -2838,8 +2841,8 @@ export function BoardStep({
             )
           })()
         : null}
-      {addPicker ? (
-        <div className="fixed inset-0 z-[400] flex items-end justify-center bg-ink/40 p-3 sm:items-center">
+      {addPicker ? createPortal(
+        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-ink/40 p-4">
           <div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl border border-line bg-card p-4 shadow-xl">
             <h3 className="font-display text-lg font-bold text-ink">
               {addPicker === 'lane' ? 'הוספת נתיב' : `הוספת ${people.singular}`}
@@ -2911,7 +2914,8 @@ export function BoardStep({
               סגירה
             </button>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </section>
   )

@@ -1944,7 +1944,7 @@ export function ShiftPage() {
 
       {/* Sticky feasibility + actions (steps 1–2) */}
       {(shiftStep === 'lanes' || shiftStep === 'attendance') && (
-        <div className="fixed inset-x-0 bottom-16 z-40 border-t border-line/80 bg-card/95 px-3 py-2.5 shadow-[0_-8px_24px_rgb(15_28_46/0.08)] backdrop-blur-md no-print sm:px-4 lg:bottom-0">
+        <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[45] border-t border-line/80 bg-card/95 px-3 py-2.5 shadow-[0_-8px_24px_rgb(15_28_46/0.08)] backdrop-blur-md no-print sm:px-4 lg:bottom-0">
           <div className="mx-auto flex max-w-7xl flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-3">
@@ -2164,7 +2164,7 @@ export function ShiftPage() {
 
       {discardOpen ? (
         <div
-          className="fixed inset-0 z-[100] flex items-end justify-center bg-ink/40 p-3 sm:items-center sm:p-4 no-print"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/40 p-3 sm:items-center sm:p-4 no-print"
           role="presentation"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
@@ -2607,7 +2607,8 @@ export function ShiftPage() {
           />
 
           {!draft.signOff?.signedAt ? (
-            <div className="fixed inset-x-3 bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-[760px] items-center gap-2 rounded-2xl border border-line/80 bg-card/90 p-2.5 shadow-[var(--shadow-lg)] backdrop-blur-xl no-print sm:inset-x-4">
+            createPortal(
+            <div className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[45] mx-auto flex max-w-[760px] items-center gap-2 rounded-2xl border border-line/80 bg-card/90 p-2.5 shadow-[var(--shadow-lg)] backdrop-blur-xl no-print sm:inset-x-4 lg:bottom-4">
               <div
                 className={`flex shrink-0 items-center gap-1.5 ${
                   draftDirty ? 'text-warn' : 'text-ok'
@@ -2665,13 +2666,15 @@ export function ShiftPage() {
                 <Sparkles className="size-4" aria-hidden />
                 <span className="hidden sm:inline">שיבוץ אוטומטי</span>
               </button>
-            </div>
+            </div>,
+            document.body,
+            )
           ) : null}
 
           {roundsRebuildPreview
             ? createPortal(
                 <div
-                  className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/40 p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:items-center"
+                  className="fixed inset-0 z-[70] flex items-center justify-center bg-ink/40 p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:items-center"
                   role="dialog"
                   aria-modal="true"
                   aria-label="תצוגה מקדימה לעדכון סבבים"
@@ -2808,7 +2811,7 @@ export function ShiftPage() {
       {assignPreview && draft && shiftStep === 'board'
         ? createPortal(
             <div
-              className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/40 p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:items-center"
+              className="fixed inset-0 z-[70] flex items-center justify-center bg-ink/40 p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:items-center"
               role="dialog"
               aria-modal="true"
               aria-label="תצוגה מקדימה לשיבוץ אוטומטי"
@@ -2922,7 +2925,7 @@ export function ShiftPage() {
         : null}
 
       {extraFlow !== 'closed' && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-3 sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-3 sm:items-center sm:p-4">
           <div
             role="dialog"
             aria-modal="true"
@@ -3088,7 +3091,7 @@ export function ShiftPage() {
       ) : null}
       {healPlan
         ? createPortal(
-            <div className="fixed inset-0 z-[400] flex items-end justify-center bg-ink/40 p-3 sm:items-center sm:p-4">
+            <div className="fixed inset-0 z-[400] flex items-center justify-center bg-ink/40 p-3 sm:items-center sm:p-4">
           <div
             role="dialog"
             aria-modal="true"
@@ -3201,7 +3204,7 @@ export function ShiftPage() {
           })()
         : null}
       {guestPickerOpen && draft ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-3 sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-3 sm:items-center sm:p-4">
           <div
             role="dialog"
             aria-modal="true"
@@ -3317,8 +3320,8 @@ export function ShiftPage() {
           onChoose={chooseBoardOption}
         />
       ) : null}
-      {addPicker && draft ? (
-        <div className="fixed inset-0 z-[400] flex items-end justify-center bg-ink/40 p-3 sm:items-center">
+      {addPicker && draft ? createPortal(
+        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-ink/40 p-4">
           <div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl border border-line bg-card p-4 shadow-xl">
             <h3 className="font-display text-lg font-bold text-ink">
               {addPicker === 'lane' ? 'הוספת נתיב' : `הוספת ${people.singular}`}
@@ -3392,11 +3395,12 @@ export function ShiftPage() {
               סגירה
             </button>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
       {unfreezePrompt?.show
         ? createPortal(
-            <div className="fixed inset-0 z-[400] flex items-end justify-center bg-ink/40 p-3 sm:items-center sm:p-4">
+            <div className="fixed inset-0 z-[400] flex items-center justify-center bg-ink/40 p-3 sm:items-center sm:p-4">
               <div
                 role="dialog"
                 aria-modal="true"
