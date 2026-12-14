@@ -356,6 +356,8 @@ export interface ShiftSchedule {
   editCount?: number
   createdAt: string
   updatedAt: string
+  /** Present only on the first paint payload, before explanations and events arrive. */
+  historyLite?: boolean
 }
 
 export interface ShiftVersionSummary {
@@ -405,6 +407,8 @@ export interface AppData {
   workerWindowPresets?: WorkerWindowPreset[]
   /** Optimistic-lock revision from Mongo */
   revision?: number
+  /** Changes only when saved shifts change. Used to skip resending history. */
+  historyRevision?: number
 }
 
 /** A static briefing bullet/section managers maintain together. */

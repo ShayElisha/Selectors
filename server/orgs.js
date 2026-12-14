@@ -274,6 +274,20 @@ export async function refreshManagerSession(user) {
   return refreshOrgSession(user)
 }
 
+const sessionRefreshCache = new Map()
+const SESSION_REFRESH_MS = process.env.NODE_ENV === 'test' ? 0 : 8000
+
+function sessionRefreshKey(user) {
+  return `${user.id}:${user.orgId}:${Number(user.tokenVersion || 0)}:${user.module || ''}:${user.role}`
+}
+
+function copySession(session) {
+  return {
+    ...session,
+    modules: { ...(session.modules || {}) },
+  }
+}
+
 /** Refresh session for organization managers and workers. */
 export async function refreshOrgSession(user) {
   if (
@@ -281,6 +295,11 @@ export async function refreshOrgSession(user) {
     (user.role !== 'org_manager' && user.role !== 'worker')
   ) {
     throw httpError('נדרשת התחברות', 401)
+  }
+  const cacheKey = sessionRefreshKey(user)
+  const cached = sessionRefreshCache.get(cacheKey)
+  if (cached && Date.now() - cached.at < SESSION_REFRESH_MS) {
+    return copySession(cached.session)
   }
   const org = await getOrganization(user.orgId)
   if (!org) throw httpError('הארגון נמחק. יש להתחבר מחדש.', 401)
@@ -302,6 +321,11 @@ export async function refreshOrgSession(user) {
   account = await ensureOrgManagerFlag(account, org)
   const session = sessionFromAccount(account, org)
   if (user.module && session.modules[user.module]) session.module = user.module
+  sessionRefreshCache.set(cacheKey, { at: Date.now(), session: copySession(session) })
+  if (sessionRefreshCache.size > 200) {
+    const oldest = sessionRefreshCache.keys().next().value
+    if (oldest) sessionRefreshCache.delete(oldest)
+  }
   return session
 }
 

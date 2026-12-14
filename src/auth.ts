@@ -230,6 +230,9 @@ function normalizeCachedAppData(parsed: AppData): AppData | null {
     workerWindowPresets: parsed.workerWindowPresets,
     incidents: parsed.incidents,
     revision: Number(parsed.revision) || 0,
+    ...(Number.isFinite(Number(parsed.historyRevision))
+      ? { historyRevision: Number(parsed.historyRevision) }
+      : {}),
   }
 }
 
@@ -468,6 +471,57 @@ export function loadAppDataCache(): AppData | null {
   return remembered ? normalizeCachedAppData(remembered) : null
 }
 
+const pendingCacheWrites = new Map<string, AppData>()
+const cacheWriteTimers = new Map<string, number>()
+
+async function writeEncryptedCache(key: string, data: AppData): Promise<void> {
+  const encrypted = await encryptClientPayload(data)
+  if (!encrypted) return
+  try {
+    localStorage.setItem(key, encrypted)
+  } catch {
+    /* quota / private mode */
+  }
+}
+
+function flushCacheWrite(key: string): void {
+  const timer = cacheWriteTimers.get(key)
+  if (timer != null) {
+    window.clearTimeout(timer)
+    cacheWriteTimers.delete(key)
+  }
+  const pending = pendingCacheWrites.get(key)
+  pendingCacheWrites.delete(key)
+  if (pending) void writeEncryptedCache(key, pending)
+}
+
+function scheduleCacheWrite(key: string, data: AppData): void {
+  if (typeof window === 'undefined') {
+    void writeEncryptedCache(key, data)
+    return
+  }
+  pendingCacheWrites.set(key, data)
+  const previous = cacheWriteTimers.get(key)
+  if (previous != null) window.clearTimeout(previous)
+  const timer = window.setTimeout(() => {
+    cacheWriteTimers.delete(key)
+    const latest = pendingCacheWrites.get(key)
+    pendingCacheWrites.delete(key)
+    if (latest) void writeEncryptedCache(key, latest)
+  }, 400)
+  cacheWriteTimers.set(key, timer)
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    for (const key of [...pendingCacheWrites.keys()]) flushCacheWrite(key)
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') return
+    for (const key of [...pendingCacheWrites.keys()]) flushCacheWrite(key)
+  })
+}
+
 export function saveAppDataCache(data: AppData): void {
   const session = loadSession()
   const key = cacheKey(session)
@@ -482,15 +536,7 @@ export function saveAppDataCache(data: AppData): void {
   } catch {
     /* private mode */
   }
-  void (async () => {
-    const encrypted = await encryptClientPayload(normalized)
-    if (!encrypted) return
-    try {
-      localStorage.setItem(key, encrypted)
-    } catch {
-      /* quota / private mode */
-    }
-  })()
+  scheduleCacheWrite(key, normalized)
 }
 
 /** Decrypt the encrypted disk snapshot into memory (same browser tab session). */

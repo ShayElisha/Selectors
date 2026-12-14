@@ -79,18 +79,49 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>
 }
 
+export type AppDataFetch =
+  | AppData
+  | { unchanged: true; revision: number }
+  | (Omit<AppData, 'history'> & { historyOmitted: true; history?: ShiftSchedule[] })
+
 export function fetchAppData(
   module?: 'selectors' | 'inspectors' | 'security' | 'rostering',
   knownRevision?: number,
-): Promise<AppData | { unchanged: true; revision: number }> {
+  options?: {
+    liteHistory?: boolean
+    knownHistoryRevision?: number
+  },
+): Promise<AppDataFetch> {
   const headers: Record<string, string> = {}
   if (module) headers['X-App-Module'] = module
   if (knownRevision != null && Number.isFinite(knownRevision)) {
     headers['X-Known-Revision'] = String(knownRevision)
   }
-  return request<AppData | { unchanged: true; revision: number }>('/api/data', {
+  if (options?.liteHistory) headers['X-History-Detail'] = 'lite'
+  if (
+    options?.knownHistoryRevision != null &&
+    Number.isFinite(options.knownHistoryRevision)
+  ) {
+    headers['X-Known-History-Revision'] = String(options.knownHistoryRevision)
+  }
+  return request<AppDataFetch>('/api/data', {
     headers,
   })
+}
+
+export type HistoryDetailRow = {
+  id: string
+  explanations?: ShiftSchedule['explanations']
+  shiftEvents?: ShiftSchedule['shiftEvents']
+  shiftOperationEvents?: ShiftSchedule['shiftOperationEvents']
+}
+
+export function fetchHistoryDetails(
+  module?: 'selectors' | 'inspectors' | 'security' | 'rostering',
+): Promise<{ revision: number; historyRevision: number; items: HistoryDetailRow[] }> {
+  const headers: Record<string, string> = {}
+  if (module) headers['X-App-Module'] = module
+  return request('/api/data/history-details', { headers })
 }
 
 export function saveAppDataRemote(data: AppData): Promise<AppData> {

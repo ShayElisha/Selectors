@@ -29,6 +29,8 @@ import {
   deleteShiftHandoff,
   readState,
   readPublicStateEncoded,
+  readHistoryDetails,
+  readHistoryRevisionForScope,
   clientRevisionIsCurrent,
   recordSelfHeal,
   restoreShiftVersion,
@@ -1435,6 +1437,15 @@ app.get('/api/history', async (req, res) => {
   }
 })
 
+app.get('/api/data/history-details', async (req, res) => {
+  try {
+    const { scope } = await scopeForRequest(req)
+    res.json(await readHistoryDetails(scope))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
 app.get('/api/data', async (req, res) => {
   try {
     const { scope } = await scopeForRequest(req)
@@ -1446,7 +1457,14 @@ app.get('/api/data', async (req, res) => {
       res.json({ unchanged: true, revision: known })
       return
     }
-    const encoded = await readPublicStateEncoded(scope)
+    const knownHistory = Number(req.headers['x-known-history-revision'])
+    const omitHistory =
+      Number.isFinite(knownHistory) &&
+      knownHistory === (await readHistoryRevisionForScope(scope))
+    const encoded = await readPublicStateEncoded(scope, {
+      lite: String(req.headers['x-history-detail'] || '') === 'lite',
+      omitHistory,
+    })
     const acceptsGzip = String(req.headers['accept-encoding'] || '').includes('gzip')
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     if (acceptsGzip && encoded.gzip) {

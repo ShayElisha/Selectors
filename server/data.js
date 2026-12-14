@@ -498,6 +498,104 @@ export function normalizeData(raw, fallbackKind = "selector") {
   };
 }
 
+const indexedTargets = new Set()
+
+/** Scope lookups sort history by date. Create the indexes once per process. */
+async function ensureOperationalIndexes(target) {
+  if (indexedTargets.has(target)) return
+  indexedTargets.add(target)
+  try {
+    const db = await getDb(target)
+    const scoped = [
+      'shifts',
+      'workers',
+      'lanes',
+      'certifications',
+      'briefingSections',
+      'questionBank',
+      'customsBrokers',
+      'shiftModels',
+      'workerWindowPresets',
+      'incidents',
+    ]
+    await Promise.all(
+      scoped.map((name) => {
+        const col = db.collection(name)
+        if (typeof col.createIndex !== 'function') return Promise.resolve()
+        if (name === 'shifts') {
+          return col.createIndex({ orgId: 1, module: 1, date: -1, updatedAt: -1 })
+        }
+        return col.createIndex({ orgId: 1, module: 1 })
+      }),
+    )
+  } catch (error) {
+    indexedTargets.delete(target)
+    console.error('[db] operational indexes', error?.message || error)
+  }
+}
+
+async function readHistoryRevision(scope) {
+  const target = targetForScope(scope)
+  const metaCol = await getMetaCollection(target)
+  const meta = await metaCol.findOne(
+    { _id: metaIdFor(scope) },
+    { projection: { historyRevision: 1, revision: 1 } },
+  )
+  return Number(meta?.historyRevision ?? meta?.revision ?? 0)
+}
+
+/** History fields needed for lists, scheduling, and reports. Details load next. */
+export function liteHistory(history) {
+  return (Array.isArray(history) ? history : []).map((shift) => {
+    const {
+      explanations: _explanations,
+      shiftEvents: _events,
+      shiftOperationEvents: _operations,
+      ...rest
+    } = shift || {}
+    return { ...rest, historyLite: true }
+  })
+}
+
+export function historyDetails(history) {
+  return (Array.isArray(history) ? history : []).map((shift) => ({
+    id: shift.id,
+    ...(shift.explanations ? { explanations: shift.explanations } : {}),
+    ...(shift.shiftEvents ? { shiftEvents: shift.shiftEvents } : {}),
+    ...(shift.shiftOperationEvents
+      ? { shiftOperationEvents: shift.shiftOperationEvents }
+      : {}),
+  }))
+}
+
+function restoreLiteHistoryDetails(incoming, previous) {
+  const prevById = new Map((previous || []).map((shift) => [shift.id, shift]))
+  return (Array.isArray(incoming) ? incoming : []).map((shift) => {
+    if (!shift?.historyLite) {
+      if (!shift || !('historyLite' in shift)) return shift
+      const { historyLite: _lite, ...rest } = shift
+      return rest
+    }
+    const prev = prevById.get(shift.id)
+    const { historyLite: _lite, ...rest } = shift
+    if (!prev) return rest
+    return {
+      ...rest,
+      ...(prev.explanations ? { explanations: prev.explanations } : {}),
+      ...(prev.shiftEvents ? { shiftEvents: prev.shiftEvents } : {}),
+      ...(prev.shiftOperationEvents
+        ? { shiftOperationEvents: prev.shiftOperationEvents }
+        : {}),
+    }
+  })
+}
+
+function encodePayload(payload) {
+  const json = Buffer.from(JSON.stringify(payload), 'utf8')
+  const gzip = json.length >= 1024 ? gzipSync(json, { level: 6 }) : null
+  return { json, gzip }
+}
+
 /** Strip secrets before sending AppData to clients. */
 export function publicData(data) {
   if (!data) return data;
@@ -1616,6 +1714,7 @@ export async function readState(scope) {
   } else {
     await migrateLegacyTenancy();
   }
+  await ensureOperationalIndexes(target);
   const metaCol = await getMetaCollection(target);
   const meta = await metaCol.findOne({ _id: metaIdFor(scope) });
   if (scope.module === "rostering" && meta?.schema === "rostering") {
@@ -1664,17 +1763,45 @@ export async function readState(scope) {
  * Returns pre-serialized JSON & gzip buffers for GET /api/data, cached by
  * (scope, revision) so repeat reads skip worker PII decryption and JSON.stringify.
  */
-export async function readPublicStateEncoded(scope) {
+export async function readPublicStateEncoded(scope, options = {}) {
   const state = await readState(scope);
   const key = stateCacheKey(scope);
   const revision = Number(state?.revision ?? 0);
-  const cached = publicEncodedCache.get(key);
-  if (cached && cached.revision === revision) return cached;
-  const json = Buffer.from(JSON.stringify(publicData(state)), "utf8");
-  const gzip = json.length >= 1024 ? gzipSync(json, { level: 6 }) : null;
-  const entry = { revision, json, gzip };
-  publicEncodedCache.set(key, entry);
+  const historyRevision = await readHistoryRevision(scope);
+  const lite = Boolean(options.lite);
+  const omitHistory = Boolean(options.omitHistory);
+  const cacheKey = `${key}:${lite ? 'lite' : 'full'}:${omitHistory ? 'omit' : 'history'}`;
+  const cached = publicEncodedCache.get(cacheKey);
+  if (cached && cached.revision === revision && cached.historyRevision === historyRevision) {
+    return cached;
+  }
+  const payload = {
+    ...publicData(state),
+    historyRevision,
+  };
+  if (omitHistory) {
+    delete payload.history;
+    payload.historyOmitted = true;
+  } else if (lite) {
+    payload.history = liteHistory(payload.history);
+  }
+  const encoded = encodePayload(payload);
+  const entry = { revision, historyRevision, ...encoded };
+  publicEncodedCache.set(cacheKey, entry);
   return entry;
+}
+
+export async function readHistoryDetails(scope) {
+  const state = await readState(scope);
+  return {
+    revision: Number(state?.revision ?? 0),
+    historyRevision: await readHistoryRevision(scope),
+    items: historyDetails(state?.history),
+  };
+}
+
+export async function readHistoryRevisionForScope(scope) {
+  return readHistoryRevision(scope);
 }
 
 /**
@@ -1860,6 +1987,7 @@ export async function listHistoryPage(scope, query = {}) {
   const limit = Math.min(Math.max(Number(query.limit) || 30, 1), 60);
   const offset = Math.max(Number(query.offset) || 0, 0);
   const target = targetForScope(scope);
+  await ensureOperationalIndexes(target);
   const db = await getDb(target);
   const filter = { ...scopeFilter(scope) };
   if (query.from || query.to) {
@@ -1927,6 +2055,7 @@ export async function writeState(data, options = {}) {
   const payload = {
     ...normalized,
     workers,
+    history: restoreLiteHistoryDetails(normalized.history, prev?.history),
   };
   if (options.action !== "data_reset") {
     payload.history = keepSignedShifts(payload.history, prev?.history);

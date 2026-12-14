@@ -28,6 +28,8 @@ import {
   checkLoginRemote,
   deleteShiftRemote,
   fetchAppData,
+  fetchHistoryDetails,
+  type AppDataFetch,
   heartbeatShiftEditLockRemote,
   restoreShiftVersionRemote,
   loginRemote,
@@ -398,6 +400,69 @@ function parseShiftAudience(value: unknown): ShiftAudience {
     return value
   }
   return 'inspector'
+}
+
+function historyNeedsDetails(history: AppData['history']): boolean {
+  return history.some((shift) => shift.historyLite)
+}
+
+let sharedHistoryDetails: ReturnType<typeof fetchHistoryDetails> | null = null
+
+function fetchHistoryDetailsOnce(
+  module?: 'selectors' | 'inspectors' | 'security' | 'rostering',
+) {
+  if (!sharedHistoryDetails) {
+    sharedHistoryDetails = fetchHistoryDetails(module).finally(() => {
+      sharedHistoryDetails = null
+    })
+  }
+  return sharedHistoryDetails
+}
+
+function carryHistoryDetails(
+  next: AppData['history'],
+  previous: AppData['history'],
+): AppData['history'] {
+  const prevById = new Map(previous.map((shift) => [shift.id, shift]))
+  return next.map((shift) => {
+    if (!shift.historyLite) return shift
+    const prev = prevById.get(shift.id)
+    if (!prev || prev.historyLite || prev.updatedAt !== shift.updatedAt) return shift
+    const { historyLite: _lite, ...rest } = shift
+    return {
+      ...rest,
+      ...(prev.explanations ? { explanations: prev.explanations } : {}),
+      ...(prev.shiftEvents ? { shiftEvents: prev.shiftEvents } : {}),
+      ...(prev.shiftOperationEvents
+        ? { shiftOperationEvents: prev.shiftOperationEvents }
+        : {}),
+    }
+  })
+}
+
+function mergeHistoryDetails(
+  history: AppData['history'],
+  items: {
+    id: string
+    explanations?: AppData['history'][number]['explanations']
+    shiftEvents?: AppData['history'][number]['shiftEvents']
+    shiftOperationEvents?: AppData['history'][number]['shiftOperationEvents']
+  }[],
+): AppData['history'] {
+  const byId = new Map(items.map((item) => [item.id, item]))
+  return history.map((shift) => {
+    const detail = byId.get(shift.id)
+    const { historyLite: _lite, ...rest } = shift
+    if (!detail) return rest
+    return {
+      ...rest,
+      ...(detail.explanations ? { explanations: detail.explanations } : {}),
+      ...(detail.shiftEvents ? { shiftEvents: detail.shiftEvents } : {}),
+      ...(detail.shiftOperationEvents
+        ? { shiftOperationEvents: detail.shiftOperationEvents }
+        : {}),
+    }
+  })
 }
 
 function normalizeAppData(data: AppData, module: AppModule = 'selectors'): AppData {
@@ -1297,6 +1362,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  const historyDetailsFlight = useRef<Promise<void> | null>(null)
+
   const applyRemoteData = useCallback((remote: AppData) => {
     const next = normalizeAppData(
       remote,
@@ -1309,6 +1376,71 @@ export function AppProvider({ children }: { children: ReactNode }) {
     saveAppDataCache(next)
     return next
   }, [])
+
+  const ensureHistoryDetails = useCallback(async () => {
+    if (!historyNeedsDetails(dataRef.current.history)) return
+    if (historyDetailsFlight.current) {
+      await historyDetailsFlight.current
+      return
+    }
+    const flight = (async () => {
+      try {
+        const details = await fetchHistoryDetailsOnce(
+          userRef.current?.module ?? undefined,
+        )
+        if (!historyNeedsDetails(dataRef.current.history)) return
+        const next = {
+          ...dataRef.current,
+          history: mergeHistoryDetails(dataRef.current.history, details.items),
+          historyRevision: details.historyRevision,
+        }
+        skipNextSync.current = true
+        dataRef.current = next
+        persistedDataRef.current = {
+          ...persistedDataRef.current,
+          history: next.history,
+          historyRevision: next.historyRevision,
+        }
+        setData(next)
+        saveAppDataCache(next)
+      } catch {
+        const remote = await fetchAppData(userRef.current?.module ?? undefined)
+        if (remote && !('unchanged' in remote && remote.unchanged)) {
+          const full = remote as AppData
+          if (!('historyOmitted' in full && full.historyOmitted)) {
+            applyRemoteData(full)
+          }
+        }
+      }
+    })()
+    historyDetailsFlight.current = flight
+    try {
+      await flight
+    } finally {
+      if (historyDetailsFlight.current === flight) historyDetailsFlight.current = null
+    }
+  }, [applyRemoteData])
+
+  const adoptFetchedData = useCallback(
+    (remote: AppDataFetch) => {
+      if (remote && 'unchanged' in remote && remote.unchanged) return null
+      const incoming = remote as AppData & {
+        historyOmitted?: boolean
+        history?: AppData['history']
+      }
+      const previous = dataRef.current.history
+      const history = incoming.historyOmitted
+        ? previous
+        : carryHistoryDetails(incoming.history ?? [], previous)
+      const next = applyRemoteData({
+        ...incoming,
+        history,
+      })
+      if (historyNeedsDetails(next.history)) void ensureHistoryDetails()
+      return next
+    },
+    [applyRemoteData, ensureHistoryDetails],
+  )
 
   const setView = useCallback(
     (v: View) => {
@@ -1398,13 +1530,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let failed: unknown = null
     let conflictRetries = 0
     try {
+      if (historyNeedsDetails(dataRef.current.history)) {
+        await ensureHistoryDetails()
+      }
       while (pendingSaveRef.current) {
         const snapshot = pendingSaveRef.current
         pendingSaveRef.current = null
         const expectedRevision = dataRef.current.revision ?? 0
+        const history = snapshot.history.map((shift) => {
+          if (!shift.historyLite) return shift
+          const current = dataRef.current.history.find((item) => item.id === shift.id)
+          if (!current || current.historyLite) return shift
+          const { historyLite: _lite, ...rest } = shift
+          return {
+            ...rest,
+            ...(current.explanations ? { explanations: current.explanations } : {}),
+            ...(current.shiftEvents ? { shiftEvents: current.shiftEvents } : {}),
+            ...(current.shiftOperationEvents
+              ? { shiftOperationEvents: current.shiftOperationEvents }
+              : {}),
+          }
+        })
         try {
           const saved = await saveAppDataRemote({
             ...snapshot,
+            history,
             revision: expectedRevision,
           })
           skipNextSync.current = true
@@ -1478,7 +1628,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     }
     resolveFlight()
-  }, [handleAuthFailure])
+  }, [ensureHistoryDetails, handleAuthFailure])
 
   const queuePersist = useCallback(
     (next: AppData) => {
@@ -1563,14 +1713,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setError(null)
     try {
       const knownRevision = hasLocal ? dataRef.current.revision : undefined
+      const historyReady =
+        hasLocal && !historyNeedsDetails(dataRef.current.history)
       const remote = await fetchAppData(
         userRef.current?.module ?? undefined,
         knownRevision,
+        {
+          liteHistory: true,
+          knownHistoryRevision: historyReady
+            ? dataRef.current.historyRevision
+            : undefined,
+        },
       )
       if (remote && 'unchanged' in remote && remote.unchanged) {
+        if (historyNeedsDetails(dataRef.current.history)) {
+          void ensureHistoryDetails()
+        }
         return
       }
-      applyRemoteData(remote as AppData)
+      adoptFetchedData(remote)
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         handleAuthFailure()
@@ -1581,7 +1742,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [handleAuthFailure, applyRemoteData])
+  }, [handleAuthFailure, adoptFetchedData, ensureHistoryDetails])
 
   const draftFromHistoryItem = useCallback(
     (item: ShiftSchedule, lanes: AppData['lanes']): ShiftDraft => {
@@ -1653,10 +1814,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const remote = await fetchAppData(
         userRef.current?.module ?? undefined,
         dataRef.current.revision,
+        {
+          liteHistory: true,
+          knownHistoryRevision: historyNeedsDetails(dataRef.current.history)
+            ? undefined
+            : dataRef.current.historyRevision,
+        },
       )
       if (remote && 'unchanged' in remote && remote.unchanged) return
       if (persistInFlightRef.current || pendingSaveRef.current) return
-      applyRemoteData(remote as AppData)
+      adoptFetchedData(remote)
       // If another manager saved the open shift and this tab has no local edits,
       // refresh the board in place so viewers see the change without a reload.
       const open = draftLiveRef.current
@@ -1675,7 +1842,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       /* Keep the last good snapshot on transient network errors. */
     }
-  }, [adoptCleanDraft, applyRemoteData, draftFromHistoryItem, handleAuthFailure])
+  }, [adoptCleanDraft, adoptFetchedData, draftFromHistoryItem, handleAuthFailure])
 
   const checkLogin = useCallback(async (phone: string) => {
     const result = await checkLoginRemote(phone)
@@ -2011,6 +2178,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     let cancelled = false
     void (async () => {
+      const draftReady = hydrateDraftStorage()
       try {
         const hydrated = await hydrateAppDataCache()
         if (cancelled) return
@@ -2022,8 +2190,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setData(next)
           setLoading(false)
           setRefreshing(true)
+          if (historyNeedsDetails(next.history)) void ensureHistoryDetails()
         }
-        const draftHydrated = await hydrateDraftStorage()
+      } catch {
+        /* A missing cache still continues to the server read. */
+      }
+      if (!cancelled) void refreshFromServer()
+      try {
+        const draftHydrated = await draftReady
         if (cancelled) return
         if (draftHydrated.draftJson) {
           // Clean disk copies are phantoms (open with no edits) — drop them.
@@ -2043,13 +2217,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } finally {
         if (!cancelled) setDraftStorageReady(true)
       }
-      if (cancelled) return
-      await refreshFromServer()
     })()
     return () => {
       cancelled = true
     }
-  }, [user?.token, user?.role, user?.module, refreshFromServer])
+  }, [user?.token, user?.role, user?.module, refreshFromServer, ensureHistoryDetails])
 
   // Live collaboration: Socket.IO where a long-lived API exists (local).
   // On Vercel serverless there is no socket server — fall back to quiet HTTP poll.
@@ -5389,13 +5561,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const generation = ++openShiftGenerationRef.current
       openingShiftRef.current = true
       void (async () => {
-        const signedOff = Boolean(item.signOff?.signedAt)
+        if (historyNeedsDetails(dataRef.current.history)) {
+          await ensureHistoryDetails()
+        }
+        const ready = dataRef.current.history.find((shift) => shift.id === id) ?? item
+        const signedOff = Boolean(ready.signOff?.signedAt)
         if (!signedOff) {
           const locked = await claimShiftEditLock({
-            date: item.date,
-            shiftType: item.shiftType,
-            audience: parseShiftAudience(item.audience),
-            shiftId: item.id,
+            date: ready.date,
+            shiftType: ready.shiftType,
+            audience: parseShiftAudience(ready.audience),
+            shiftId: ready.id,
           })
           if (generation !== openShiftGenerationRef.current) return
           if (!locked) {
@@ -5409,7 +5585,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           openingShiftRef.current = false
           return
         }
-        adoptCleanDraft(draftFromHistoryItem(item, dataRef.current.lanes))
+        adoptCleanDraft(draftFromHistoryItem(ready, dataRef.current.lanes))
         setShiftStep('board')
         navigate('/shift', replace ? { replace: true } : undefined)
       })()
@@ -5418,6 +5594,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       adoptCleanDraft,
       claimShiftEditLock,
       draftFromHistoryItem,
+      ensureHistoryDetails,
       location.pathname,
       navigate,
       setShiftStep,
