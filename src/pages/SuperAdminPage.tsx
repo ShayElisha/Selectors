@@ -1091,7 +1091,7 @@ export function SuperAdminPage() {
       )}
 
       {deleteTarget ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-3 sm:items-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-3 sm:items-center">
           <div className="w-full max-w-md rounded-2xl border border-line bg-card p-4 shadow-xl">
             <h3 className="font-display text-lg font-bold text-ink">מחיקת {deleteTarget.name}</h3>
             <p className="mt-1 text-sm text-ink-soft">
@@ -1125,7 +1125,7 @@ export function SuperAdminPage() {
       ) : null}
 
       {purgeTarget ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-3 sm:items-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-3 sm:items-center">
           <div className="w-full max-w-md rounded-2xl border border-line bg-card p-4 shadow-xl">
             <h3 className="font-display text-lg font-bold text-ink">
               מחיקה לצמיתות של {purgeTarget.name}
@@ -1173,7 +1173,7 @@ export function SuperAdminPage() {
       ) : null}
 
       {emailEditOrg ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-3 sm:items-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-3 sm:items-center">
           <div
             role="dialog"
             aria-modal="true"
@@ -1241,7 +1241,7 @@ export function SuperAdminPage() {
       ) : null}
 
       {approve ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-3 sm:items-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-3 sm:items-center">
           <div className="w-full max-w-md rounded-2xl border border-line bg-card p-4 shadow-xl">
             <h3 className="font-display text-lg font-bold text-ink">אישור {approve.name}</h3>
             <p className="mt-1 text-sm text-ink-soft">בחרו לפחות מודול אחד, כדי שהמנהל יוכל להיכנס.</p>

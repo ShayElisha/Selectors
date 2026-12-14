@@ -1,4 +1,5 @@
 import { useEffect, useId, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Scale, Star } from 'lucide-react'
 import type { AssignmentResult } from '../algorithm'
 import type { Lane, LaneAssignment, Worker } from '../types'
@@ -177,8 +178,8 @@ export function BoardCompareDialog({
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  return (
-    <div className="fixed inset-0 z-[200] flex items-end justify-center bg-ink/40 p-3 sm:items-center sm:p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-ink/40 p-4">
       <div
         role="dialog"
         aria-modal="true"
@@ -225,6 +226,7 @@ export function BoardCompareDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

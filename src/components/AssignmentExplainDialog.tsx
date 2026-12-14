@@ -131,7 +131,7 @@ export function AssignmentExplainDialog({
   if (!open) return null
 
   return createPortal(
-    <div className="fixed inset-0 z-[200] flex items-end justify-center bg-ink/50 p-3 no-print sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-ink/50 p-3 no-print sm:items-center sm:p-4">
       <div
         ref={modalRef}
         role="dialog"

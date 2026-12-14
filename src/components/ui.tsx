@@ -312,7 +312,7 @@ export function BottomSheet({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -322,7 +322,7 @@ export function BottomSheet({
     >
       <div
         ref={sheetRef}
-        className="w-full max-w-2xl animate-slide-up rounded-t-3xl border-t border-line bg-card shadow-2xl"
+        className="mx-4 w-full max-w-2xl animate-fade-up rounded-3xl border border-line bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-card px-5 py-4">

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { earlyLeaveOptions } from '../lib/earlyLeave'
 import { formatMinutes } from '../lib/shiftModels'
 import type { ShiftDrop, ShiftType, Worker } from '../types'
@@ -53,13 +54,13 @@ export function ShiftDropDialog({
 
   const ready = reason.trim().length > 0 && (!dropNeedsTime(kind) || minutes !== '')
 
-  return (
-    <div className="fixed inset-0 z-[400] flex items-end justify-center bg-ink/40 p-3 sm:items-center sm:p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[400] flex items-center justify-center bg-ink/40 p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-md rounded-2xl border border-line bg-card p-4 shadow-xl sm:p-5"
+        className="max-h-[min(88dvh,40rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-line bg-card p-4 shadow-xl sm:p-5"
       >
         <h3 id={titleId} className="font-display text-lg font-bold text-ink">
           הורדה ממשמרת
@@ -141,7 +142,8 @@ export function ShiftDropDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
