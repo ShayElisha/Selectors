@@ -2117,49 +2117,55 @@ html.kiosk-immersive body {
 }
 
 .landing-page {
-  --landing-ink: #14241f;
-  --landing-paper: #f6f1e6;
-  --landing-board: #17352e;
-  --landing-board-2: #21483e;
-  --landing-amber: #d9842b;
-  --landing-amber-soft: #f4d7b0;
-  --landing-line: #d7cbb6;
-  --landing-card: #fffaf2;
+  --landing-ink: #0c1730;
+  --landing-paper: #d3e0f2;
+  --landing-board: #12284c;
+  --landing-board-2: #1a3d70;
+  --landing-amber: #234ae0;
+  --landing-amber-soft: #c5d6ff;
+  --landing-line: #93a7c6;
+  --landing-card: #ffffff;
+  --landing-surface: #e6eef8;
   background:
-    radial-gradient(900px 420px at 100% -80px, rgb(217 132 43 / 0.18), transparent 60%),
-    radial-gradient(700px 360px at 0% 20%, rgb(23 53 46 / 0.1), transparent 55%),
-    linear-gradient(180deg, #f3ecdf 0%, #efe6d6 100%);
+    radial-gradient(900px 380px at 88% -40px, rgb(35 74 224 / 0.16), transparent 62%),
+    radial-gradient(720px 340px at 0% 16%, rgb(18 40 76 / 0.12), transparent 58%),
+    linear-gradient(180deg, #d5e3f4 0%, #c9d8ec 100%);
   color: var(--landing-ink);
 }
 
 html.dark .landing-page {
-  --landing-ink: #f4efe4;
-  --landing-paper: #101816;
-  --landing-board: #0d2420;
-  --landing-board-2: #16352e;
-  --landing-amber: #f0b15a;
-  --landing-amber-soft: rgb(240 177 90 / 0.18);
-  --landing-line: #2d4a42;
-  --landing-card: #162420;
+  --landing-ink: #f4f7ff;
+  --landing-paper: #070c18;
+  --landing-board: #10182f;
+  --landing-board-2: #1a2748;
+  --landing-amber: #8eabff;
+  --landing-amber-soft: rgb(47 91 255 / 0.28);
+  --landing-line: #4a5c8c;
+  --landing-card: #182244;
+  --landing-surface: #1c294f;
   background:
-    radial-gradient(900px 420px at 100% -80px, rgb(240 177 90 / 0.12), transparent 60%),
-    linear-gradient(180deg, #0c1412 0%, #101816 100%);
+    radial-gradient(900px 380px at 88% -40px, rgb(47 91 255 / 0.2), transparent 62%),
+    linear-gradient(180deg, #070c18 0%, #0b1224 100%);
 }
 
 html.warm .landing-page {
-  --landing-ink: #3c2a1c;
-  --landing-paper: #f7efe4;
-  --landing-board: #5a3824;
-  --landing-board-2: #73482e;
-  --landing-amber: #a45c34;
-  --landing-amber-soft: #f0d8c4;
-  --landing-line: #e0cbb4;
+  --landing-ink: #2f2016;
+  --landing-paper: #e2ccb4;
+  --landing-board: #3f2416;
+  --landing-board-2: #5c3520;
+  --landing-amber: #5a321c;
+  --landing-amber-soft: #e6cdb8;
+  --landing-line: #c0a48a;
   --landing-card: #fffaf4;
+  --landing-surface: #f3e6d6;
+  background:
+    radial-gradient(900px 380px at 88% -40px, rgb(74 42 24 / 0.12), transparent 62%),
+    linear-gradient(180deg, #e4cfb8 0%, #dcc4aa 100%);
 }
 
 .landing-page .landing-header {
-  border-bottom: 1px solid color-mix(in srgb, var(--landing-line) 80%, transparent);
-  background: color-mix(in srgb, var(--landing-paper) 86%, transparent);
+  border-bottom: 1px solid var(--landing-line);
+  background: color-mix(in srgb, var(--landing-card) 88%, transparent);
   backdrop-filter: blur(14px);
 }
 
@@ -2170,7 +2176,7 @@ html.warm .landing-page {
   border: 1px solid color-mix(in srgb, var(--landing-amber) 45%, transparent);
   border-radius: 999px;
   background: var(--landing-amber-soft);
-  color: var(--landing-board);
+  color: var(--color-brand-deep);
   padding: 0.4rem 0.85rem;
   font-size: 0.875rem;
   font-weight: 700;
@@ -2191,8 +2197,8 @@ html.dark .landing-page .landing-kicker {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(color-mix(in srgb, var(--landing-board) 8%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--landing-board) 8%, transparent) 1px, transparent 1px);
+    linear-gradient(color-mix(in srgb, var(--landing-board) 14%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--landing-board) 14%, transparent) 1px, transparent 1px);
   background-size: 42px 42px;
   mask-image: linear-gradient(180deg, rgb(0 0 0 / 0.55), transparent 88%);
   pointer-events: none;
@@ -2204,7 +2210,7 @@ html.dark .landing-page .landing-kicker {
   border-radius: 28px;
   background: var(--landing-board);
   color: #f7f1e6;
-  box-shadow: 0 24px 50px rgb(20 36 31 / 0.22);
+  box-shadow: 0 24px 50px rgb(18 40 76 / 0.28);
 }
 
 .landing-page .landing-board-bar {
@@ -2227,8 +2233,8 @@ html.dark .landing-page .landing-kicker {
 }
 
 .landing-page .landing-tab.is-active {
-  background: var(--landing-amber);
-  color: #1b140c;
+  background: var(--color-brand-button);
+  color: #fff;
 }
 
 .landing-page .landing-slot {
@@ -2244,13 +2250,13 @@ html.dark .landing-page .landing-kicker {
 
 .landing-page .landing-slot.is-filled {
   border-style: solid;
-  border-color: rgb(240 177 90 / 0.28);
+  border-color: rgb(134 161 255 / 0.35);
   background: rgb(255 255 255 / 0.07);
 }
 
 .landing-page .landing-slot.is-empty {
-  border-color: rgb(248 180 120 / 0.7);
-  background: rgb(217 132 43 / 0.12);
+  border-color: rgb(134 161 255 / 0.7);
+  background: rgb(47 91 255 / 0.18);
 }
 
 .landing-page .landing-post {
@@ -2258,8 +2264,8 @@ html.dark .landing-page .landing-kicker {
   min-width: 2.4rem;
   justify-content: center;
   border-radius: 10px;
-  background: var(--landing-amber);
-  color: #1b140c;
+  background: var(--color-brand-button);
+  color: #fff;
   padding: 0.2rem 0.4rem;
   font-size: 0.75rem;
   font-weight: 800;
@@ -2270,7 +2276,7 @@ html.dark .landing-page .landing-kicker {
   border-radius: 22px;
   background: var(--landing-card);
   padding: 1.1rem 0.8rem;
-  box-shadow: 0 10px 24px rgb(20 36 31 / 0.06);
+  box-shadow: 0 12px 26px rgb(18 40 76 / 0.12);
 }
 
 .landing-page .landing-feature {
@@ -2280,7 +2286,7 @@ html.dark .landing-page .landing-kicker {
   border-radius: 24px;
   background: var(--landing-card);
   padding: 1.4rem;
-  box-shadow: 0 12px 28px rgb(20 36 31 / 0.06);
+  box-shadow: 0 14px 30px rgb(18 40 76 / 0.12);
 }
 
 .landing-page .landing-feature::before {
@@ -2289,19 +2295,49 @@ html.dark .landing-page .landing-kicker {
   inset-inline: 0;
   top: 0;
   height: 5px;
-  background: linear-gradient(90deg, var(--landing-amber), var(--landing-board));
+  background: linear-gradient(90deg, var(--color-brand-button), var(--landing-board));
 }
 
 .landing-page .ui-card {
   border-color: var(--landing-line);
   background: var(--landing-card);
   border-radius: 24px;
+  box-shadow: 0 14px 30px rgb(18 40 76 / 0.1);
 }
 
-.landing-page .bg-surface,
-.landing-page .bg-card,
-.landing-page .bg-surface-2\/40 {
-  background: color-mix(in srgb, var(--landing-card) 88%, var(--landing-amber-soft));
+.landing-page .bg-surface {
+  background: var(--landing-surface);
+}
+
+.landing-page .bg-card {
+  background: var(--color-card);
+}
+
+.landing-page .landing-dept-tab {
+  border: 1px solid var(--landing-line);
+  border-radius: 20px;
+  background: var(--landing-card);
+  color: var(--landing-ink);
+  padding: 1rem 1.1rem;
+  box-shadow: 0 8px 18px rgb(18 40 76 / 0.08);
+}
+
+.landing-page .landing-dept-tab.is-active {
+  border-color: color-mix(in srgb, var(--landing-amber) 55%, var(--landing-line));
+  background: var(--landing-amber-soft);
+  color: var(--landing-board);
+  box-shadow: 0 12px 24px rgb(18 40 76 / 0.12);
+}
+
+html.dark .landing-page .landing-dept-tab.is-active {
+  color: var(--landing-ink);
+}
+
+.landing-page .landing-dept-panel {
+  border: 1px solid var(--landing-line);
+  border-radius: 24px;
+  background: var(--landing-card);
+  box-shadow: 0 16px 32px rgb(18 40 76 / 0.12);
 }
 
 .landing-page .landing-board .ui-btn-ghost {
@@ -2311,15 +2347,24 @@ html.dark .landing-page .landing-kicker {
 }
 
 .landing-page .landing-board .ui-btn-primary {
-  background: var(--landing-amber);
-  color: #1b140c;
+  background: var(--color-brand-button);
+  color: #fff;
 }
 
 .landing-page .landing-cta-band {
-  border: 1px solid color-mix(in srgb, var(--landing-amber) 40%, var(--landing-line));
+  border: 1px solid color-mix(in srgb, var(--landing-amber) 42%, var(--landing-line));
   border-radius: 28px;
   background:
-    linear-gradient(135deg, color-mix(in srgb, var(--landing-amber) 16%, var(--landing-card)), var(--landing-card));
+    linear-gradient(135deg, color-mix(in srgb, var(--landing-amber) 18%, var(--landing-card)), var(--landing-card));
+  box-shadow: 0 16px 32px rgb(18 40 76 / 0.12);
+}
+
+.landing-page .text-ink {
+  color: var(--landing-ink);
+}
+
+.landing-page .text-ink-soft {
+  color: color-mix(in srgb, var(--landing-ink) 72%, var(--landing-paper));
 }
 
 .landing-page h1,

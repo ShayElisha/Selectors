@@ -403,7 +403,7 @@ export function LandingPage() {
                       </button>
                     ))}
                   </div>
-                  <span className="rounded-full bg-[var(--landing-amber)] px-2.5 py-1 text-xs font-bold text-[#1b140c]">
+                  <span className="rounded-full bg-[var(--color-brand-button)] px-2.5 py-1 text-xs font-bold text-white">
                     הדגמה פיקטיבית
                   </span>
                 </div>
@@ -619,9 +619,9 @@ export function LandingPage() {
                     setFeatureCat(tab.id)
                     setShowAllFeatures(false)
                   }}
-                  className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+                      className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
                     featureCat === tab.id
-                      ? 'bg-[var(--landing-board)] text-white shadow-sm'
+                      ? 'bg-[var(--color-brand-button)] text-white shadow-sm'
                       : 'bg-[var(--landing-card)] text-ink-soft ring-1 ring-[var(--landing-line)] hover:text-ink'
                   }`}
                 >
