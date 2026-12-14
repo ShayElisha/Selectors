@@ -1762,6 +1762,23 @@ type DayGridItem =
   | { kind: 'empty'; key: string; shiftType: ShiftType }
   | { kind: 'shift'; key: string; shift: ShiftSchedule }
 
+function useHistoryColumns() {
+  const readColumns = () => {
+    if (typeof window === 'undefined') return 3
+    if (window.innerWidth >= 1536) return 4
+    if (window.innerWidth >= 768) return 3
+    return 1
+  }
+  const [columns, setColumns] = useState(readColumns)
+  useEffect(() => {
+    const update = () => setColumns(readColumns())
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
+  return columns
+}
+
 function DayCard({
   day,
   label,
@@ -1776,6 +1793,7 @@ function DayCard({
   onRequestDelete: (s: ShiftSchedule) => void
 }) {
   const { data, module } = useApp()
+  const columns = useHistoryColumns()
   const [expandedShiftId, setExpandedShiftId] = useState<string | null>(null)
   const [panelShift, setPanelShift] = useState<ShiftSchedule | null>(null)
   const models = resolveShiftModels(data.shiftModels, module)
@@ -1808,11 +1826,11 @@ function DayCard({
           <span className="text-[12px] font-medium text-ink-soft">אתמול</span>
         ) : null}
       </header>
-      <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-3">
+      <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-3 2xl:grid-cols-4">
         {dayItems.map((item, index) => {
           const desktopGridPosition = {
-            '--history-grid-column': String((index % 3) + 1),
-            '--history-grid-row': String(Math.floor(index / 3) + 1),
+            '--history-grid-column': String((index % columns) + 1),
+            '--history-grid-row': String(Math.floor(index / columns) + 1),
           } as CSSProperties
 
           if (item.kind === 'empty') {
@@ -1854,10 +1872,10 @@ function DayCard({
               </div>
               {isPanelShift ? (
                 <div
-                  className="relative min-w-0 md:col-span-3 md:col-start-1 md:[grid-row-start:var(--history-panel-row)]"
+                  className="relative min-w-0 md:col-start-1 md:[grid-column-end:-1] md:[grid-row-start:var(--history-panel-row)]"
                   style={{
-                    '--history-panel-row': String(Math.ceil(dayItems.length / 3) + 1),
-                    '--connector-inline-start': `${((index % 3) + 0.5) * (100 / 3)}%`,
+                    '--history-panel-row': String(Math.ceil(dayItems.length / columns) + 1),
+                    '--connector-inline-start': `${((index % columns) + 0.5) * (100 / columns)}%`,
                   } as CSSProperties}
                 >
                   <span

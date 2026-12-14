@@ -212,8 +212,8 @@ export function SelectorRoundTable({
           <div
             className={`grid touch-pan-y grid-cols-1 ${
               compact
-                ? 'gap-2.5 min-[640px]:grid-cols-2 min-[1100px]:grid-cols-3'
-                : 'gap-4 min-[900px]:grid-cols-2'
+                ? 'gap-2.5 min-[640px]:grid-cols-2 min-[1100px]:grid-cols-3 min-[1500px]:grid-cols-4'
+                : 'gap-4 min-[900px]:grid-cols-2 min-[1400px]:grid-cols-3 2xl:grid-cols-4'
             }`}
           >
             {lanes.map((lane, laneIndex) => {

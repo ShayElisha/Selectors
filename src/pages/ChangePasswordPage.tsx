@@ -108,7 +108,7 @@ export function ChangePasswordPage() {
       title="החלפת סיסמה"
       subtitle="הסיסמה החדשה מחליפה את הנוכחית מיד. אין צורך להתחבר מחדש."
     >
-      <form onSubmit={(e) => void submit(e)} className="w-full space-y-4">
+      <form onSubmit={(e) => void submit(e)} className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
         <PasswordField
           id="current-password"
           label="סיסמה נוכחית"
@@ -132,7 +132,7 @@ export function ChangePasswordPage() {
         />
         <ul
           id="password-rules"
-          className="space-y-1.5 rounded-xl border border-line bg-surface/80 px-3 py-2.5 text-[11px] sm:text-xs"
+          className="space-y-1.5 rounded-xl border border-line bg-surface/80 px-3 py-2.5 text-[11px] sm:text-xs md:col-span-2 xl:col-span-1"
         >
           {rules.map((rule) => (
             <li
@@ -162,23 +162,23 @@ export function ChangePasswordPage() {
           disabled={busy}
         />
         {mismatch ? (
-          <p className="text-sm font-medium text-hard" role="alert">
+          <p className="text-sm font-medium text-hard md:col-span-2 xl:col-span-3" role="alert">
             אימות הסיסמה אינו תואם
           </p>
         ) : null}
         {newPassword && currentPassword && newPassword === currentPassword ? (
-          <p className="text-sm font-medium text-hard" role="alert">
+          <p className="text-sm font-medium text-hard md:col-span-2 xl:col-span-3" role="alert">
             הסיסמה החדשה חייבת להיות שונה מהנוכחית
           </p>
         ) : null}
         {error ? (
-          <p className="text-sm font-medium text-hard" role="alert">
+          <p className="text-sm font-medium text-hard md:col-span-2 xl:col-span-3" role="alert">
             {error}
           </p>
         ) : null}
         <button
           type="submit"
-          className="ui-btn ui-btn-primary disabled:opacity-40"
+          className="ui-btn ui-btn-primary w-fit disabled:opacity-40 md:col-span-2 xl:col-span-3"
           disabled={!canSubmit}
         >
           {busy ? 'מעדכן…' : 'עדכון סיסמה'}

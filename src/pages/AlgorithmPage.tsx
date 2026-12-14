@@ -15,8 +15,9 @@ function RuleList({ items }: { items: string[] }) {
 export function AlgorithmPage() {
   return (
     <PublicPage>
-      <div className="space-y-4">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <SectionCard
+          className="lg:col-span-2"
           title="כללי השיבוץ"
           subtitle="כך המערכת בוחרת מי יושב באיזה נתיב. זה הסבר, לא שיבוץ — אפשר תמיד לשנות ידנית."
         >
@@ -54,6 +55,7 @@ export function AlgorithmPage() {
         </SectionCard>
 
         <SectionCard
+          className="lg:col-span-2"
           title="העדפות, כשיש כמה מועמדים כשרים"
           subtitle="הרוטציה בודקת 28 ימים, עם משקל גדול יותר לשבוע האחרון. עומס ומנוחה נבדקים בנפרד על פני 14 ימים. בוקר, צהריים ולילה נספרים."
         >

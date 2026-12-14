@@ -54,14 +54,16 @@ function HelpSection({
   title,
   subtitle,
   children,
+  className = '',
 }: {
   id: string
   title: string
   subtitle?: string
   children: ReactNode
+  className?: string
 }) {
   return (
-    <section id={id} className="scroll-mt-6">
+    <section id={id} className={`scroll-mt-6 ${className}`.trim()}>
       <SectionCard title={title} subtitle={subtitle}>
         <div className="space-y-3 text-sm leading-relaxed text-ink-soft">
           {children}
@@ -147,8 +149,9 @@ const FAQ: { q: string; a: ReactNode }[] = [
 export function HelpPage() {
   return (
     <PublicPage wide>
-      <div className="space-y-4">
+      <div className="grid items-start gap-4 xl:grid-cols-2 2xl:grid-cols-3">
         <SectionCard
+          className="xl:col-span-2 2xl:col-span-3"
           title="מדריך למשתמש"
           subtitle="הסברים פשוטים על כל חלק במערכת — מהמסך הראשי ועד ייצוא הלוח."
         >
@@ -489,7 +492,7 @@ export function HelpPage() {
           />
         </HelpSection>
 
-        <HelpSection id="glossary" title="מילון קצר" subtitle="מילים שחוזרות במערכת">
+        <HelpSection id="glossary" className="xl:col-span-2 2xl:col-span-3" title="מילון קצר" subtitle="מילים שחוזרות במערכת">
           <BulletList
             items={[
               <>
@@ -522,7 +525,7 @@ export function HelpPage() {
           />
         </HelpSection>
 
-        <section id="faq" className="scroll-mt-6">
+        <section id="faq" className="scroll-mt-6 xl:col-span-2 2xl:col-span-3">
           <SectionCard
             title="שאלות נפוצות"
             subtitle="תשובות קצרות על התחברות, שיבוץ ושימוש יומיומי."

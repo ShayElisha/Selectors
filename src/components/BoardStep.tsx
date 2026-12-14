@@ -1836,7 +1836,7 @@ export function BoardStep({
             </div>
           </div>
         ) : (
-        <div className="grid touch-pan-y grid-cols-1 gap-4 p-4 min-[900px]:grid-cols-2">
+        <div className="grid touch-pan-y grid-cols-1 gap-4 p-4 min-[900px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {gateLane && !draft.activeLaneIds.includes(gateLane.id) ? (
             <div className="board-lane-card board-lane-card--gate relative rounded-2xl border border-line bg-card p-4 shadow-sm">
               <h4 className="inline-flex items-center gap-1.5 font-display text-base font-semibold text-ink">

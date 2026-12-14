@@ -1939,7 +1939,7 @@ export function HomePage() {
             text="שיבוצים שמורים מימים אחרים יופיעו כאן."
           />
         ) : (
-          <ul className="space-y-2">
+          <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
             {previousShifts.map((shift) => {
               const assigned = countAssigned(shift)
               const present = shift.presentWorkerIds.length

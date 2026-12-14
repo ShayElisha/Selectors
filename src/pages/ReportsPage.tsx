@@ -64,7 +64,7 @@ export function ReportsPage() {
         </p>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {REPORT_LINKS.map((item) => {
           const Icon = item.icon
           return (

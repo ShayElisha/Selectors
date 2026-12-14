@@ -33,9 +33,9 @@ export function PrivacyPage() {
       >
         <div
           id="policy"
-          className="scroll-mt-6 space-y-6 text-sm leading-relaxed text-ink sm:text-[0.9375rem]"
+          className="scroll-mt-6 grid items-start gap-5 text-sm leading-relaxed text-ink md:grid-cols-2 sm:text-[0.9375rem]"
         >
-          <p className="text-ink-soft">
+          <p className="text-ink-soft md:col-span-2">
             שיבוצון (GATE OUT) הוא כלי פנימי לשיבוץ בודקים וסלקטורים לנתיבים
             בשער יציאה. העמוד הזה מסביר גם מי רשאי להשתמש במערכת ולאיזו מטרה,
             וגם איזה מידע נשמר, מי רואה אותו, ומה מצופה ממי שנכנס. אין כאן

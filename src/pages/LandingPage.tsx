@@ -746,7 +746,7 @@ export function LandingPage() {
             </div>
           </div>
 
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-10 grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {visibleFeatures.map((f) => {
               const Icon = f.icon
               return (
@@ -789,7 +789,7 @@ export function LandingPage() {
                 הרשימה משקפת את המסכים שקיימים בשיבוצון, ולא הדגמה כללית.
               </p>
             </div>
-            <div className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+            <div className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {CAPABILITY_GROUPS.map((group) => (
                 <article key={group.title} className="landing-feature">
                   <h3 className="font-display text-lg font-bold text-ink">{group.title}</h3>

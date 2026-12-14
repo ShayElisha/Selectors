@@ -210,7 +210,7 @@ export function OrgSettingsPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="grid items-start gap-4 xl:grid-cols-2">
       <SectionCard
         title="פרטי הארגון"
         subtitle="השם והלוגו מופיעים ליד תיאור הארגון בכותרת. סימן שיבוצון נשאר במקומו."
@@ -223,8 +223,8 @@ export function OrgSettingsPage() {
               <span className="px-2 text-center text-[12px] text-ink-soft">אין לוגו</span>
             )}
           </div>
-          <div className="min-w-0 flex-1 space-y-3">
-            <label className="block text-sm font-semibold text-ink">
+          <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
+            <label className="block text-sm font-semibold text-ink sm:col-span-2">
               שם הארגון
               <input
                 className="ui-field mt-1"
@@ -266,7 +266,7 @@ export function OrgSettingsPage() {
             </div>
             <button
               type="button"
-              className="ui-btn ui-btn-primary disabled:opacity-40"
+              className="ui-btn ui-btn-primary w-fit disabled:opacity-40 sm:col-span-2"
               disabled={profileSaving || orgName.trim().length < 2}
               onClick={() => void saveProfile()}
             >
@@ -277,6 +277,7 @@ export function OrgSettingsPage() {
       </SectionCard>
 
       <SectionCard
+        className="xl:col-span-2"
         title="אנשי קשר לפורטלי העובדים"
         subtitle="מספרים אלה מופיעים בפורטל של כל מחלקה (סלקטורים, בודקים ומאבטחים) יחד עם עובדי אותה מחלקה — עם כפתור חיוג ו־WhatsApp."
       >
@@ -375,13 +376,14 @@ export function OrgSettingsPage() {
       </SectionCard>
 
       <SectionCard
+        className="xl:col-span-2"
         title="הגדרות שיבוץ"
         subtitle="לכל חלקה אפשר לבחור אם האנשים מתחלפים בסבבים או נשארים בנתיב אחד לכל המשמרת. ההגדרה חלה על משמרות חדשות. שיבוצים שכבר נשמרו נשארים כמו שהיו."
       >
         {visible.length === 0 ? (
           <p className="text-sm text-ink-soft">אין חלקות פתוחות בארגון.</p>
         ) : (
-          <div className="space-y-6">
+          <div className={`grid items-start gap-6 ${visible.length > 1 ? 'xl:grid-cols-2' : ''}`}>
             {visible.map((section) => (
               <fieldset key={section.id} className="min-w-0">
                 <legend className="font-display text-base font-bold text-ink">
@@ -524,7 +526,7 @@ export function OrgSettingsPage() {
                       </span>
                     </label>
                     {hoursDraft.enabled ? (
-                      <div className="mt-3 space-y-4">
+                      <div className="mt-3 grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
                         {selectorModels.map((model) => {
                           const start = model.startMinutes
                           const end = shiftModelAbsoluteEnd(model)
@@ -676,7 +678,7 @@ export function OrgSettingsPage() {
                             </div>
                           )
                         })}
-                        <div className="flex justify-end">
+                        <div className="flex justify-end lg:col-span-2 2xl:col-span-3">
                           <button
                             type="button"
                             disabled={hoursSaving}
@@ -706,7 +708,7 @@ export function OrgSettingsPage() {
                 ) : null}
               </fieldset>
             ))}
-            <div className="flex justify-end">
+            <div className={`flex justify-end ${visible.length > 1 ? 'xl:col-span-2' : ''}`}>
               <button
                 type="button"
                 disabled={!dirty || saving}
@@ -719,7 +721,7 @@ export function OrgSettingsPage() {
           </div>
         )}
       </SectionCard>
-      <p className="text-sm text-ink-soft">
+      <p className="text-sm text-ink-soft xl:col-span-2">
         <Link
           to="/algorithm"
           className="font-semibold text-brand underline decoration-brand/40 underline-offset-4 hover:decoration-brand"

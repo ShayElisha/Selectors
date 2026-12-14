@@ -370,6 +370,7 @@ textarea {
 @layer components {
   .ui-field {
     width: 100%;
+    max-width: min(100%, 24rem);
     min-height: 40px;
     border: 1px solid var(--color-line);
     border-radius: var(--radius-sm);
@@ -414,6 +415,10 @@ textarea {
 
   .ui-field[aria-invalid='true']:focus-visible {
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-hard) 30%, transparent);
+  }
+
+  textarea.ui-field {
+    max-width: min(100%, 42rem);
   }
 }
 
