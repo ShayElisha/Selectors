@@ -908,6 +908,18 @@ export function ShiftPage() {
   const hasFilledBoard = draft.assignments.some((a) =>
     a.workerIds.some(Boolean),
   )
+  const hasSavedShiftForSlot = data.history.some((item) => {
+    if (item.date !== draft.date || item.shiftType !== draft.shiftType) return false
+    const audience = draft.audience
+    if (audience === 'selector') return item.audience === 'selector'
+    if (audience === 'security') return item.audience === 'security'
+    if (audience === 'roster') return item.audience === 'roster'
+    return (
+      item.audience !== 'selector' &&
+      item.audience !== 'security' &&
+      item.audience !== 'roster'
+    )
+  })
 
   const stepIndex = STEPS.findIndex((s) => s.id === shiftStep)
   const unassignedWorkers = draft.unassignedWorkerIds
@@ -1537,42 +1549,6 @@ export function ShiftPage() {
                     הוסף מאורח
                   </button>
                 </div>
-                {rosterOverlap && rosterOverlap.workers.length > 0 && rosterOverlap.hourlyHeadcount.length > 0 ? (
-                  <div className="rounded-xl border border-line bg-surface/60 px-3 py-2 text-xs">
-                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-ink">
-                        מצבת שעות מהסידור ({rosterOverlap.startTime}–{rosterOverlap.endTime})
-                      </span>
-                      <span className="text-[11px] text-ink-soft">
-                        סה״כ {rosterOverlap.workers.length} עובדים חופפים
-                        {rosterOverlap.workers.some((w) => w.relation === 'continuing' || w.relation === 'extended')
-                          ? ` · ${rosterOverlap.workers.filter((w) => w.relation === 'continuing' || w.relation === 'extended').length} ממשיכים`
-                          : ''}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {rosterOverlap.hourlyHeadcount.map((slot) => (
-                        <span
-                          key={slot.hour}
-                          className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2 py-0.5 text-[11px]"
-                          title={
-                            slot.continuingCount > 0
-                              ? `${slot.count} עובדים (${slot.continuingCount} ממשיכים)`
-                              : `${slot.count} עובדים`
-                          }
-                        >
-                          <span className="font-semibold text-ink-soft">{slot.hour}</span>
-                          <span className="font-extrabold text-ink">{slot.count}</span>
-                          {slot.continuingCount > 0 ? (
-                            <span className="text-[10px] font-bold text-brand">
-                              (+{slot.continuingCount})
-                            </span>
-                          ) : null}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
                 <div className="relative">
                   <Search
                     className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-soft"
@@ -2074,50 +2050,56 @@ export function ShiftPage() {
                   המשך
                   <ChevronLeft className="size-4" aria-hidden />
               </button>
-              ) : hasFilledBoard ? (
+              ) : hasFilledBoard || hasSavedShiftForSlot ? (
                 <>
-                  <button
-                    type="button"
-                    disabled={!attendanceAdvance.ok}
-                    title={attendanceAdvance.reason ?? undefined}
-                    onClick={() => setShiftStep('board')}
-                    className="ui-btn ui-btn-primary !py-2 disabled:opacity-40"
-                  >
-                    חזרה ללוח
-                    <ChevronLeft className="size-4" aria-hidden />
-                  </button>
+                  {hasSavedShiftForSlot ? (
+                    <button
+                      type="button"
+                      disabled={!attendanceAdvance.ok}
+                      title={attendanceAdvance.reason ?? undefined}
+                      onClick={() => setShiftStep('board')}
+                      className="ui-btn ui-btn-primary !py-2 disabled:opacity-40"
+                    >
+                      חזרה ללוח
+                      <ChevronLeft className="size-4" aria-hidden />
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     disabled={!attendanceAdvance.ok}
                     title={
                       attendanceAdvance.reason ??
-                      'ינקה את הלוח הקיים ויאפשר שיבוץ ידני מחדש'
+                      (hasSavedShiftForSlot
+                        ? 'ינקה את הלוח הקיים ויאפשר שיבוץ ידני מחדש'
+                        : 'ינקה את הלוח הקיים ויאפשר שיבוץ ידני')
                     }
                     onClick={handleManualAssign}
-                    className="ui-btn ui-btn-ghost !py-2 disabled:opacity-40"
+                    className={`ui-btn ${hasSavedShiftForSlot ? 'ui-btn-ghost' : 'ui-btn-secondary'} !py-2 disabled:opacity-40`}
                   >
                     <Hand className="size-4" aria-hidden />
-                    שיבוץ ידני מחדש
+                    {hasSavedShiftForSlot ? 'שיבוץ ידני מחדש' : 'שיבוץ ידני'}
                   </button>
                   <button
                     type="button"
                     disabled={assigning || !attendanceAdvance.ok}
                     title={
                       attendanceAdvance.reason ??
-                      'יחליף את כל השיבוצים בלוח'
+                      (hasSavedShiftForSlot
+                        ? 'יחליף את כל השיבוצים בלוח'
+                        : undefined)
                     }
                     onClick={handleAutoAssign}
-                    className="ui-btn ui-btn-ghost !py-2 disabled:opacity-40"
+                    className={`ui-btn ${hasSavedShiftForSlot ? 'ui-btn-ghost' : 'ui-btn-primary'} !py-2 disabled:opacity-40`}
                   >
                     <Sparkles className="size-4" aria-hidden />
-                    שיבוץ אוטומטי מחדש
+                    {hasSavedShiftForSlot ? 'שיבוץ אוטומטי מחדש' : 'שיבוץ אוטומטי'}
                   </button>
                   {!usesRounds(draft) ? (
                     <button
                       type="button"
                       disabled={!attendanceAdvance.ok}
                       onClick={openCompare}
-                      className="ui-btn ui-btn-ghost !py-2 disabled:opacity-40"
+                      className={`ui-btn ${hasSavedShiftForSlot ? 'ui-btn-ghost' : 'ui-btn-secondary'} !py-2 disabled:opacity-40`}
                     >
                       השוואת חלופות
                     </button>
@@ -2133,7 +2115,7 @@ export function ShiftPage() {
                     className="ui-btn ui-btn-secondary !py-2 disabled:opacity-40"
                   >
                     <Hand className="size-4" aria-hidden />
-                    שבץ ידני
+                    שיבוץ ידני
                                   </button>
                                   <button
                                     type="button"
@@ -2143,7 +2125,7 @@ export function ShiftPage() {
                     className="ui-btn ui-btn-primary !py-2 disabled:opacity-40"
                   >
                     <Sparkles className="size-4" aria-hidden />
-                    שבץ אוטומטית
+                    שיבוץ אוטומטי
                                   </button>
                                   {!usesRounds(draft) ? (
                                     <button

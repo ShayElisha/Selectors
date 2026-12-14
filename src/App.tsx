@@ -247,7 +247,10 @@ function ProtectedShell() {
           <Route path="reports" element={<ReportsPage />} />
           <Route path="audit" element={<AuditPage />} />
           <Route path="history" element={<HistoryRouter />} />
-          <Route path="history/:shiftId" element={<HistoryPage />} />
+          <Route
+            path="history/:shiftId"
+            element={<PageLoader skeleton label="פותח שיבוץ…" />}
+          />
           <Route path="cancellations" element={<CancellationsPage />} />
           <Route path="equipment" element={<EquipmentRequestsPage />} />
           <Route path="handoff" element={<ShiftHandoffPage />} />

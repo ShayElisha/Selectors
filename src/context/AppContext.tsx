@@ -1199,6 +1199,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const draftLiveRef = useRef(draft)
   draftLiveRef.current = draft
   const editLockRef = useRef<ShiftEditLockRequest | null>(null)
+  const loadShiftFromHistoryRef = useRef<(id: string) => void>(() => {})
+  const openingShiftRef = useRef(false)
+  const openShiftGenerationRef = useRef(0)
   const draftBaselineRef = useRef<string | null>(null)
   const beginRemovalRef = useRef<(workerId: string) => void>(() => {})
   const [healing, setHealing] = useState(false)
@@ -1350,8 +1353,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onShift =
       location.pathname === '/shift' || location.pathname.startsWith('/shift/')
+    if (onShift) openingShiftRef.current = false
     const loadingHistoryItem = /^\/history\/[^/]+\/?$/.test(location.pathname)
-    if (onShift || loadingHistoryItem || !draft) return
+    if (onShift || loadingHistoryItem || openingShiftRef.current || !draft) return
     const baseline = draftBaselineRef.current
     if (baseline !== null && snapshotDraft(draft) === baseline) {
       setDraft(null)
@@ -2273,43 +2277,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!m || !user || loading) return
     const id = decodeURIComponent(m[1])
     const item = data.history.find((h) => h.id === id)
-    if (!item) return
-    let cancelled = false
-    void (async () => {
-      const signedOff = Boolean(item.signOff?.signedAt)
-      if (!signedOff) {
-        const locked = await claimShiftEditLock({
-          date: item.date,
-          shiftType: item.shiftType,
-          audience: parseShiftAudience(item.audience),
-          shiftId: item.id,
-        })
-        if (cancelled) return
-        if (!locked) {
-          navigate('/', { replace: true })
-          return
-        }
-      }
-      if (cancelled) return
-      adoptCleanDraft(draftFromHistoryItem(item, data.lanes))
-      setShiftStep('board')
-      navigate('/shift', { replace: true })
-    })()
-    return () => {
-      cancelled = true
+    if (!item) {
+      if (!loading && data.history.length > 0) navigate('/history', { replace: true })
+      return
     }
-  }, [
-    location.pathname,
-    user,
-    loading,
-    data.history,
-    data.lanes,
-    navigate,
-    setShiftStep,
-    adoptCleanDraft,
-    claimShiftEditLock,
-    draftFromHistoryItem,
-  ])
+    if (openingShiftRef.current) return
+    loadShiftFromHistoryRef.current(id)
+  }, [location.pathname, user, loading, data.history, navigate])
 
   const toSchedule = useCallback((d: ShiftDraft): ShiftSchedule => {
     const now = new Date().toISOString()
@@ -5405,10 +5379,51 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const loadShiftFromHistory = useCallback(
     (id: string) => {
-      navigate(`/history/${encodeURIComponent(id)}`)
+      const item = dataRef.current.history.find((shift) => shift.id === id)
+      if (!item) {
+        notify.error('השיבוץ לא נמצא')
+        return
+      }
+      const replace = /^\/history\/[^/]+\/?$/.test(location.pathname)
+      const startedAt = window.location.pathname
+      const generation = ++openShiftGenerationRef.current
+      openingShiftRef.current = true
+      void (async () => {
+        const signedOff = Boolean(item.signOff?.signedAt)
+        if (!signedOff) {
+          const locked = await claimShiftEditLock({
+            date: item.date,
+            shiftType: item.shiftType,
+            audience: parseShiftAudience(item.audience),
+            shiftId: item.id,
+          })
+          if (generation !== openShiftGenerationRef.current) return
+          if (!locked) {
+            openingShiftRef.current = false
+            navigate('/', { replace: true })
+            return
+          }
+        }
+        if (generation !== openShiftGenerationRef.current) return
+        if (window.location.pathname !== startedAt) {
+          openingShiftRef.current = false
+          return
+        }
+        adoptCleanDraft(draftFromHistoryItem(item, dataRef.current.lanes))
+        setShiftStep('board')
+        navigate('/shift', replace ? { replace: true } : undefined)
+      })()
     },
-    [navigate],
+    [
+      adoptCleanDraft,
+      claimShiftEditLock,
+      draftFromHistoryItem,
+      location.pathname,
+      navigate,
+      setShiftStep,
+    ],
   )
+  loadShiftFromHistoryRef.current = loadShiftFromHistory
 
   const deleteHistoryItem = useCallback(async (id: string) => {
     setSyncing(true)

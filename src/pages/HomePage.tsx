@@ -269,8 +269,8 @@ function ShiftTabs({
 
 function DifficultyBadge({ intensity }: { intensity: Intensity }) {
   const difficulty = {
-    easy: { label: 'קל', dot: 'bg-ink-soft', text: 'text-ink-soft' },
-    medium: { label: 'בינוני', dot: 'bg-warn', text: 'text-ink' },
+    easy: { label: 'קל', dot: 'bg-easy', text: 'text-easy font-semibold' },
+    medium: { label: 'בינוני', dot: 'bg-warn', text: 'text-warn font-semibold' },
     hard: { label: 'קשה', dot: 'bg-hard', text: 'text-hard font-semibold' },
   }[intensity]
   return (
@@ -379,7 +379,7 @@ function LaneTable({
           <col className="w-0 sm:w-[28%]" />
         </colgroup>
         <thead>
-          <tr className="border-b border-line bg-brand/[0.045]">
+          <tr className="border-b border-line bg-brand/10">
             <th scope="col" className="whitespace-nowrap px-3 py-2.5 text-center text-xs font-semibold tracking-wide text-ink-soft uppercase">
               נתיב
             </th>
@@ -405,8 +405,8 @@ function LaneTable({
             return (
               <tr
                 key={row.laneId}
-                className={`h-12 border-b border-line/50 transition-colors last:border-b-0 hover:bg-brand/[0.04] ${
-                  index % 2 === 1 ? 'bg-surface/50' : 'bg-card'
+                className={`h-12 border-b border-line transition-colors last:border-b-0 hover:bg-brand/10 ${
+                  index % 2 === 1 ? 'bg-surface' : 'bg-card'
                 }`}
               >
                 <td className="px-3 py-2 align-middle text-center">
@@ -574,7 +574,7 @@ function KpiCard({
       }}
       title={tooltip}
       aria-describedby={tooltip ? descriptionId : undefined}
-      className="group relative flex h-full min-w-0 flex-col rounded-2xl border border-line/80 bg-card p-4 text-start shadow-[var(--shadow-panel)] transition hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-[var(--shadow-panel-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:p-5"
+      className="group relative flex h-full min-w-0 flex-col rounded-2xl border border-line bg-card p-4 text-start shadow-[var(--shadow-panel)] transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-[var(--shadow-panel-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:p-5"
     >
       <span className="flex items-center justify-between">
         <MetricIconBadge tone={tone}>
@@ -1503,7 +1503,7 @@ export function HomePage() {
       ) : null}
       {shownIsCurrent || displayedShift ? (
         <section
-          className="flex flex-col gap-3 rounded-2xl border border-brand/15 bg-gradient-to-l from-brand/[0.07] via-card to-card px-4 py-4 shadow-[var(--shadow-panel)] sm:flex-row sm:items-center sm:justify-between sm:gap-5 sm:px-6 sm:py-5"
+          className="flex flex-col gap-3 rounded-2xl border border-brand/30 bg-gradient-to-l from-brand/15 via-card to-card px-4 py-4 shadow-[var(--shadow-panel)] sm:flex-row sm:items-center sm:justify-between sm:gap-5 sm:px-6 sm:py-5"
           aria-label="פעולות ליצירה ועריכת משמרת"
         >
           <div className="flex min-w-0 items-start gap-3">
@@ -1848,7 +1848,7 @@ export function HomePage() {
       </section>
 
       {/* Other saved shifts */}
-      <section className="rounded-2xl border border-line/80 bg-card/95 p-4 shadow-[var(--shadow-panel)] sm:p-5 no-print">
+      <section className="rounded-2xl border border-line bg-card p-4 shadow-[var(--shadow-panel)] sm:p-5 no-print">
         <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-ink sm:text-sm">
           <span className="inline-flex size-8 items-center justify-center rounded-lg bg-accent-soft text-accent ring-1 ring-accent/15">
             <Clock className="size-4" aria-hidden />
