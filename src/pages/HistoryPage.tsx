@@ -43,6 +43,10 @@ import {
 import { explainSavedBoard } from '../algorithm'
 import { isGateManagerLane } from '../lib/gateManager'
 import { effectiveStaffingStandard } from '../lib/shiftStaffing'
+import {
+  shiftShortageTimeline,
+  type ShortageStage,
+} from '../lib/shiftShortageTimeline'
 import { usesRounds } from '../lib/assignmentMode'
 import { selectorLanes } from '../lib/selectorRounds'
 import { workerShiftEnd } from '../lib/workerShiftStatus'
@@ -678,6 +682,86 @@ function LaneTable({
   )
 }
 
+function ShortageStageList({
+  title,
+  stages,
+  unit,
+}: {
+  title: string
+  stages: ShortageStage[]
+  unit: 'people' | 'places'
+}) {
+  if (stages.length === 0) return null
+  return (
+    <section className="rounded-xl border border-line bg-page/70 px-3 py-2.5">
+      <h4 className="text-sm font-semibold text-ink">{title}</h4>
+      <ol className="mt-2 grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
+        {stages.map((stage) => (
+          <li
+            key={`${stage.fromMinutes}-${stage.toMinutes}-${stage.deficit}`}
+            className="rounded-lg border border-line/80 bg-card px-2.5 py-2 text-[13px]"
+          >
+            <div className="font-medium text-ink">
+              <Ltr>
+                {formatMinutes(stage.fromMinutes)}–{formatMinutes(stage.toMinutes)}
+              </Ltr>
+            </div>
+            <div className={stage.deficit > 0 ? 'font-semibold text-urgent' : 'text-ok'}>
+              {stage.deficit > 0
+                ? unit === 'people'
+                  ? `חסרים ${stage.deficit}`
+                  : `חסרים ${stage.deficit} מקומות`
+                : unit === 'people'
+                  ? 'אין חוסר בכוח אדם'
+                  : 'אין חוסר בעמדות'}
+            </div>
+            <div className="text-ink-soft">
+              {unit === 'people'
+                ? `פעילים ${stage.present} · תקן ${stage.standard}`
+                : `משובצים ${stage.present} · תקן ${stage.standard}`}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+function ShortageTimeline({ shift }: { shift: ShiftSchedule }) {
+  const { data, module } = useApp()
+  const models = useMemo(
+    () => resolveShiftModels(data.shiftModels, module),
+    [data.shiftModels, module],
+  )
+  const timeline = useMemo(
+    () =>
+      shiftShortageTimeline(
+        shift,
+        data.lanes,
+        models,
+        data.workerWindowPresets ?? [],
+      ),
+    [shift, data.lanes, models, data.workerWindowPresets],
+  )
+  if (timeline.headcount.length === 0 && timeline.stations.length === 0) {
+    return null
+  }
+  return (
+    <div className="mb-3 grid gap-2">
+      <ShortageStageList
+        title="חוסר בכוח אדם לפי שלבי המשמרת"
+        stages={timeline.headcount}
+        unit="people"
+      />
+      <ShortageStageList
+        title="חוסר בעמדות לפי שלבי המשמרת"
+        stages={timeline.stations}
+        unit="places"
+      />
+    </div>
+  )
+}
+
 function ShiftDetails({
   shift,
   search,
@@ -764,6 +848,7 @@ function ShiftDetails({
 
   return (
     <div className="min-w-0 space-y-3">
+      <ShortageTimeline shift={shift} />
       <div className="grid min-w-0 gap-3 md:grid-cols-2">
         <EndTimeGroups rows={workerEndRows} />
 
