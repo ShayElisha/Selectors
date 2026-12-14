@@ -682,19 +682,11 @@ function LaneTable({
   )
 }
 
-function ShortageStageList({
-  title,
-  stages,
-  unit,
-}: {
-  title: string
-  stages: ShortageStage[]
-  unit: 'people' | 'places'
-}) {
+function ShortageStageList({ stages }: { stages: ShortageStage[] }) {
   if (stages.length === 0) return null
   return (
     <section className="rounded-xl border border-line bg-page/70 px-3 py-2.5">
-      <h4 className="text-sm font-semibold text-ink">{title}</h4>
+      <h4 className="text-sm font-semibold text-ink">חוסר בכוח אדם לפי שלבי המשמרת</h4>
       <ol className="mt-2 grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
         {stages.map((stage) => (
           <li
@@ -707,18 +699,10 @@ function ShortageStageList({
               </Ltr>
             </div>
             <div className={stage.deficit > 0 ? 'font-semibold text-urgent' : 'text-ok'}>
-              {stage.deficit > 0
-                ? unit === 'people'
-                  ? `חסרים ${stage.deficit}`
-                  : `חסרים ${stage.deficit} מקומות`
-                : unit === 'people'
-                  ? 'אין חוסר בכוח אדם'
-                  : 'אין חוסר בעמדות'}
+              {stage.deficit > 0 ? `חסרים ${stage.deficit}` : 'אין חוסר בכוח אדם'}
             </div>
             <div className="text-ink-soft">
-              {unit === 'people'
-                ? `פעילים ${stage.present} · תקן ${stage.standard}`
-                : `משובצים ${stage.present} · תקן ${stage.standard}`}
+              {`פעילים ${stage.present} · תקן ${stage.standard}`}
             </div>
           </li>
         ))}
@@ -733,31 +717,19 @@ function ShortageTimeline({ shift }: { shift: ShiftSchedule }) {
     () => resolveShiftModels(data.shiftModels, module),
     [data.shiftModels, module],
   )
-  const timeline = useMemo(
+  const stages = useMemo(
     () =>
       shiftShortageTimeline(
         shift,
-        data.lanes,
         models,
         data.workerWindowPresets ?? [],
       ),
-    [shift, data.lanes, models, data.workerWindowPresets],
+    [shift, models, data.workerWindowPresets],
   )
-  if (timeline.headcount.length === 0 && timeline.stations.length === 0) {
-    return null
-  }
+  if (stages.length === 0) return null
   return (
-    <div className="mb-3 grid gap-2">
-      <ShortageStageList
-        title="חוסר בכוח אדם לפי שלבי המשמרת"
-        stages={timeline.headcount}
-        unit="people"
-      />
-      <ShortageStageList
-        title="חוסר בעמדות לפי שלבי המשמרת"
-        stages={timeline.stations}
-        unit="places"
-      />
+    <div className="mb-3">
+      <ShortageStageList stages={stages} />
     </div>
   )
 }

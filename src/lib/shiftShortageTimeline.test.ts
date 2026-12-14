@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Lane, ShiftSchedule } from '../types'
+import type { ShiftSchedule } from '../types'
 import { shiftShortageTimeline } from './shiftShortageTimeline'
 
 const models = [
@@ -9,23 +9,6 @@ const models = [
     startMinutes: 14 * 60 + 30,
     endMinutes: 21 * 60 + 30,
     order: 1,
-  },
-]
-
-const lanes: Lane[] = [
-  {
-    id: 'lane-1',
-    name: 'נתיב 9-10',
-    staffingStandard: 2,
-    requiredCertifications: [],
-    intensity: 'hard',
-  },
-  {
-    id: 'gate',
-    name: 'מנהל שער',
-    staffingStandard: 1,
-    requiredCertifications: [],
-    intensity: 'medium',
   },
 ]
 
@@ -55,11 +38,10 @@ describe('shiftShortageTimeline', () => {
         },
         assignments: [{ laneId: 'lane-1', workerIds: ['morning', 'late'] }],
       }),
-      lanes,
       models,
     )
 
-    expect(timeline.headcount.map((stage) => ({
+    expect(timeline.map((stage) => ({
       from: stage.fromMinutes,
       to: stage.toMinutes,
       deficit: stage.deficit,
@@ -71,33 +53,15 @@ describe('shiftShortageTimeline', () => {
     ])
   })
 
-  it('records station shortage changes as lane coverage changes', () => {
-    const timeline = shiftShortageTimeline(
-      shift({
-        presentWorkerIds: ['a', 'b'],
-        assignments: [{ laneId: 'lane-1', workerIds: ['a', 'b'] }],
-        staffingOverrides: { 'lane-1': 2 },
-        seatSpan: { startMinutes: 870, endMinutes: 1290 },
-        seatSegments: [
-          { workerId: 'a', laneId: 'lane-1', fromMinutes: 870, toMinutes: 1290 },
-          { workerId: 'b', laneId: 'lane-1', fromMinutes: 1110, toMinutes: 1290 },
-        ],
-      }),
-      lanes,
-      models,
-    )
-
-    expect(timeline.headcount).toEqual([])
+  it('omits headcount stages when the shift has no headcount standard', () => {
     expect(
-      timeline.stations.map((stage) => ({
-        from: stage.fromMinutes,
-        to: stage.toMinutes,
-        deficit: stage.deficit,
-        present: stage.present,
-      })),
-    ).toEqual([
-      { from: 870, to: 1110, deficit: 1, present: 1 },
-      { from: 1110, to: 1290, deficit: 0, present: 2 },
-    ])
+      shiftShortageTimeline(
+        shift({
+          presentWorkerIds: ['a', 'b'],
+          assignments: [{ laneId: 'lane-1', workerIds: ['a', 'b'] }],
+        }),
+        models,
+      ),
+    ).toEqual([])
   })
 })
