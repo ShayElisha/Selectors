@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchGuestWorkersRemote, type GuestWorker } from '../api'
+import { loadSession } from '../auth'
 import type { ShiftSchedule, Worker } from '../types'
 
 type GuestNameSource = {
@@ -8,8 +9,18 @@ type GuestNameSource = {
 }
 
 let guestCache: GuestWorker[] | null = null
+let guestCacheModule = ''
 let guestPromise: Promise<GuestWorker[]> | null = null
+let guestPromiseModule = ''
 const guestListeners = new Set<(rows: GuestWorker[]) => void>()
+
+function guestModuleKey(): string {
+  return loadSession()?.module ?? ''
+}
+
+function cachedGuestsForCurrentModule(): GuestWorker[] {
+  return guestCache && guestCacheModule === guestModuleKey() ? guestCache : []
+}
 
 export function guestWorkerAsWorker(g: GuestWorker): Worker {
   return {
@@ -34,29 +45,40 @@ export function mergeShiftRoster(workers: Worker[], guests: Worker[]): Worker[] 
 }
 
 export function loadGuestWorkers(): Promise<GuestWorker[]> {
-  if (guestCache) return Promise.resolve(guestCache)
-  if (!guestPromise) {
-    guestPromise = fetchGuestWorkersRemote()
-      .then((rows) => {
-        guestCache = rows
-        for (const listener of guestListeners) listener(rows)
-        return rows
-      })
-      .catch((error) => {
-        guestPromise = null
-        throw error
-      })
+  const moduleKey = guestModuleKey()
+  if (guestCache && guestCacheModule === moduleKey) {
+    return Promise.resolve(guestCache)
   }
-  return guestPromise
+  if (guestPromise && guestPromiseModule === moduleKey) return guestPromise
+  guestPromiseModule = moduleKey
+  const request = fetchGuestWorkersRemote()
+    .then((rows) => {
+      if (guestModuleKey() !== moduleKey) return rows
+      guestCache = rows
+      guestCacheModule = moduleKey
+      for (const listener of guestListeners) listener(rows)
+      return rows
+    })
+    .catch((error) => {
+      if (guestPromise === request) guestPromise = null
+      throw error
+    })
+    .finally(() => {
+      if (guestPromise === request) guestPromise = null
+    })
+  guestPromise = request
+  return request
 }
 
 export function useGuestWorkers(): GuestWorker[] {
-  const [guests, setGuests] = useState<GuestWorker[]>(guestCache ?? [])
+  const moduleKey = guestModuleKey()
+  const [guests, setGuests] = useState<GuestWorker[]>(cachedGuestsForCurrentModule)
   useEffect(() => {
     let alive = true
     const onRows = (rows: GuestWorker[]) => {
-      if (alive) setGuests(rows)
+      if (alive && guestModuleKey() === moduleKey) setGuests(rows)
     }
+    setGuests(cachedGuestsForCurrentModule())
     guestListeners.add(onRows)
     void loadGuestWorkers()
       .then(onRows)
@@ -65,14 +87,14 @@ export function useGuestWorkers(): GuestWorker[] {
       alive = false
       guestListeners.delete(onRows)
     }
-  }, [])
+  }, [moduleKey])
   return guests
 }
 
 export function guestDisplayName(
   id: string,
   shift?: GuestNameSource | null,
-  guests: { id: string; fullName: string }[] = guestCache ?? [],
+  guests: { id: string; fullName: string }[] = cachedGuestsForCurrentModule(),
 ): string | undefined {
   const saved = shift?.guestWorkers?.find((guest) => guest.id === id)?.fullName?.trim()
   if (saved) return saved
@@ -94,7 +116,7 @@ export function isGuestPerson(
   id: string,
   shift?: GuestNameSource | null,
   localIds?: Set<string>,
-  guests: { id: string }[] = guestCache ?? [],
+  guests: { id: string }[] = cachedGuestsForCurrentModule(),
 ): boolean {
   if (shift?.guestWorkerIds?.includes(id)) return true
   if (shift?.guestWorkers?.some((guest) => guest.id === id)) return true
