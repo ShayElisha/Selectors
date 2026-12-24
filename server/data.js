@@ -3433,6 +3433,16 @@ export async function signOffShiftsBulk(ids, signature, actor, options = {}) {
     }
     locked = toClose.length;
     if (locked === 0) {
+      // Re-locking already-closed shifts refreshes pay records from the
+      // current personal hours, even though no new sign-off was added.
+      const target = targetForScope(scope);
+      const db = await getDb(target);
+      await enqueueBackgroundJob(db, null, {
+        id: `${randomUUID()}:payroll`,
+        type: "shift.payroll",
+        scope,
+      });
+      kickBackgroundJobProcessor();
       return { locked: 0, data: publicData(latest) };
     }
 

@@ -646,23 +646,30 @@ export async function createPayEntriesForShift(
       const payOwnerId = String(payOwnerIds.get(String(workerId)) || workerId)
       const doc = await loadDoc(orgId, payOwnerId)
 
-      // Check if entry already exists for this date/time
-      const exists = doc.entries.some(
+      // An auto entry from this shift for this worker is refreshed in
+      // place on every lock, so changed personal hours (preset edits,
+      // continuation sync) always reach the pay records.
+      const existingIndex = doc.entries.findIndex(
         (e) =>
-          e.date === entry.date &&
-          e.start === entry.start &&
-          e.end === entry.end,
+          e.sourceShiftId === entry.sourceShiftId &&
+          String(e.sourceWorkerId || '') === entry.sourceWorkerId,
       )
-
-      if (exists) {
-        console.log(`Pay entry already exists for worker ${workerId} on ${shiftDate}`)
+      const existing = existingIndex >= 0 ? doc.entries[existingIndex] : null
+      if (
+        existing &&
+        existing.date === entry.date &&
+        existing.start === entry.start &&
+        existing.end === entry.end
+      ) {
         continue
       }
 
-      // Check for overlaps
-      const hasOverlap = doc.entries.some((existing) => {
-        if (existing.date !== entry.date) return false
-        return overlaps(entry.span, intervalOf(existing))
+      // Overlap with a *different* entry (manual or another shift) still
+      // blocks, but the shift's own previous entry never blocks itself.
+      const hasOverlap = doc.entries.some((other, index) => {
+        if (index === existingIndex) return false
+        if (other.date !== entry.date) return false
+        return overlaps(entry.span, intervalOf(other))
       })
 
       if (hasOverlap) {
@@ -670,8 +677,11 @@ export async function createPayEntriesForShift(
         continue
       }
 
-      // Add entry to document
-      const updatedEntries = [...doc.entries, entry]
+      const updatedEntries = existing
+        ? doc.entries.map((e, index) =>
+            index === existingIndex ? { ...e, ...entry, id: e.id } : e,
+          )
+        : [...doc.entries, entry]
       await collection.updateOne(
         { orgId, workerId: payOwnerId },
         {
@@ -690,7 +700,9 @@ export async function createPayEntriesForShift(
         { upsert: true },
       )
 
-      console.log(`Created pay entry for worker ${workerId}: ${startClock}-${endClock}`)
+      console.log(
+        `${existing ? 'Updated' : 'Created'} pay entry for worker ${workerId}: ${startClock}-${endClock}`,
+      )
     } catch (err) {
       console.error(`Failed to create pay entry for worker ${workerId}:`, err)
     }
@@ -753,6 +765,48 @@ export async function createPayEntriesForCompletedShifts(
         { orgId: String(scope.orgId), workerId: payOwnerId },
         { $set: { entries, updatedAt: new Date().toISOString() } },
       )
+    }
+  }
+
+  // Remove auto entries whose worker no longer has personal hours on the
+  // locked shift (removed from present list, window cleared, ineligible),
+  // so every lock reflects the current personal shifts.
+  {
+    const completedById = new Map(
+      completedShifts.map((shift) => [String(shift.id || ''), shift]),
+    )
+    const docs = await collection
+      .find({ orgId: String(scope.orgId) })
+      .toArray()
+    for (const doc of docs) {
+      const entries = (doc.entries || []).filter((entry) => {
+        const shift = completedById.get(String(entry.sourceShiftId || ''))
+        if (!shift) return true
+        const workerId = String(entry.sourceWorkerId || '')
+        const worker = workerById.get(workerId)
+        const stillEarns =
+          payrollWorkerIdsForShift(shift).includes(workerId) &&
+          isPayEligibleWorker(worker) &&
+          Boolean(shift.workerWindows?.[workerId]) &&
+          (workerWindowPresets ?? []).some(
+            (preset) =>
+              String(preset.id) === String(shift.workerWindows[workerId]),
+          ) &&
+          !hasOpenWorkerContinuation(
+            shift,
+            workerId,
+            history,
+            workerWindowPresets,
+            shiftModels,
+          )
+        return stillEarns
+      })
+      if (entries.length !== (doc.entries || []).length) {
+        await collection.updateOne(
+          { orgId: String(scope.orgId), workerId: doc.workerId },
+          { $set: { entries, updatedAt: new Date().toISOString() } },
+        )
+      }
     }
   }
 

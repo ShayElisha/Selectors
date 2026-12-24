@@ -27,6 +27,7 @@ describe('worker pay entries', () => {
     vi.clearAllMocks()
     collection = {
       findOne: vi.fn(),
+      find: vi.fn(() => ({ toArray: vi.fn().mockResolvedValue([]) })),
       updateOne: vi.fn().mockResolvedValue({ matchedCount: 1 }),
       createIndex: vi.fn().mockResolvedValue(undefined),
     }
@@ -322,5 +323,56 @@ describe('worker pay entries', () => {
     const result = await getWorkerPay({}, {})
 
     expect(result.entries.map((entry) => entry.id)).toEqual(['generated'])
+  })
+
+  it('updates the existing auto entry when personal hours change on re-lock', async () => {
+    collection.findOne.mockResolvedValueOnce({
+      orgId: 'org-1',
+      workerId: 'w1',
+      basis: 'hourly',
+      amount: 60,
+      rates: [],
+      entries: [
+        {
+          id: 'auto-entry',
+          sourceShiftId: 'morning',
+          sourceWorkerId: 'w1',
+          date: '2026-11-18',
+          start: '06:00',
+          end: '14:30',
+          kind: 'work',
+        },
+      ],
+    })
+
+    await createPayEntriesForShift(
+      {
+        id: 'morning',
+        date: '2026-11-18',
+        shiftType: 'morning',
+        presentWorkerIds: ['w1'],
+        workerWindows: { w1: 'long' },
+      },
+      [{ id: 'long', start: 360, end: 1110 }],
+      { orgId: 'org-1', module: 'inspectors' },
+      [{ id: 'morning', startMinutes: 360, endMinutes: 870 }],
+    )
+
+    expect(collection.updateOne).toHaveBeenCalledWith(
+      { orgId: 'org-1', workerId: 'w1' },
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          entries: [
+            expect.objectContaining({
+              id: 'auto-entry',
+              sourceShiftId: 'morning',
+              start: '06:00',
+              end: '18:30',
+            }),
+          ],
+        }),
+      }),
+      { upsert: true },
+    )
   })
 })
