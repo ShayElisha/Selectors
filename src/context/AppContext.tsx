@@ -17,11 +17,10 @@ import {
   buildLaneLastSeatings,
   isQualified,
   isLastLaneOccupant,
-  runAssignmentAlgorithm,
-  runAssignmentAlgorithmWithProgress,
   type AssignmentResult,
   type PlacementExplanation,
 } from '../algorithm'
+import { algorithmForModule } from '../algorithms'
 import {
   ApiError,
   acquireShiftEditLockRemote,
@@ -164,7 +163,6 @@ import {
 } from '../lib/briefings'
 import {
   assignSelectorRounds,
-  assignSelectorRoundsWithProgress,
   applyLaneActivityHours,
   clearWorkerFromRounds,
   emptySelectorRounds,
@@ -3871,7 +3869,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         )
         // Multi-start search with real progress: thousands of board checks,
         // painted through the assigning loader instead of an instant result.
-        const placed = await runAssignmentAlgorithmWithProgress(
+        const placed = await algorithmForModule(
+          activeModule(user),
+        ).runSingleWithProgress(
           activeLanes,
           presentWorkers,
           data.history,
@@ -3960,7 +3960,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Same multi-start budget as single-mode (~1000 board checks) with progress.
       const moduleKey = activeModule(user)
       const bounds = selectorRoundBounds(d.shiftType, data.shiftModels, moduleKey)
-      const result = await assignSelectorRoundsWithProgress(
+      const result = await algorithmForModule(moduleKey).runRoundsWithProgress(
         {
           shiftType: d.shiftType,
           bounds,
@@ -4136,15 +4136,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       shiftType: draft.shiftType,
       roster: data.workers,
     }
+    const moduleAlgorithm = algorithmForModule(activeModule(user))
     return {
-      loadFair: runAssignmentAlgorithm(
+      loadFair: moduleAlgorithm.runSingle(
         activeLanes,
         presentWorkers,
         data.history,
         data.lanes,
         { ...shared, objective: 'loadFair' },
       ),
-      hardExperience: runAssignmentAlgorithm(
+      hardExperience: moduleAlgorithm.runSingle(
         activeLanes,
         presentWorkers,
         data.history,
