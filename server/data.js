@@ -648,7 +648,10 @@ export function assertOrgManagerEdits(nextWorkers, prevWorkers, actor) {
     (nextWorkers || []).map((worker) => [worker.id, worker]),
   );
 
-  // Shift managers may edit fields (e.g. email) but must not remove org managers.
+  // Shift managers may edit ordinary fields, but must not remove org managers
+  // or change a manager's login identity (phone/email): those fields sync to
+  // the login account, so changing them would redirect password-reset and
+  // MFA codes and allow account takeover.
   for (const prev of prevWorkers || []) {
     if (!prev?.isOrgManager) continue;
     if (!nextById.has(prev.id)) {
@@ -671,6 +674,18 @@ export function assertOrgManagerEdits(nextWorkers, prevWorkers, actor) {
       const err = new Error("רק מנהל ארגון יכול למנות או להסיר מנהל משמרת");
       err.status = 403;
       throw err;
+    }
+    if (prev && (prev.isManager || prev.isOrgManager)) {
+      const identityChanged =
+        normalizePhone(prev.phone) !== normalizePhone(worker.phone) ||
+        normalizeEmail(prev.email) !== normalizeEmail(worker.email);
+      if (identityChanged) {
+        const err = new Error(
+          "רק מנהל ארגון יכול לשנות טלפון או אימייל של מנהל",
+        );
+        err.status = 403;
+        throw err;
+      }
     }
     if (prev?.isOrgManager) {
       const prevStatus = prev.status || "active";

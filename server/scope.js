@@ -48,7 +48,7 @@ export async function scopeForRequest(req) {
   }
   const actor = req.activeUser || await refreshManagerSession(tokenUser)
   const org = await getOrganization(actor.orgId)
-  if (!org) {
+  if (!org || org.deletedAt) {
     const err = new Error('הארגון נמחק. יש להתחבר מחדש.')
     err.status = 401
     throw err

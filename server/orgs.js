@@ -302,7 +302,9 @@ export async function refreshOrgSession(user) {
     return copySession(cached.session)
   }
   const org = await getOrganization(user.orgId)
-  if (!org) throw httpError('הארגון נמחק. יש להתחבר מחדש.', 401)
+  if (!org || org.deletedAt) {
+    throw httpError('הארגון נמחק. יש להתחבר מחדש.', 401)
+  }
   const accountCol = await accounts()
   let account =
     (await accountCol.findOne({ _id: String(user.id), orgId: String(user.orgId) })) ||

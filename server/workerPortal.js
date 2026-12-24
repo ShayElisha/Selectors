@@ -556,7 +556,7 @@ export async function requireWorkerActor(req) {
   const actor = await refreshOrgSession(tokenUser)
   if (actor.role !== 'worker') throw httpError('אין הרשאה לפורטל עובדים', 403)
   const org = await getOrganization(actor.orgId)
-  if (!org || org.status !== 'approved') throw httpError('הארגון אינו מאושר', 403)
+  if (!org || org.deletedAt || org.status !== 'approved') throw httpError('הארגון אינו מאושר', 403)
   const module =
     actor.module ||
     (actor.modules?.inspectors

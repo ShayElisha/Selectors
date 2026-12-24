@@ -42,12 +42,60 @@ describe('assertOrgManagerEdits', () => {
     ).toThrow(/מנהל ארגון/)
   })
 
-  it('allows shift managers to change an org manager email', () => {
+  it('blocks shift managers from changing an org manager email', () => {
     expect(() =>
       assertOrgManagerEdits(
         [{ ...orgBoss, email: 'new@example.com' }],
         [orgBoss],
         shiftManager,
+      ),
+    ).toThrow(/טלפון או אימייל של מנהל/)
+  })
+
+  it('blocks shift managers from changing a shift manager phone', () => {
+    const peer = {
+      id: 'peer',
+      isManager: true,
+      isOrgManager: false,
+      phone: '0501234567',
+      email: 'peer@example.com',
+    }
+    expect(() =>
+      assertOrgManagerEdits(
+        [{ ...peer, phone: '0509999999' }],
+        [peer],
+        shiftManager,
+      ),
+    ).toThrow(/טלפון או אימייל של מנהל/)
+  })
+
+  it('allows shift managers to edit non-identity fields of an org manager', () => {
+    expect(() =>
+      assertOrgManagerEdits(
+        [{ ...orgBoss, city: 'חיפה' }],
+        [orgBoss],
+        shiftManager,
+      ),
+    ).not.toThrow()
+  })
+
+  it('allows shift managers to change a plain worker email', () => {
+    const worker = { id: 'w1', isManager: false, isOrgManager: false, email: 'a@example.com' }
+    expect(() =>
+      assertOrgManagerEdits(
+        [{ ...worker, email: 'b@example.com' }],
+        [worker],
+        shiftManager,
+      ),
+    ).not.toThrow()
+  })
+
+  it('allows org managers to change a manager email', () => {
+    expect(() =>
+      assertOrgManagerEdits(
+        [{ ...orgBoss, email: 'new@example.com' }],
+        [orgBoss],
+        orgManager,
       ),
     ).not.toThrow()
   })
