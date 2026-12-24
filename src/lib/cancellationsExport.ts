@@ -10,7 +10,11 @@ export type CancellationRow = {
 
 function csvCell(value: string | number): string {
   let text = String(value ?? '')
-  if (/^\s*[=+\-@]/.test(text)) text = `'${text}`
+  // Neutralize spreadsheet formula injection from user-controlled text
+  // (numbers stay numeric so negative values are not mangled).
+  if (typeof value === 'string' && /^([\t\r]|\s*[=+\-@])/.test(text)) {
+    text = `'${text}`
+  }
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 

@@ -12,6 +12,27 @@ const JOB_COLLECTION = 'background_jobs'
 
 let localTimer
 let processing = false
+const indexedTargets = new Set()
+
+async function ensureJobIndexes(target, col) {
+  if (indexedTargets.has(target)) return
+  indexedTargets.add(target)
+  try {
+    await col.createIndex({ status: 1, nextAttemptAt: 1, createdAt: 1 })
+    // Completed/dead jobs (and their payloads) expire instead of accumulating.
+    await col.createIndex(
+      { completedAt: 1 },
+      { expireAfterSeconds: 30 * 24 * 60 * 60 },
+    )
+    await col.createIndex(
+      { failedAt: 1 },
+      { expireAfterSeconds: 90 * 24 * 60 * 60 },
+    )
+  } catch (error) {
+    indexedTargets.delete(target)
+    console.error('[background-jobs] index creation failed', error?.message || error)
+  }
+}
 
 export async function enqueueBackgroundJob(db, session, job) {
   const now = new Date()
@@ -75,6 +96,7 @@ async function runJob(job) {
 async function processTarget(target, limit) {
   const db = await getDb(target)
   const col = jobCollection(db)
+  await ensureJobIndexes(target, col)
   const now = new Date()
   const expiredLock = new Date(now.getTime() - LOCK_TIMEOUT_MS)
   const jobs = await col
@@ -111,7 +133,7 @@ async function processTarget(target, limit) {
         { _id: job._id, status: 'processing', lockId },
         {
           $set: { status: 'completed', completedAt: new Date() },
-          $unset: { lockedAt: '', lockId: '', lastError: '' },
+          $unset: { lockedAt: '', lockId: '', lastError: '', payload: '' },
         },
       )
       processed += 1
@@ -129,7 +151,11 @@ async function processTarget(target, limit) {
               ? { failedAt: new Date() }
               : { nextAttemptAt: new Date(Date.now() + delay) }),
           },
-          $unset: { lockedAt: '', lockId: '' },
+          $unset: {
+            lockedAt: '',
+            lockId: '',
+            ...(dead ? { payload: '' } : {}),
+          },
         },
       )
       console.error(`[background-jobs] ${job.type} failed (${attempts}/${MAX_ATTEMPTS})`, message)

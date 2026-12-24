@@ -7,6 +7,7 @@ import {
   withDbTransaction,
 } from './db.js'
 import { appendAuditLog } from './audit.js'
+import { isValidImageDataUrl } from './imageDataUrl.js'
 import { piiLookupCandidates, sealWorkerPii } from './piiCrypto.js'
 import {
   sendModulesOpenedEmail,
@@ -233,33 +234,11 @@ async function ensureOrgManagerFlag(account, org) {
   if (account.isOrgManager) return account
 
   const accountCol = await accounts()
-  let shouldPromote = await workerMarksPhoneOrgManager(org._id, account.phone)
-
-  if (!shouldPromote) {
-    const existingFlag = await accountCol.findOne({
-      orgId: String(org._id),
-      status: 'active',
-      isOrgManager: true,
-    })
-    if (!existingFlag) {
-      if (
-        org.primaryAccountId &&
-        String(account._id) === String(org.primaryAccountId)
-      ) {
-        shouldPromote = true
-      } else {
-        const managers = await accountCol
-          .find({
-            orgId: String(org._id),
-            status: 'active',
-            role: { $ne: 'worker' },
-          })
-          .toArray()
-        shouldPromote =
-          managers.length === 1 && String(managers[0]._id) === String(account._id)
-      }
-    }
-  }
+  // Only an explicit org-manager marking on a worker record repairs the flag.
+  // Being the primary account or the sole manager must not auto-promote:
+  // that made demotion impossible and let an unauthenticated login attempt
+  // mutate privileges.
+  const shouldPromote = await workerMarksPhoneOrgManager(org._id, account.phone)
 
   if (!shouldPromote) return account
 
@@ -942,6 +921,12 @@ export async function authenticateManager(phoneRaw, credentials = {}) {
   if (!password) return { next: 'login', phone }
 
   if (!superAdmin && !account) {
+    // Spend the same scrypt work as a real account check so response
+    // timing does not reveal whether the phone is registered.
+    await verifyPassword(
+      password.slice(0, 256),
+      'scrypt$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    )
     throw httpError('מספר הטלפון או הסיסמה אינם נכונים', 401)
   }
 
@@ -949,9 +934,6 @@ export async function authenticateManager(phoneRaw, credentials = {}) {
   if (account && !org) throw httpError('הארגון לא נמצא', 401)
   if (account && account.status !== 'active') {
     throw httpError('מספר הטלפון או הסיסמה אינם נכונים', 401)
-  }
-  if (account && org) {
-    account = await ensureOrgManagerFlag(account, org)
   }
 
   const identity = superAdmin || sessionFromAccount(account, org)
@@ -1444,7 +1426,7 @@ function publicOrgProfile(org) {
   const logo = typeof org?.logo === 'string' ? org.logo : ''
   return {
     name: String(org?.name || ''),
-    logo: logo.startsWith('data:image/') ? logo : '',
+    logo: isValidImageDataUrl(logo, 180_000) ? logo : '',
     portalContacts: listOrgPortalContacts(org),
   }
 }
@@ -1459,7 +1441,7 @@ export async function updateOrgProfile(orgId, profile) {
   }
   let logo = profile?.logo == null ? publicOrgProfile(org).logo : String(profile.logo)
   if (logo) {
-    if (!/^data:image\/(png|jpeg|webp);base64,/.test(logo) || logo.length > 180_000) {
+    if (!isValidImageDataUrl(logo, 180_000)) {
       throw httpError('הלוגו צריך להיות תמונה קטנה מסוג PNG, JPG או WEBP', 400)
     }
   } else {

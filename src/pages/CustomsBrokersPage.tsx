@@ -31,7 +31,11 @@ import type { CustomsBroker, CustomsBrokerContact } from '../types'
 const PAGE_SIZE = 40
 
 function exportCustomsBrokersCsv(brokers: CustomsBroker[]) {
-  const cell = (value: string) => `"${value.replace(/"/g, '""')}"`
+  const cell = (value: string) => {
+    // Neutralize spreadsheet formula injection from user-controlled text.
+    const text = /^([\t\r]|\s*[=+\-@])/.test(value) ? `'${value}` : value
+    return `"${text.replace(/"/g, '""')}"`
+  }
   const rows = [
     ['חברה', 'איש קשר', 'טלפון', 'מועדף', 'עודכן לאחרונה'],
     ...brokers.flatMap((broker) => broker.contacts.length

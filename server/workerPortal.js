@@ -577,7 +577,13 @@ export async function requireWorkerActor(req) {
 /** Rostering DB scope for a signed-in worker (portal). */
 export async function requireWorkerRosteringScope(req) {
   const { actor, org } = await requireWorkerActor(req)
-  if (!org.modules?.rostering && actor.module !== 'rostering') {
+  // The org having rostering open is not enough: this worker must actually
+  // hold the rostering module, or selectors/inspectors/security workers
+  // could use the roster portal (availability, swaps, coworker pool).
+  if (
+    !org.modules?.rostering ||
+    !(actor.modules?.rostering || actor.module === 'rostering')
+  ) {
     throw httpError('מודול סידור עבודה אינו פתוח בארגון', 403)
   }
   return {

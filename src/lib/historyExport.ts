@@ -5,9 +5,13 @@ import { laneRowsForShift } from './historyList'
 
 /** Escape a CSV cell (Excel-friendly, UTF-8) */
 function csvCell(value: string | number): string {
-  const s = String(value ?? '')
-  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`
-  return s
+  let text = String(value ?? '')
+  // Neutralize spreadsheet formula injection from user-controlled text
+  // (numbers stay numeric so negative values are not mangled).
+  if (typeof value === 'string' && /^([\t\r]|\s*[=+\-@])/.test(text)) {
+    text = `'${text}`
+  }
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
 export type HistoryExportOptions = {

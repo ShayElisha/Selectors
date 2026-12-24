@@ -86,6 +86,20 @@ function fromB64url(str) {
  * }} user
  * @returns {string}
  */
+function superAdminEnvFingerprint() {
+  return b64url(
+    createHmac('sha256', getSecret())
+      .update(
+        [
+          process.env.SUPER_ADMIN_PHONE || '',
+          process.env.SUPER_ADMIN_PASSWORD || '',
+          process.env.SUPER_ADMIN_EMAIL || '',
+        ].join('\n'),
+      )
+      .digest(),
+  ).slice(0, 32)
+}
+
 export function createSessionToken(user) {
   const rememberMe = user.rememberMe === true
   const payload = {
@@ -105,6 +119,10 @@ export function createSessionToken(user) {
     isOrgManager: Boolean(user.isOrgManager),
     staffKind: user.staffKind || null,
     tokenVersion: Number(user.tokenVersion || 0),
+    // Changing super-admin env credentials revokes existing tokens.
+    ...(user.role === 'super_admin'
+      ? { envFingerprint: superAdminEnvFingerprint() }
+      : {}),
     mfa: true,
     rememberMe,
     exp:
@@ -136,6 +154,12 @@ export function verifySessionToken(token) {
     const payload = JSON.parse(fromB64url(body).toString('utf8'))
     if (!payload?.id || !payload?.phone || !payload?.exp || !payload?.role) return null
     if (payload.mfa !== true) return null
+    if (
+      payload.role === 'super_admin' &&
+      payload.envFingerprint !== superAdminEnvFingerprint()
+    ) {
+      return null
+    }
     if (
       payload.role !== 'super_admin' &&
       payload.role !== 'org_manager' &&

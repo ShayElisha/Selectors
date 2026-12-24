@@ -17,7 +17,12 @@ const STATUS_LABELS = {
 } as const
 
 function csvCell(value: string | number): string {
-  const text = String(value ?? '')
+  let text = String(value ?? '')
+  // Neutralize spreadsheet formula injection from user-controlled text
+  // (numbers stay numeric so negative values are not mangled).
+  if (typeof value === 'string' && /^([\t\r]|\s*[=+\-@])/.test(text)) {
+    text = `'${text}`
+  }
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 

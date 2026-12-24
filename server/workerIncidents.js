@@ -4,6 +4,7 @@ import { appendIncident, patchIncident, readState } from './data.js'
 import { scopeForRequest } from './scope.js'
 import { upsertTargetedWorkerNotice } from './workerNotices.js'
 import { requireWorkerActor } from './workerPortal.js'
+import { isValidImageDataUrl } from './imageDataUrl.js'
 
 function httpError(message, status) {
   const err = new Error(message)
@@ -13,16 +14,15 @@ function httpError(message, status) {
 
 const SEVERITIES = new Set(['low', 'medium', 'high', 'critical'])
 const MAX_PHOTO_DATA_URL_LENGTH = 180_000
-const PHOTO_DATA_URL_RE = /^data:image\/(jpeg|png|webp);base64,/i
 
 function normalizePhotoDataUrl(value) {
   const raw = String(value || '').trim()
   if (!raw) return undefined
-  if (!PHOTO_DATA_URL_RE.test(raw)) {
-    throw httpError('התמונה צריכה להיות PNG, JPG או WEBP', 400)
-  }
   if (raw.length > MAX_PHOTO_DATA_URL_LENGTH) {
     throw httpError('התמונה גדולה מדי. בחרו תמונה קטנה יותר', 400)
+  }
+  if (!isValidImageDataUrl(raw, MAX_PHOTO_DATA_URL_LENGTH)) {
+    throw httpError('התמונה צריכה להיות PNG, JPG או WEBP', 400)
   }
   return raw
 }

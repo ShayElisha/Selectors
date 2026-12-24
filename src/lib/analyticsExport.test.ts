@@ -84,4 +84,12 @@ describe('analyticsExport', () => {
     expect(csv).toContain('אבי')
     expect(csv).toContain('25%')
   })
+
+  it('neutralizes formula injection in worker names', () => {
+    const data = emptyAnalytics()
+    data.workers[0]!.fullName = '=2+2'
+    const csv = buildAnalyticsCsv(data, {})
+    expect(csv).toContain("'=2+2")
+    expect(csv).not.toContain(',=2+2')
+  })
 })

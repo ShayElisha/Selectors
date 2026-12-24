@@ -9,7 +9,7 @@ const { createTransport, sendMail, close } = vi.hoisted(() => {
 
 vi.mock('nodemailer', () => ({ default: { createTransport } }))
 
-import { sendTestEmail } from './mail.js'
+import { sendMail as sendMailDirect, sendTestEmail } from './mail.js'
 
 describe('test email destination', () => {
   beforeEach(() => {
@@ -61,6 +61,29 @@ describe('test email destination', () => {
       expect.objectContaining({ port: 465, secure: true }),
     )
     expect(sendMail).toHaveBeenCalledTimes(2)
+  })
+
+  it('logs metadata only, never the body, when SMTP is not configured', async () => {
+    vi.stubEnv('SMTP_HOST', '')
+    vi.stubEnv('SMTP_USER', '')
+    vi.stubEnv('SMTP_PASS', '')
+    vi.stubEnv('VERCEL', '')
+    vi.stubEnv('VERCEL_URL', '')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const result = await sendMailDirect({
+        to: 'ops@example.com',
+        subject: 'קוד התחברות',
+        text: 'הקוד שלך הוא 123456',
+        html: '<p>123456</p>',
+      })
+      expect(result).toEqual({ queued: false, devLogged: true })
+      const logged = warn.mock.calls.flat().join(' ')
+      expect(logged).toContain('ops@example.com')
+      expect(logged).not.toContain('123456')
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('rejects an invalid test destination', async () => {

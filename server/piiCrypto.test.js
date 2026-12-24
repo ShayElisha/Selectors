@@ -17,8 +17,33 @@ describe('piiCrypto', () => {
     expect(() => encryptPii('a@b.com')).toThrow(/key is required/)
   })
 
-  it('stores plaintext when encryption is explicitly disabled without parsing keys', async () => {
+  it('fails closed in production when encryption is explicitly disabled', async () => {
     vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('PII_ENCRYPTION_ENABLED', 'false')
+    const { assertPiiEncryptionConfigured, encryptPii } =
+      await import('./piiCrypto.js')
+    expect(() => assertPiiEncryptionConfigured()).toThrow(
+      /must not be disabled in production/,
+    )
+    expect(() => encryptPii('boss@example.com')).toThrow(
+      /must not be disabled in production/,
+    )
+  })
+
+  it('fails closed on Vercel when encryption is explicitly disabled', async () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    vi.stubEnv('VERCEL', '1')
+    vi.stubEnv('PII_ENCRYPTION_ENABLED', 'false')
+    const { assertPiiEncryptionConfigured } = await import('./piiCrypto.js')
+    expect(() => assertPiiEncryptionConfigured()).toThrow(
+      /must not be disabled in production/,
+    )
+  })
+
+  it('stores plaintext in development when encryption is explicitly disabled without parsing keys', async () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    vi.stubEnv('VERCEL', '')
+    vi.stubEnv('VERCEL_URL', '')
     vi.stubEnv('PII_ENCRYPTION_ENABLED', 'false')
     vi.stubEnv('PII_ENCRYPTION_KEYS', 'not-json')
     vi.stubEnv('PII_ENCRYPTION_ACTIVE_KEY_ID', 'missing-key')

@@ -107,6 +107,12 @@ export async function createLoginChallenge(
     expiresAt: new Date(now + CHALLENGE_TTL_MS),
   }
 
+  // One active challenge per identity: a new code invalidates older ones,
+  // so parallel challenges cannot multiply guessing attempts.
+  await collection.deleteMany({
+    'identity.id': challenge.identity.id,
+    'identity.role': challenge.identity.role,
+  })
   await collection.insertOne(challenge)
   try {
     await sendLoginCodeEmail({

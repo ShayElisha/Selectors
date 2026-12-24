@@ -548,6 +548,74 @@ describe('state and shift persistence', () => {
     ])
   })
 
+  it('strips unknown and dotted/operator keys from a saved shift', async () => {
+    const saved = await upsertShift(
+      'shift-mass-assignment',
+      {
+        date: '2026-10-12',
+        shiftType: 'morning',
+        assignmentMode: 'single',
+        assignments: [{ laneId: 'l1', workerIds: ['w1'], 'x.y': 1, $set: {} }],
+        'signOff.signedAt': '2026-10-12T00:00:00.000Z',
+        'signOff.signerName': 'Forged',
+        $set: { signOff: { signedAt: 'x' } },
+        __proto__: { polluted: true },
+        orgId: 'other-org',
+        module: 'security',
+        arbitraryField: 'nope',
+      },
+      { id: 'manager-1', fullName: 'Manager' },
+      { scope },
+    )
+
+    const shift = saved.history[0]
+    expect(shift.signOff).toBeUndefined()
+    expect(shift.arbitraryField).toBeUndefined()
+    expect(shift.orgId).toBeUndefined()
+    expect(shift.module).toBeUndefined()
+    expect(shift.assignments[0]).toEqual({ laneId: 'l1', workerIds: ['w1'] })
+    expect({}.polluted).toBeUndefined()
+    const stored = buckets.get('selectors:shifts')[0]
+    expect(stored.orgId).toBe(scope.orgId)
+    expect(stored.module).toBe(scope.module)
+    expect(stored['signOff.signedAt']).toBeUndefined()
+  })
+
+  it('drops a forged signOff from a full-state write', async () => {
+    const previous = await readState(scope)
+    const result = await writeState(
+      {
+        ...previous,
+        history: [
+          {
+            id: 'forged-signed',
+            date: '2026-10-12',
+            shiftType: 'morning',
+            assignments: [],
+            signOff: {
+              signedAt: '2026-10-12T00:00:00.000Z',
+              signerName: 'Forged',
+              signerId: 'someone-else',
+              signature: 'Forged',
+            },
+            'signOff.signedAt': '2026-10-12T00:00:00.000Z',
+          },
+        ],
+      },
+      {
+        scope,
+        expectedRevision: previous.revision,
+        skipAudit: true,
+        skipManagerInvites: true,
+      },
+    )
+
+    expect(result.history[0].signOff).toBeUndefined()
+    const stored = buckets.get('selectors:shifts')[0]
+    expect(stored.signOff).toBeUndefined()
+    expect(stored['signOff.signedAt']).toBeUndefined()
+  })
+
   it('compact upsert returns only revision + shift', async () => {
     const saved = await upsertShift(
       'shift-compact',

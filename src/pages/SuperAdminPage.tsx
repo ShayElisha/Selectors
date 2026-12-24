@@ -522,7 +522,12 @@ export function SuperAdminPage() {
         org.rejectedAt || '',
         org.lastLoginAt || '',
       ]
-        .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+        .map((value) => {
+          const raw = String(value)
+          // Neutralize spreadsheet formula injection from user text.
+          const text = /^([\t\r]|\s*[=+\-@])/.test(raw) ? `'${raw}` : raw
+          return `"${text.replace(/"/g, '""')}"`
+        })
         .join(','),
     )
     const summary = [

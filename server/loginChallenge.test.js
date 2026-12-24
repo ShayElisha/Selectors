@@ -54,6 +54,22 @@ const collection = {
     document.attempts += update.$inc.attempts
     return before
   }),
+  deleteMany: vi.fn(async (query) => {
+    let deletedCount = 0
+    for (const document of [...documents.values()]) {
+      const hit = Object.entries(query).every(([key, expected]) => {
+        const value = key
+          .split('.')
+          .reduce((acc, part) => acc?.[part], document)
+        return value === expected
+      })
+      if (hit) {
+        documents.delete(document._id)
+        deletedCount += 1
+      }
+    }
+    return { deletedCount }
+  }),
   deleteOne: vi.fn(async (query) => {
     const document = [...documents.values()].find((candidate) =>
       matches(candidate, query),

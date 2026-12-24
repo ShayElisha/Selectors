@@ -91,7 +91,17 @@ function keyRing() {
 }
 
 export function assertPiiEncryptionConfigured() {
-  if (!isPiiEncryptionEnabled()) return false
+  if (!isPiiEncryptionEnabled()) {
+    // Fail closed in production: silently storing personal information in
+    // plaintext because of a stray env flag is worse than not starting.
+    // Local development and tests may still opt out explicitly.
+    if (isProductionRuntime()) {
+      throw new Error(
+        'PII encryption must not be disabled in production; set PII_ENCRYPTION_ENABLED=true and configure PII_ENCRYPTION_KEYS',
+      )
+    }
+    return false
+  }
   const ring = keyRing()
   const activeSecret = configuredKeys()[ring.activeId] || ''
   if (
@@ -159,7 +169,14 @@ function decryptVersionOne(text) {
 export function encryptPii(value) {
   const text = String(value || '')
   if (!text) return ''
-  if (!isPiiEncryptionEnabled()) return text
+  if (!isPiiEncryptionEnabled()) {
+    if (isProductionRuntime()) {
+      throw new Error(
+        'PII encryption must not be disabled in production; refusing to store personal information in plaintext',
+      )
+    }
+    return text
+  }
   const ring = keyRing()
   if (!ring.activeId || configuredKeys()[ring.activeId].length < MIN_KEY_LENGTH) {
     throw new Error('PII encryption key is required before storing personal information')

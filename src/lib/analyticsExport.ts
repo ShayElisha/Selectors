@@ -5,9 +5,13 @@ import { INTENSITY_LABELS, SHIFT_TYPE_LABELS } from '../constants'
 import { formatShiftDate } from './hebrew'
 
 function csvCell(value: string | number): string {
-  const s = String(value ?? '')
-  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`
-  return s
+  let text = String(value ?? '')
+  // Neutralize spreadsheet formula injection from user-controlled text
+  // (numbers stay numeric so negative values are not mangled).
+  if (typeof value === 'string' && /^([\t\r]|\s*[=+\-@])/.test(text)) {
+    text = `'${text}`
+  }
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
 function section(title: string, header: string[], rows: (string | number)[][]): string[] {

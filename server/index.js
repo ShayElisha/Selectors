@@ -1,5 +1,6 @@
 import 'dotenv/config'
 import { createServer } from 'node:http'
+import { timingSafeEqual } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { gzip } from 'node:zlib'
 import cors from 'cors'
@@ -96,7 +97,7 @@ import {
   upsertRosterPeriod,
 } from './rostering.js'
 import { listSystemErrors, recordClientError, recordServerError } from './systemErrors.js'
-import { isSmtpConfigured, sendTestEmail } from './mail.js'
+import { sendTestEmail } from './mail.js'
 import { changeOwnPassword, createStandaloneManager, deleteOrganization, disableOrgManager, ensureOrgIndexes, extendOrganizationRestore, listOrganizations, listOrgManagers, loginEmailForIdentity, purgeOrganization, readOrgAssignmentSettings, recordSuccessfulLogin, refreshLoginIdentity, refreshManagerSession, registerOrganization, restoreOrganization, reviewOrganization, updateManagerModules, updateOrgAssignmentSettings, updateOrgProfile, updateOwnAvatar } from './orgs.js'
 import {
   getWorkerContacts,
@@ -200,7 +201,12 @@ app.use((req, res, next) => {
   }
   next()
 })
-app.set('trust proxy', 1)
+// Only trust X-Forwarded-For behind a known proxy (Vercel, or explicit opt-in);
+// otherwise a directly-exposed API would let clients spoof their IP and
+// bypass IP-based rate limits.
+if (process.env.VERCEL || process.env.TRUST_PROXY === '1') {
+  app.set('trust proxy', 1)
+}
 app.use(
   helmet({
     xFrameOptions: { action: 'deny' },
@@ -280,7 +286,8 @@ app.use((req, res, next) => {
   express.json({ limit: '5mb' })(req, res, next)
 })
 
-function publicErrorMessage(err) {
+function publicErrorMessage(err, status = 500) {
+  if (status >= 500) return 'שגיאת שרת. נסו שוב בעוד רגע.'
   const raw = String(err?.message || '')
   // Never leak OpenSSL / TLS handshake dumps (common on מאבטחים Atlas URI).
   if (
@@ -301,7 +308,7 @@ function sendError(res, err) {
       console.error('[system-errors] failed to persist server error', logError?.message || logError)
     })
   }
-  const body = { error: publicErrorMessage(err) }
+  const body = { error: publicErrorMessage(err, status) }
   if (err.current) body.current = err.current
   if (err.retryAfterSec) body.retryAfterSec = err.retryAfterSec
   if (err.code) body.code = err.code
@@ -335,6 +342,15 @@ function clearSessionCookie(res) {
 
 function assertCronAuth(req) {
   const secret = process.env.CRON_SECRET?.trim()
+  if (
+    secret &&
+    secret.length < 32 &&
+    (process.env.NODE_ENV === 'production' || process.env.VERCEL)
+  ) {
+    const err = new Error('CRON_SECRET קצר מדי')
+    err.status = 503
+    throw err
+  }
   if (!secret) {
     const err = new Error('CRON_SECRET לא מוגדר')
     err.status = 503
@@ -344,7 +360,12 @@ function assertCronAuth(req) {
   const bearer = header.toLowerCase().startsWith('bearer ')
     ? header.slice(7).trim()
     : ''
-  if (bearer !== secret) {
+  const bearerBuf = Buffer.from(bearer)
+  const secretBuf = Buffer.from(secret)
+  if (
+    bearerBuf.length !== secretBuf.length ||
+    !timingSafeEqual(bearerBuf, secretBuf)
+  ) {
     const err = new Error('אין הרשאה')
     err.status = 401
     throw err
@@ -416,15 +437,9 @@ app.get('/api/health', async (_req, res) => {
     if (process.env.MONGODB_URI_INSPECTORS?.trim()) await getDb('inspectors')
     if (process.env.MONGODB_URI_SECURITY?.trim()) await getDb('security')
     if (process.env.MONGODB_URI_ROSTERING?.trim()) await getDb('rostering')
-    res.json({
-      ok: true,
-      db: true,
-      smtpConfigured: isSmtpConfigured(),
-      at: new Date().toISOString(),
-      service: 'shibutzon-api',
-    })
+    res.json({ ok: true })
   } catch {
-    res.status(500).json({ ok: false, db: false, smtpConfigured: isSmtpConfigured() })
+    res.status(500).json({ ok: false })
   }
 })
 
@@ -644,6 +659,11 @@ app.get('/api/roster/shuttles', async (req, res) => {
 app.post('/api/roster/shuttles/send', async (req, res) => {
   try {
     const { actor, scope } = await scopeForRequest(req)
+    await assertRateLimit({
+      key: `shuttles-send:${scope.orgId}:${actor.id}`,
+      limit: 10,
+      windowMs: 60 * 60_000,
+    })
     res.json(await sendRosterShuttlesEmail(scope, req.body || {}, actor))
   } catch (err) {
     sendError(res, err)
@@ -1382,7 +1402,7 @@ app.patch('/api/organizations', async (req, res) => {
 
 app.get('/api/org-settings', async (req, res) => {
   try {
-    const user = requireUser(req)
+    const user = req.activeUser || requireUser(req)
     if (user.role !== 'org_manager' || !user.orgId) {
       const err = new Error('אין הרשאה להגדרות הארגון')
       err.status = 403
@@ -1396,7 +1416,7 @@ app.get('/api/org-settings', async (req, res) => {
 
 app.patch('/api/org-settings', async (req, res) => {
   try {
-    const user = requireUser(req)
+    const user = req.activeUser || requireUser(req)
     if (user.role !== 'org_manager' || !user.orgId) {
       const err = new Error('אין הרשאה להגדרות הארגון')
       err.status = 403
@@ -1561,6 +1581,11 @@ app.put('/api/roster/periods/:id/assignments', async (req, res) => {
 app.post('/api/roster/periods/:id/generate', async (req, res) => {
   try {
     const { actor, scope } = await scopeForRequest(req)
+    await assertRateLimit({
+      key: `roster-generate:${scope.orgId}:${actor.id}`,
+      limit: 30,
+      windowMs: 60 * 60_000,
+    })
     res.json(
       await generateRosterPeriod(scope, req.params.id, req.body || {}, actor),
     )
@@ -1963,6 +1988,11 @@ app.delete('/api/workers/:id', async (req, res) => {
 app.post('/api/seed', async (req, res) => {
   try {
     const { actor, scope } = await scopeForRequest(req)
+    if (!actor.isOrgManager) {
+      const err = new Error('רק מנהל הארגון יכול לאפס את נתוני הארגון')
+      err.status = 403
+      throw err
+    }
     if (req.body?.confirm !== 'RESET') {
       const err = new Error('לאיפוס יש לשלוח confirm: \"RESET\"')
       err.status = 400
@@ -2167,6 +2197,11 @@ app.post('/api/audit', async (req, res) => {
 app.post('/api/resend-temp-password', async (req, res) => {
   try {
     const { actor, scope } = await scopeForRequest(req)
+    if (!actor.isOrgManager) {
+      const err = new Error('רק מנהל הארגון יכול לאפס סיסמה של משתמש')
+      err.status = 403
+      throw err
+    }
     const workerId = String(req.body?.workerId || '')
     if (!workerId) {
       const err = new Error('חסר מזהה עובד')
@@ -2192,31 +2227,6 @@ app.post('/api/mail-test', async (req, res) => {
       ok: true,
       queued: result.queued,
       devLogged: result.devLogged,
-    })
-  } catch (err) {
-    sendError(res, err)
-  }
-})
-
-app.get('/api/debug/challenges', async (req, res) => {
-  try {
-    requireSuperAdmin(req)
-    const db = await getDb()
-    const collection = db.collection('login_challenges')
-    const challenges = await collection.find({}).sort({ createdAt: -1 }).limit(10).toArray()
-    const now = new Date()
-    res.json({
-      serverTime: now.toISOString(),
-      serverTimeMs: Date.now(),
-      count: challenges.length,
-      challenges: challenges.map(c => ({
-        id: c._id,
-        createdAt: c.createdAt?.toISOString(),
-        expiresAt: c.expiresAt?.toISOString(),
-        attempts: c.attempts,
-        isExpired: c.expiresAt ? c.expiresAt <= now : null,
-        minutesRemaining: c.expiresAt ? Math.round((c.expiresAt - now) / 60000) : null,
-      }))
     })
   } catch (err) {
     sendError(res, err)

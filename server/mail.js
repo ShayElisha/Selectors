@@ -136,8 +136,10 @@ export async function sendMail({ to, subject, text, html, attachments }) {
   if (!smtpConfigured()) {
     const onVercel = Boolean(process.env.VERCEL || process.env.VERCEL_URL)
     if (!onVercel) {
+      // Metadata only: the body may carry login codes or temp passwords,
+      // which must never land in logs.
       console.warn(
-        `[mail] SMTP לא מוגדר — המייל לא נשלח אל ${to}\nנושא: ${subject}\n${text}`,
+        `[mail] SMTP לא מוגדר — המייל לא נשלח (נמען: ${to}, נושא: ${subject}, אורך תוכן: ${String(text || '').length})`,
       )
       return { queued: false, devLogged: true }
     }

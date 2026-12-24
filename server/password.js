@@ -11,6 +11,9 @@ export function validatePasswordRules(password) {
   if (typeof password !== 'string' || !password) {
     return 'נא להזין סיסמה'
   }
+  if (password.length > 256) {
+    return 'הסיסמה ארוכה מדי'
+  }
   if (password.length < MIN_LENGTH) {
     return `הסיסמה חייבת להכיל לפחות ${MIN_LENGTH} תווים`
   }

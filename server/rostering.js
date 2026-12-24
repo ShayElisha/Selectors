@@ -4,6 +4,7 @@ import { readState } from './data.js'
 import { getOrganization } from './orgs.js'
 import { generateRoster } from './rosteringAlgorithm.js'
 import { sendMail } from './mail.js'
+import { escapeHtml } from './emailLayout.js'
 
 const COLLECTIONS = {
   periods: 'roster_periods',
@@ -348,7 +349,10 @@ function isRosterWorker(worker) {
  * Pull active workers (+ shift models) from the department's own Mongo DB.
  * When department is omitted, unions all enabled department databases.
  */
-export async function listRosterPoolWorkers(scope, query = {}) {
+export async function listRosterPoolWorkers(scope, query = {}, options = {}) {
+  // Worker-facing view (swap picker) must not carry coworkers' private
+  // contact/address details or manager notes. Managers keep the full card.
+  const workerView = options.workerView === true
   assertRosteringScope(scope)
   try {
     const org = await getOrganization(scope.orgId)
@@ -424,23 +428,37 @@ export async function listRosterPoolWorkers(scope, query = {}) {
           certSet.add(label)
           moduleCerts.add(label)
         }
-        workers.push({
-          ...worker,
-          id,
-          fullName: String(worker.fullName || '').trim(),
-          phone: String(worker.phone || '').trim(),
-          email: String(worker.email || '').trim() || undefined,
-          city: String(worker.city || '').trim() || undefined,
-          address: String(worker.address || '').trim() || undefined,
-          apartment: String(worker.apartment || '').trim() || undefined,
-          managerNotes:
-            String(worker.managerNotes || '').trim() || undefined,
-          sourceModule: mod,
-          certifications,
-          isInspector,
-          isManager,
-          status: worker.status || 'active',
-        })
+        if (workerView) {
+          workers.push({
+            id,
+            fullName: String(worker.fullName || '').trim(),
+            phone: String(worker.phone || '').trim(),
+            city: String(worker.city || '').trim() || undefined,
+            sourceModule: mod,
+            certifications,
+            isInspector,
+            isManager,
+            status: worker.status || 'active',
+          })
+        } else {
+          workers.push({
+            ...worker,
+            id,
+            fullName: String(worker.fullName || '').trim(),
+            phone: String(worker.phone || '').trim(),
+            email: String(worker.email || '').trim() || undefined,
+            city: String(worker.city || '').trim() || undefined,
+            address: String(worker.address || '').trim() || undefined,
+            apartment: String(worker.apartment || '').trim() || undefined,
+            managerNotes:
+              String(worker.managerNotes || '').trim() || undefined,
+            sourceModule: mod,
+            certifications,
+            isInspector,
+            isManager,
+            status: worker.status || 'active',
+          })
+        }
       }
       certificationsByModule[mod] = [...moduleCerts].sort((a, b) =>
         a.localeCompare(b, 'he'),
@@ -996,7 +1014,11 @@ export function buildRosterCsv({ period, assignments, workersById, shiftModels }
 }
 
 function csvEscape(value) {
-  const s = String(value ?? '')
+  let s = String(value ?? '')
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR).
+  if (/^[\s\t\r]*[=+\-@]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s.trim())) {
+    s = `'${s}`
+  }
   if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`
   return s
 }
@@ -1750,16 +1772,18 @@ function normalizeSwap(raw) {
     ? raw.status
     : 'pending'
   return {
-    id: String(raw?.id || randomUUID()),
+    // Server-owned fields: a client-supplied id/messages/createdAt would
+    // let a worker overwrite an existing swap and forge its chat history.
+    id: randomUUID(),
     kind,
     fromWorkerId,
     toWorkerId: kind === 'join' ? null : toWorkerId,
     date,
     shiftModelId: raw?.shiftModelId ? String(raw.shiftModelId) : null,
     note: String(raw?.note || '').trim() || undefined,
-    messages: Array.isArray(raw?.messages) ? raw.messages : [],
+    messages: [],
     status,
-    createdAt: raw?.createdAt || new Date().toISOString(),
+    createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   }
 }
@@ -1789,13 +1813,8 @@ export async function createRosterSwap(scope, body, actor) {
     const row = normalizeSwap(body)
     row.createdBy = actor?.fullName || actor?.id || 'מנהל'
     const db = await getDb('rostering')
-    await db
-      .collection(COLLECTIONS.swaps)
-      .replaceOne(
-        { _id: `${scope.orgId}:rostering:${row.id}` },
-        stamp(row, scope),
-        { upsert: true },
-      )
+    // Insert-only: creation must never replace an existing request.
+    await db.collection(COLLECTIONS.swaps).insertOne(stamp(row, scope))
     const revision = await bumpRevision(scope)
     return { revision, item: row }
   } catch (err) {
@@ -2319,7 +2338,7 @@ export async function listMyRosterPool(scope, actor) {
   const department = normalizeDepartment(
     actor?.module || actor?.staffKind || 'selectors',
   )
-  return listRosterPoolWorkers(scope, { department })
+  return listRosterPoolWorkers(scope, { department }, { workerView: true })
 }
 
 /**
@@ -2607,13 +2626,13 @@ export async function sendRosterShuttlesEmail(scope, body, actor) {
   const htmlTables = data.groups
     .map(
       (g) =>
-        `<h3 style="margin:14px 0 6px">${g.city} (${g.workers.length})</h3>
+        `<h3 style="margin:14px 0 6px">${escapeHtml(g.city)} (${g.workers.length})</h3>
          <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-family:sans-serif;font-size:13px">
            <thead><tr style="background:#f5f2eb"><th>שם</th><th>טלפון</th><th>כתובת</th><th>דירה</th></tr></thead>
            <tbody>${g.workers
              .map(
                (w) =>
-                 `<tr><td>${w.fullName}</td><td>${w.phone || '—'}</td><td>${w.address || '—'}</td><td>${w.apartment || '—'}</td></tr>`,
+                 `<tr><td>${escapeHtml(w.fullName)}</td><td>${escapeHtml(w.phone || '—')}</td><td>${escapeHtml(w.address || '—')}</td><td>${escapeHtml(w.apartment || '—')}</td></tr>`,
              )
              .join('')}</tbody>
          </table>`,
@@ -2635,8 +2654,8 @@ export async function sendRosterShuttlesEmail(scope, body, actor) {
     subject: `רשימת הסעות — ${data.date}${data.shiftModelId ? ` (${data.shiftModelId})` : ''}`,
     text: lines.join('\n'),
     html: `<div dir="rtl" style="font-family:sans-serif">
-      <h2>רשימת הסעות לתאריך ${data.date}</h2>
-      <p>סה״כ נוסעים: <strong>${data.totalWorkers}</strong>${body?.note ? ` · ${String(body.note).trim()}` : ''}</p>
+      <h2>רשימת הסעות לתאריך ${escapeHtml(data.date)}</h2>
+      <p>סה״כ נוסעים: <strong>${data.totalWorkers}</strong>${body?.note ? ` · ${escapeHtml(String(body.note).trim())}` : ''}</p>
       ${htmlTables || '<p>אין נוסעים משובצים לתאריך זה.</p>'}
     </div>`,
   })

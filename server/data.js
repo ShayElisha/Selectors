@@ -58,6 +58,89 @@ export function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 }
 
+/** ShiftSchedule fields a client may legitimately send (see src/types.ts). */
+const SHIFT_SCHEDULE_FIELDS = new Set([
+  "id",
+  "date",
+  "shiftType",
+  "audience",
+  "assignmentMode",
+  "activeLaneIds",
+  "presentWorkerIds",
+  "guestWorkerIds",
+  "guestWorkers",
+  "gateManagerWorkerId",
+  "trainingPairs",
+  "manualPlacements",
+  "assignments",
+  "rounds",
+  "staffingOverrides",
+  "peakHoursOverrides",
+  "headcountStandard",
+  "workerWindows",
+  "workerWindowPresets",
+  "windowAdjustments",
+  "defaultLateMinutes",
+  "staggerRounds",
+  "assignmentQuality",
+  "explanations",
+  "signOff",
+  "isSelfHealed",
+  "seatSegments",
+  "seatSpan",
+  "frozenLaneIds",
+  "frozenLanes",
+  "laneReopenedAt",
+  "shiftEvents",
+  "shiftOperationEvents",
+  "earlyLeaveAt",
+  "shiftDrops",
+  "editCount",
+  "createdAt",
+  "updatedAt",
+  "historyLite",
+]);
+
+function isDangerousKey(key) {
+  return (
+    key.includes(".") ||
+    key.startsWith("$") ||
+    key === "__proto__" ||
+    key === "constructor" ||
+    key === "prototype"
+  );
+}
+
+/**
+ * Deep-copy a client value dropping keys Mongo would read as update paths
+ * or operators ("signOff.signedAt", "$set", "__proto__", ...) at any depth.
+ */
+function stripDangerousKeys(value) {
+  if (Array.isArray(value)) return value.map(stripDangerousKeys);
+  if (!value || typeof value !== "object") return value;
+  const next = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (isDangerousKey(key)) continue;
+    next[key] = stripDangerousKeys(item);
+  }
+  return next;
+}
+
+/**
+ * Allowlist a client-supplied shift. Unknown fields and dotted/operator
+ * keys are dropped, so a save cannot smuggle nested paths (e.g. a forged
+ * signOff.signedAt) into the Mongo $set. Exported for unit tests.
+ */
+export function sanitizeShiftSchedule(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const next = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!SHIFT_SCHEDULE_FIELDS.has(key) || value === undefined) continue;
+    next[key] = stripDangerousKeys(value);
+  }
+  return next;
+}
+
 const DEFAULT_WORKER_WINDOW_PRESETS = [
   { id: '0445-1500', label: 'בוקר מוקדם', name: 'בוקר מוקדם', start: 4 * 60 + 45, end: 15 * 60 },
   { id: '0445-1645', label: 'בוקר מוקדם ארוך', name: 'בוקר מוקדם ארוך', start: 4 * 60 + 45, end: 16 * 60 + 45 },
@@ -484,7 +567,9 @@ export function normalizeData(raw, fallbackKind = "selector") {
       ? raw.workers.map((worker) => normalizeWorker(worker, kind))
       : [],
     lanes,
-    history: Array.isArray(raw?.history) ? raw.history : [],
+    history: Array.isArray(raw?.history)
+      ? raw.history.map(sanitizeShiftSchedule).filter(Boolean)
+      : [],
     certificationsCatalog: Array.isArray(raw?.certificationsCatalog)
       ? uniqueLabels(raw.certificationsCatalog)
       : [],
@@ -2070,7 +2155,18 @@ export async function writeState(data, options = {}) {
   const payload = {
     ...normalized,
     workers,
-    history: restoreLiteHistoryDetails(normalized.history, prev?.history),
+    // A full-state write is not a signing path: only a signOff already
+    // stored in the DB survives (keepSignedShifts restores it verbatim).
+    // A client-invented signOff on a new/unsigned shift is dropped.
+    history: restoreLiteHistoryDetails(normalized.history, prev?.history).map(
+      (shift) => {
+        const stored = (prev?.history || []).find((h) => h.id === shift.id);
+        if (isShiftSignedOff(stored)) return shift;
+        if (!shift.signOff) return shift;
+        const { signOff: _forged, ...rest } = shift;
+        return rest;
+      },
+    ),
   };
   if (options.action !== "data_reset") {
     payload.history = keepSignedShifts(payload.history, prev?.history);
@@ -2665,9 +2761,12 @@ function appendShiftOperationEvents(previousEvents, submittedEvents, actor) {
       err.status = 400;
       throw err;
     }
-    // Keep planned mid-shift entry times (e.g. arrives at 18:30) even if still ahead.
+    // An assignment change cannot take effect in the future; a future
+    // timestamp is recorded without an effective time.
     const effectiveAt =
-      submittedEffectiveAt && Number.isFinite(submittedEffectiveAt.getTime())
+      submittedEffectiveAt &&
+      Number.isFinite(submittedEffectiveAt.getTime()) &&
+      submittedEffectiveAt.getTime() <= Date.parse(recordedAt)
         ? submittedEffectiveAt.toISOString()
         : null;
     const normalized = {
@@ -2704,9 +2803,14 @@ function appendShiftOperationEvents(previousEvents, submittedEvents, actor) {
 export async function upsertShift(id, body, actor, options = {}) {
   const scope = options.scope;
   const state = await readState(scope);
-  const schedule = { ...body, id };
-  delete schedule.actor;
-  delete schedule.expectedRevision;
+  const schedule = { ...(sanitizeShiftSchedule(body) || {}), id };
+  // A close request may only carry the typed signature; signedAt/signer
+  // are stamped by attachSignOff from the connected actor, never the client.
+  if (schedule.signOff && typeof schedule.signOff === "object") {
+    schedule.signOff = { signature: schedule.signOff.signature };
+  } else if (schedule.signOff != null) {
+    delete schedule.signOff;
+  }
   if (
     schedule.assignmentMode !== "rounds" &&
     schedule.assignmentMode !== "single"
