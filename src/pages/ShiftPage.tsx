@@ -36,6 +36,7 @@ import {
 } from '../algorithm'
 import {
   MODULE_LABELS,
+  audienceForModule,
   peopleLabelsForModule,
 } from '../auth'
 import {
@@ -256,6 +257,27 @@ export function ShiftPage() {
     toLabels: string[]
   } | null>(null)
   const roundsMoreRef = useRef<HTMLDivElement | null>(null)
+
+  // A saved, unsigned shift for the current slot is the active shift:
+  // open it automatically instead of claiming there is none. Once per
+  // mount, so discarding the draft does not trap the user in a loop.
+  const autoOpenedShiftRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (draft || autoOpenedShiftRef.current) return
+    const ctx = getCurrentShiftContext()
+    const existing = findShiftForSlot(
+      data.history,
+      ctx.date,
+      ctx.shiftType,
+      undefined,
+      audienceForModule(module),
+    )
+    if (!existing) return
+    const item = data.history.find((shift) => shift.id === existing.id)
+    if (item?.signOff?.signedAt) return
+    autoOpenedShiftRef.current = existing.id
+    loadShiftFromHistory(existing.id)
+  }, [draft, data.history, module, loadShiftFromHistory])
 
   useEffect(() => {
     if (!roundsMoreOpen) return
@@ -960,32 +982,39 @@ export function ShiftPage() {
 
   if (!draft) {
     const ctx = getCurrentShiftContext()
-    const existing = findShiftForSlot(data.history, ctx.date, ctx.shiftType)
+    const existing = findShiftForSlot(
+      data.history,
+      ctx.date,
+      ctx.shiftType,
+      undefined,
+      audienceForModule(module),
+    )
     return (
       <div className="ui-panel-solid p-8 text-center sm:rounded-2xl">
         <p className="ui-empty-title">אין משמרת פעילה</p>
         <p className="ui-empty-text mt-1">
           {existing
-            ? 'נמצא שיבוץ שמור למשמרת הנוכחית — אפשר לפתוח אותו לעריכה ידנית.'
+            ? 'נמצא שיבוץ שמור למשמרת הנוכחית — אפשר לפתוח אותו לעריכה, או להתחיל משמרת חדשה לתאריך או סוג משמרת אחר.'
             : 'התחילו שיבוץ חדש כדי לבחור נתיבים ונוכחות.'}
         </p>
-        {existing ? (
-          <button
-            type="button"
-            onClick={() => loadShiftFromHistory(existing.id)}
-            className="ui-btn ui-btn-primary mt-5"
-          >
-            פתיחת השיבוץ הקיים
-          </button>
-        ) : (
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          {existing ? (
+            <button
+              type="button"
+              onClick={() => loadShiftFromHistory(existing.id)}
+              className="ui-btn ui-btn-primary"
+            >
+              פתיחת השיבוץ הקיים
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => startShift()}
-            className="ui-btn ui-btn-primary mt-5"
+            className={existing ? 'ui-btn ui-btn-secondary' : 'ui-btn ui-btn-primary'}
           >
-            התחלת משמרת
+            התחלת משמרת חדשה
           </button>
-        )}
+        </div>
       </div>
     )
   }
