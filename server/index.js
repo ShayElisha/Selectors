@@ -7,6 +7,7 @@ import cors from 'cors'
 import express from 'express'
 import helmet from 'helmet'
 import { createActiveUserMiddleware } from './activeUser.js'
+import { runPiiMigration } from './piiMigration.js'
 import { assertClientErrorRateLimit } from './clientErrorLimit.js'
 import {
   appendClientAuditEvent,
@@ -426,6 +427,20 @@ app.get('/api/cron/background-jobs', async (req, res) => {
   try {
     assertCronAuth(req)
     res.json({ processed: await processBackgroundJobs() })
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+/**
+ * Daily PII maintenance: encrypts worker records still in plaintext and
+ * scrubs audit logs. Idempotent and counts-only, so no database
+ * credentials ever leave the deployment.
+ */
+app.get('/api/cron/migrate-pii', async (req, res) => {
+  try {
+    assertCronAuth(req)
+    res.json(await runPiiMigration({ apply: true }))
   } catch (err) {
     sendError(res, err)
   }
