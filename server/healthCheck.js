@@ -1,0 +1,38 @@
+import { getDb, operationalDbTargets } from './db.js'
+
+/**
+ * Daily self-check run by cron: verifies every operational database answers
+ * and counts background jobs that died in the last day. Problems are logged
+ * with an ALERT prefix so they stand out in Vercel runtime logs, and the
+ * summary is returned to the cron caller. Counts only, no personal data.
+ */
+export async function runHealthCheck() {
+  const targets = []
+  let ok = true
+  for (const target of operationalDbTargets()) {
+    try {
+      const db = await getDb(target)
+      await db.command({ ping: 1 })
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000)
+      const deadJobs = await db
+        .collection('background_jobs')
+        .countDocuments({ status: 'dead', failedAt: { $gte: since } })
+      if (deadJobs > 0) {
+        ok = false
+        console.error(
+          `ALERT [health-check] ${deadJobs} background job(s) died in ${target} in the last 24h`,
+        )
+      }
+      targets.push({ target, db: 'ok', deadJobs })
+    } catch (error) {
+      ok = false
+      console.error(
+        `ALERT [health-check] database ${target} unreachable:`,
+        String(error?.message || error).slice(0, 300),
+      )
+      targets.push({ target, db: 'error', deadJobs: null })
+    }
+  }
+  if (ok) console.log('[health-check] all databases ok, no dead jobs')
+  return { ok, targets }
+}

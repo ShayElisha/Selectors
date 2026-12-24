@@ -130,7 +130,7 @@ export function compareTrackingRows(
 ): number {
   const va = sortValueForWorker(key, a, statsByWorker.get(a.id))
   const vb = sortValueForWorker(key, b, statsByWorker.get(b.id))
-  let cmp = 0
+  let cmp: number
   if (typeof va === 'string' && typeof vb === 'string') {
     cmp = va.localeCompare(vb, 'he')
   } else {

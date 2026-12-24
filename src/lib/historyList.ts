@@ -140,7 +140,7 @@ export function historyDayLabel(
   if (isoDate === today) relative = 'היום'
   else if (isoDate === yesterday) relative = 'אתמול'
 
-  let weekday = ''
+  let weekday: string
   try {
     weekday = new Date(`${isoDate}T12:00:00`).toLocaleDateString('he-IL', {
       weekday: 'long',

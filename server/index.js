@@ -8,6 +8,7 @@ import express from 'express'
 import helmet from 'helmet'
 import { createActiveUserMiddleware } from './activeUser.js'
 import { runPiiMigration } from './piiMigration.js'
+import { runHealthCheck } from './healthCheck.js'
 import { assertClientErrorRateLimit } from './clientErrorLimit.js'
 import {
   appendClientAuditEvent,
@@ -441,6 +442,16 @@ app.get('/api/cron/migrate-pii', async (req, res) => {
   try {
     assertCronAuth(req)
     res.json(await runPiiMigration({ apply: true }))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.get('/api/cron/health-check', async (req, res) => {
+  try {
+    assertCronAuth(req)
+    const result = await runHealthCheck()
+    res.status(result.ok ? 200 : 500).json(result)
   } catch (err) {
     sendError(res, err)
   }

@@ -212,7 +212,7 @@ export function compareLanes(
   dir: SortDir,
   qualifiedById: Map<string, number>,
 ): number {
-  let cmp = 0
+  let cmp: number
   if (key === 'name') cmp = compareLaneNames(a, b)
   else if (key === 'intensity') {
     cmp = INTENSITY_RANK[a.intensity] - INTENSITY_RANK[b.intensity]

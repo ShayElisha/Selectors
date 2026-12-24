@@ -85,7 +85,7 @@ export function compareWorkers(
   key: WorkerSortKey,
   dir: SortDir,
 ): number {
-  let cmp = 0
+  let cmp: number
   if (key === 'name') cmp = a.fullName.localeCompare(b.fullName, 'he')
   else if (key === 'phone') {
     cmp = digitsOnlyPhone(a.phone).localeCompare(digitsOnlyPhone(b.phone))

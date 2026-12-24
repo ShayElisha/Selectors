@@ -12,7 +12,7 @@ function bytesToB64(bytes: ArrayBuffer | Uint8Array): string {
   return btoa(binary)
 }
 
-function b64ToBytes(value: string): Uint8Array {
+function b64ToBytes(value: string): Uint8Array<ArrayBuffer> {
   const binary = atob(value)
   const out = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i)

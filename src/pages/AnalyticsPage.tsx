@@ -470,7 +470,7 @@ export function AnalyticsPage() {
   const detailRows = useMemo(() => {
     const rows = [...analytics.workers]
     rows.sort((a, b) => {
-      let cmp = 0
+      let cmp: number
       if (detailSort === 'name') cmp = a.fullName.localeCompare(b.fullName, 'he')
       else if (detailSort === 'load') cmp = a.effectiveLoad - b.effectiveLoad
       else if (detailSort === 'hard') cmp = a.hardCount - b.hardCount
