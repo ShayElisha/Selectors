@@ -97,15 +97,18 @@ export function groupHistoryDays(
               selectorShift: pair?.selector ?? null,
             }
           })
-          if (!order.includes('afternoon')) {
-            const legacy = map.get('afternoon')
-            if (legacy?.inspector || legacy?.selector) {
-              slots.push({
-                shiftType: 'afternoon',
-                shift: legacy.inspector,
-                selectorShift: legacy.selector,
-              })
-            }
+          // Saved shifts whose type is not in the current models (legacy
+          // 'afternoon', a renamed/removed custom model, another module's
+          // type) must still show — otherwise a saved assignment exists in
+          // history but is invisible in the list.
+          for (const [shiftType, pair] of map) {
+            if (order.includes(shiftType)) continue
+            if (!pair.inspector && !pair.selector) continue
+            slots.push({
+              shiftType,
+              shift: pair.inspector,
+              selectorShift: pair.selector,
+            })
           }
           return slots
         })(),

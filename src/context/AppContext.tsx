@@ -407,17 +407,27 @@ function historyNeedsDetails(history: AppData['history']): boolean {
   return history.some((shift) => shift.historyLite)
 }
 
-let sharedHistoryDetails: ReturnType<typeof fetchHistoryDetails> | null = null
+const sharedHistoryDetails = new Map<
+  string,
+  ReturnType<typeof fetchHistoryDetails>
+>()
 
 function fetchHistoryDetailsOnce(
   module?: 'selectors' | 'inspectors' | 'security' | 'rostering',
 ) {
-  if (!sharedHistoryDetails) {
-    sharedHistoryDetails = fetchHistoryDetails(module).finally(() => {
-      sharedHistoryDetails = null
+  // Keyed by module: switching departments mid-flight must not merge one
+  // module's history details (and revision) into another module's state.
+  const key = module ?? ''
+  let flight = sharedHistoryDetails.get(key)
+  if (!flight) {
+    flight = fetchHistoryDetails(module).finally(() => {
+      if (sharedHistoryDetails.get(key) === flight) {
+        sharedHistoryDetails.delete(key)
+      }
     })
+    sharedHistoryDetails.set(key, flight)
   }
-  return sharedHistoryDetails
+  return flight
 }
 
 function carryHistoryDetails(
@@ -1396,6 +1406,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
           userRef.current?.module ?? undefined,
         )
         if (!historyNeedsDetails(dataRef.current.history)) return
+        const knownIds = new Set(dataRef.current.history.map((s) => s.id))
+        if (details.items.some((item) => !knownIds.has(item.id))) {
+          // A shift was saved (here or by another manager) after our lite
+          // load. Details alone cannot reconstruct it, and adopting the new
+          // historyRevision would make the server omit history from now on,
+          // hiding that shift until a hard reload. Refetch full data instead.
+          const remote = await fetchAppData(userRef.current?.module ?? undefined)
+          if (remote && !('unchanged' in remote && remote.unchanged)) {
+            const full = remote as AppData
+            if (!('historyOmitted' in full && full.historyOmitted)) {
+              applyRemoteData(full)
+              return
+            }
+          }
+        }
         const next = {
           ...dataRef.current,
           history: mergeHistoryDetails(dataRef.current.history, details.items),

@@ -89,6 +89,21 @@ describe('groupHistoryDays', () => {
     ])
     expect(days[0]!.slots[1]!.shift?.id).toBe('a')
   })
+
+  it('still shows a saved shift whose type is not in the current models', () => {
+    const history = [
+      shift('m', '2026-09-28', 'morning'),
+      shift('x', '2026-09-28', 'afternoonA'),
+    ]
+    const days = groupHistoryDays(history, { slotOrder: [...INSPECTOR_SHIFT_TYPES] })
+    expect(days[0]!.slots.map((s) => s.shiftType)).toEqual([
+      'morning',
+      'afternoon',
+      'night',
+      'afternoonA',
+    ])
+    expect(days[0]!.slots[3]!.shift?.id).toBe('x')
+  })
 })
 
 describe('presentAssignedHealth', () => {
