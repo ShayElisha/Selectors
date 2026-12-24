@@ -1665,6 +1665,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           shiftId,
         })
         if (!locked) return
+        // Protect the clean draft from the phantom-draft cleanup until
+        // navigation to /shift lands (same guard as loadShiftFromHistory).
+        openingShiftRef.current = true
         const continuing = collectContinuingAttendance({
           history: data.history,
           date: clock.date,
