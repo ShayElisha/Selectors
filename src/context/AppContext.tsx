@@ -430,6 +430,14 @@ function fetchHistoryDetailsOnce(
   return flight
 }
 
+function withoutHistoryLite(
+  shift: AppData['history'][number],
+): AppData['history'][number] {
+  const rest = { ...shift }
+  delete rest.historyLite
+  return rest
+}
+
 function carryHistoryDetails(
   next: AppData['history'],
   previous: AppData['history'],
@@ -439,7 +447,7 @@ function carryHistoryDetails(
     if (!shift.historyLite) return shift
     const prev = prevById.get(shift.id)
     if (!prev || prev.historyLite || prev.updatedAt !== shift.updatedAt) return shift
-    const { historyLite: _lite, ...rest } = shift
+    const rest = withoutHistoryLite(shift)
     return {
       ...rest,
       ...(prev.explanations ? { explanations: prev.explanations } : {}),
@@ -463,7 +471,7 @@ function mergeHistoryDetails(
   const byId = new Map(items.map((item) => [item.id, item]))
   return history.map((shift) => {
     const detail = byId.get(shift.id)
-    const { historyLite: _lite, ...rest } = shift
+    const rest = withoutHistoryLite(shift)
     if (!detail) return rest
     return {
       ...rest,
@@ -1573,7 +1581,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (!shift.historyLite) return shift
           const current = dataRef.current.history.find((item) => item.id === shift.id)
           if (!current || current.historyLite) return shift
-          const { historyLite: _lite, ...rest } = shift
+          const rest = withoutHistoryLite(shift)
           return {
             ...rest,
             ...(current.explanations ? { explanations: current.explanations } : {}),

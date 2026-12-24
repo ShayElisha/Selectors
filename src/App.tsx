@@ -1,6 +1,13 @@
 import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { Toaster } from 'sonner'
-import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react'
+import {
+  Component,
+  Suspense,
+  lazy,
+  useEffect,
+  type ErrorInfo,
+  type ReactNode,
+} from 'react'
 import { postClientErrorRemote } from './api'
 import { AppProvider, useApp } from './context/AppContext'
 import { ThemeProvider, useTheme } from './lib/theme'
@@ -16,72 +23,204 @@ import {
 } from './auth'
 import { PageLoader } from './components/PageLoader'
 import { WorkerPortalProvider } from './context/WorkerPortalContext'
-import { HomePage } from './pages/HomePage'
-import { ShiftPage } from './pages/ShiftPage'
-import { WorkersPage } from './pages/WorkersPage'
-import { LanesPage } from './pages/LanesPage'
-import { CertsPage } from './pages/CertsPage'
-import { HistoryPage } from './pages/HistoryPage'
-import { TrackingPage } from './pages/TrackingPage'
-import { AnalyticsPage } from './pages/AnalyticsPage'
-import { AuditPage } from './pages/AuditPage'
-import { ReportsPage } from './pages/ReportsPage'
-import { BriefingsPage } from './pages/BriefingsPage'
-import { IncidentsPage } from './pages/IncidentsPage'
-import { ShiftModelsPage } from './pages/ShiftModelsPage'
-import { WorkerWindowsPage } from './pages/WorkerWindowsPage'
-import { CustomsBrokersPage } from './pages/CustomsBrokersPage'
-import { OrgSettingsPage } from './pages/OrgSettingsPage'
 import { LoginPage } from './pages/LoginPage'
 import { LandingPage } from './pages/LandingPage'
-import { PrivacyPage } from './pages/PrivacyPage'
-import { RegisterPage } from './pages/RegisterPage'
-import { SuperAdminPage } from './pages/SuperAdminPage'
-import { AdminErrorsPage } from './pages/AdminErrorsPage'
-import { WorkerProfilePage } from './pages/WorkerProfilePage'
-import { WorkerHomePage } from './pages/WorkerHomePage'
-import { WorkerHistoryPage } from './pages/WorkerHistoryPage'
-import { WorkerBriefingsPage } from './pages/WorkerBriefingsPage'
-import { WorkerNotificationsPage } from './pages/WorkerNotificationsPage'
-import { WorkerHelpPage } from './pages/WorkerHelpPage'
-import { WorkerContactsPage } from './pages/WorkerContactsPage'
-import { WorkerFaultsPage } from './pages/WorkerFaultsPage'
-import { WorkerEquipmentPage } from './pages/WorkerEquipmentPage'
-import { WorkerPayPage, ManagerPayPage } from './pages/WorkerPayPage'
-import { EquipmentRequestsPage } from './pages/EquipmentRequestsPage'
-import { OpenShiftsPage } from './pages/OpenShiftsPage'
-import { WorkerPortalProfilePage } from './pages/WorkerPortalProfilePage'
-import { ChangePasswordPage } from './pages/ChangePasswordPage'
-import { AlgorithmPage } from './pages/AlgorithmPage'
-import { HelpPage } from './pages/HelpPage'
-import { ReportPage } from './pages/ReportPage'
-import { NotFoundPage } from './pages/NotFoundPage'
-import { CancellationsPage } from './pages/CancellationsPage'
-import { ShiftHandoffPage } from './pages/ShiftHandoffPage'
-import { StationMapPage } from './pages/StationMapPage'
-import { RosterHomePage } from './pages/RosterHomePage'
-import { RosterPeriodsPage } from './pages/RosterPeriodsPage'
-import { RosterBoardPage } from './pages/RosterBoardPage'
-import { RosterCoveragePage } from './pages/RosterCoveragePage'
-import { RosterAvailabilityPage } from './pages/RosterAvailabilityPage'
-import { RosterWeekPage } from './pages/RosterWeekPage'
-import { RosterSwapsPage } from './pages/RosterSwapsPage'
-import { RosterWorkersPage } from './pages/RosterWorkersPage'
-import { RosterHistoryPage } from './pages/RosterHistoryPage'
-import { RosterRolesPage } from './pages/RosterRolesPage'
-import { RosterVacationPage } from './pages/RosterVacationPage'
-import { RosterMyShiftsPage } from './pages/RosterMyShiftsPage'
-import { RosterSettingsPage } from './pages/RosterSettingsPage'
-import { RosterShuttlesPage } from './pages/RosterShuttlesPage'
-import { RosterAttendancePage } from './pages/RosterAttendancePage'
-import { RosterReportsPage } from './pages/RosterReportsPage'
-import { ManagersPortalPage } from './pages/ManagersPortalPage'
-import { RosterWorkerFilePage } from './pages/RosterWorkerFilePage'
-import { WorkerRosterShiftsPage } from './pages/WorkerRosterShiftsPage'
-import { WorkerRosterConstraintsPage } from './pages/WorkerRosterConstraintsPage'
-import { WorkerRosterVacationPage } from './pages/WorkerRosterVacationPage'
-import { WorkerRosterRequestsPage } from './pages/WorkerRosterRequestsPage'
 import { isAppPath } from './routes'
+
+// Route pages are code-split; only the public landing and login pages ship
+// in the initial bundle.
+const HomePage = lazy(() =>
+  import('./pages/HomePage').then((m) => ({ default: m.HomePage })),
+)
+const ShiftPage = lazy(() =>
+  import('./pages/ShiftPage').then((m) => ({ default: m.ShiftPage })),
+)
+const WorkersPage = lazy(() =>
+  import('./pages/WorkersPage').then((m) => ({ default: m.WorkersPage })),
+)
+const LanesPage = lazy(() =>
+  import('./pages/LanesPage').then((m) => ({ default: m.LanesPage })),
+)
+const CertsPage = lazy(() =>
+  import('./pages/CertsPage').then((m) => ({ default: m.CertsPage })),
+)
+const HistoryPage = lazy(() =>
+  import('./pages/HistoryPage').then((m) => ({ default: m.HistoryPage })),
+)
+const TrackingPage = lazy(() =>
+  import('./pages/TrackingPage').then((m) => ({ default: m.TrackingPage })),
+)
+const AnalyticsPage = lazy(() =>
+  import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
+)
+const AuditPage = lazy(() =>
+  import('./pages/AuditPage').then((m) => ({ default: m.AuditPage })),
+)
+const ReportsPage = lazy(() =>
+  import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })),
+)
+const BriefingsPage = lazy(() =>
+  import('./pages/BriefingsPage').then((m) => ({ default: m.BriefingsPage })),
+)
+const IncidentsPage = lazy(() =>
+  import('./pages/IncidentsPage').then((m) => ({ default: m.IncidentsPage })),
+)
+const ShiftModelsPage = lazy(() =>
+  import('./pages/ShiftModelsPage').then((m) => ({ default: m.ShiftModelsPage })),
+)
+const WorkerWindowsPage = lazy(() =>
+  import('./pages/WorkerWindowsPage').then((m) => ({ default: m.WorkerWindowsPage })),
+)
+const CustomsBrokersPage = lazy(() =>
+  import('./pages/CustomsBrokersPage').then((m) => ({ default: m.CustomsBrokersPage })),
+)
+const OrgSettingsPage = lazy(() =>
+  import('./pages/OrgSettingsPage').then((m) => ({ default: m.OrgSettingsPage })),
+)
+const PrivacyPage = lazy(() =>
+  import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })),
+)
+const RegisterPage = lazy(() =>
+  import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })),
+)
+const SuperAdminPage = lazy(() =>
+  import('./pages/SuperAdminPage').then((m) => ({ default: m.SuperAdminPage })),
+)
+const AdminErrorsPage = lazy(() =>
+  import('./pages/AdminErrorsPage').then((m) => ({ default: m.AdminErrorsPage })),
+)
+const WorkerProfilePage = lazy(() =>
+  import('./pages/WorkerProfilePage').then((m) => ({ default: m.WorkerProfilePage })),
+)
+const WorkerHomePage = lazy(() =>
+  import('./pages/WorkerHomePage').then((m) => ({ default: m.WorkerHomePage })),
+)
+const WorkerHistoryPage = lazy(() =>
+  import('./pages/WorkerHistoryPage').then((m) => ({ default: m.WorkerHistoryPage })),
+)
+const WorkerBriefingsPage = lazy(() =>
+  import('./pages/WorkerBriefingsPage').then((m) => ({ default: m.WorkerBriefingsPage })),
+)
+const WorkerNotificationsPage = lazy(() =>
+  import('./pages/WorkerNotificationsPage').then((m) => ({ default: m.WorkerNotificationsPage })),
+)
+const WorkerHelpPage = lazy(() =>
+  import('./pages/WorkerHelpPage').then((m) => ({ default: m.WorkerHelpPage })),
+)
+const WorkerContactsPage = lazy(() =>
+  import('./pages/WorkerContactsPage').then((m) => ({ default: m.WorkerContactsPage })),
+)
+const WorkerFaultsPage = lazy(() =>
+  import('./pages/WorkerFaultsPage').then((m) => ({ default: m.WorkerFaultsPage })),
+)
+const WorkerEquipmentPage = lazy(() =>
+  import('./pages/WorkerEquipmentPage').then((m) => ({ default: m.WorkerEquipmentPage })),
+)
+const WorkerPayPage = lazy(() =>
+  import('./pages/WorkerPayPage').then((m) => ({ default: m.WorkerPayPage })),
+)
+const ManagerPayPage = lazy(() =>
+  import('./pages/WorkerPayPage').then((m) => ({ default: m.ManagerPayPage })),
+)
+const EquipmentRequestsPage = lazy(() =>
+  import('./pages/EquipmentRequestsPage').then((m) => ({ default: m.EquipmentRequestsPage })),
+)
+const OpenShiftsPage = lazy(() =>
+  import('./pages/OpenShiftsPage').then((m) => ({ default: m.OpenShiftsPage })),
+)
+const WorkerPortalProfilePage = lazy(() =>
+  import('./pages/WorkerPortalProfilePage').then((m) => ({ default: m.WorkerPortalProfilePage })),
+)
+const ChangePasswordPage = lazy(() =>
+  import('./pages/ChangePasswordPage').then((m) => ({ default: m.ChangePasswordPage })),
+)
+const AlgorithmPage = lazy(() =>
+  import('./pages/AlgorithmPage').then((m) => ({ default: m.AlgorithmPage })),
+)
+const HelpPage = lazy(() =>
+  import('./pages/HelpPage').then((m) => ({ default: m.HelpPage })),
+)
+const ReportPage = lazy(() =>
+  import('./pages/ReportPage').then((m) => ({ default: m.ReportPage })),
+)
+const NotFoundPage = lazy(() =>
+  import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })),
+)
+const CancellationsPage = lazy(() =>
+  import('./pages/CancellationsPage').then((m) => ({ default: m.CancellationsPage })),
+)
+const ShiftHandoffPage = lazy(() =>
+  import('./pages/ShiftHandoffPage').then((m) => ({ default: m.ShiftHandoffPage })),
+)
+const StationMapPage = lazy(() =>
+  import('./pages/StationMapPage').then((m) => ({ default: m.StationMapPage })),
+)
+const RosterHomePage = lazy(() =>
+  import('./pages/RosterHomePage').then((m) => ({ default: m.RosterHomePage })),
+)
+const RosterPeriodsPage = lazy(() =>
+  import('./pages/RosterPeriodsPage').then((m) => ({ default: m.RosterPeriodsPage })),
+)
+const RosterBoardPage = lazy(() =>
+  import('./pages/RosterBoardPage').then((m) => ({ default: m.RosterBoardPage })),
+)
+const RosterCoveragePage = lazy(() =>
+  import('./pages/RosterCoveragePage').then((m) => ({ default: m.RosterCoveragePage })),
+)
+const RosterAvailabilityPage = lazy(() =>
+  import('./pages/RosterAvailabilityPage').then((m) => ({ default: m.RosterAvailabilityPage })),
+)
+const RosterWeekPage = lazy(() =>
+  import('./pages/RosterWeekPage').then((m) => ({ default: m.RosterWeekPage })),
+)
+const RosterSwapsPage = lazy(() =>
+  import('./pages/RosterSwapsPage').then((m) => ({ default: m.RosterSwapsPage })),
+)
+const RosterWorkersPage = lazy(() =>
+  import('./pages/RosterWorkersPage').then((m) => ({ default: m.RosterWorkersPage })),
+)
+const RosterHistoryPage = lazy(() =>
+  import('./pages/RosterHistoryPage').then((m) => ({ default: m.RosterHistoryPage })),
+)
+const RosterRolesPage = lazy(() =>
+  import('./pages/RosterRolesPage').then((m) => ({ default: m.RosterRolesPage })),
+)
+const RosterVacationPage = lazy(() =>
+  import('./pages/RosterVacationPage').then((m) => ({ default: m.RosterVacationPage })),
+)
+const RosterMyShiftsPage = lazy(() =>
+  import('./pages/RosterMyShiftsPage').then((m) => ({ default: m.RosterMyShiftsPage })),
+)
+const RosterSettingsPage = lazy(() =>
+  import('./pages/RosterSettingsPage').then((m) => ({ default: m.RosterSettingsPage })),
+)
+const RosterShuttlesPage = lazy(() =>
+  import('./pages/RosterShuttlesPage').then((m) => ({ default: m.RosterShuttlesPage })),
+)
+const RosterAttendancePage = lazy(() =>
+  import('./pages/RosterAttendancePage').then((m) => ({ default: m.RosterAttendancePage })),
+)
+const RosterReportsPage = lazy(() =>
+  import('./pages/RosterReportsPage').then((m) => ({ default: m.RosterReportsPage })),
+)
+const ManagersPortalPage = lazy(() =>
+  import('./pages/ManagersPortalPage').then((m) => ({ default: m.ManagersPortalPage })),
+)
+const RosterWorkerFilePage = lazy(() =>
+  import('./pages/RosterWorkerFilePage').then((m) => ({ default: m.RosterWorkerFilePage })),
+)
+const WorkerRosterShiftsPage = lazy(() =>
+  import('./pages/WorkerRosterShiftsPage').then((m) => ({ default: m.WorkerRosterShiftsPage })),
+)
+const WorkerRosterConstraintsPage = lazy(() =>
+  import('./pages/WorkerRosterConstraintsPage').then((m) => ({ default: m.WorkerRosterConstraintsPage })),
+)
+const WorkerRosterVacationPage = lazy(() =>
+  import('./pages/WorkerRosterVacationPage').then((m) => ({ default: m.WorkerRosterVacationPage })),
+)
+const WorkerRosterRequestsPage = lazy(() =>
+  import('./pages/WorkerRosterRequestsPage').then((m) => ({ default: m.WorkerRosterRequestsPage })),
+)
 
 /** Position-assignment surfaces — blocked in the shift-scheduling module. */
 const ROSTERING_BLOCKED_PREFIXES = [
@@ -158,6 +297,7 @@ function ProtectedWorkerShell() {
   return (
     <WorkerPortalProvider>
       <WorkerShell module={homeModule}>
+        <Suspense fallback={<PageLoader skeleton label="טוען עמוד…" />}>
         <Routes>
           <Route
             index
@@ -188,6 +328,7 @@ function ProtectedWorkerShell() {
             element={<Navigate to={workerPortalHomePath(homeModule)} replace />}
           />
         </Routes>
+        </Suspense>
       </WorkerShell>
     </WorkerPortalProvider>
   )
@@ -226,6 +367,7 @@ function ProtectedShell() {
   return (
     <Shell>
       <RosteringRouteGuard>
+        <Suspense fallback={<PageLoader skeleton label="טוען עמוד…" />}>
         <Routes>
           <Route index element={<HomeRouter />} />
           <Route path="shift" element={<ShiftPage />} />
@@ -281,6 +423,7 @@ function ProtectedShell() {
           />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
+        </Suspense>
       </RosteringRouteGuard>
     </Shell>
   )
@@ -293,6 +436,9 @@ export default function App() {
         <AppToaster />
         <ErrorReporter />
         <ErrorBoundary>
+          <Suspense
+            fallback={<PageLoader skeleton fullScreen label="טוען עמוד…" />}
+          >
           <Routes>
             <Route path="/welcome" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
@@ -310,6 +456,7 @@ export default function App() {
             <Route path="/worker/*" element={<LegacyWorkerPortalRedirect />} />
             <Route path="/*" element={<ProtectedShell />} />
           </Routes>
+          </Suspense>
         </ErrorBoundary>
       </AppProvider>
     </ThemeProvider>

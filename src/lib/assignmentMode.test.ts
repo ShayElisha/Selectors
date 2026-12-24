@@ -11,17 +11,20 @@ describe('assignment modes', () => {
       selectors: 'rounds',
       inspectors: 'single',
       security: 'rounds',
+      rostering: 'single',
     })
     expect(
       normalizeAssignmentModes({
         selectors: 'single',
         inspectors: 'rounds',
         security: 'single',
+        rostering: 'rounds',
       }),
     ).toEqual({
       selectors: 'single',
       inspectors: 'rounds',
       security: 'single',
+      rostering: 'rounds',
     })
   })
 
