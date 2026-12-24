@@ -4,6 +4,7 @@ import {
   appDisplayName,
   buildModulesOpenedEmail,
   buildLoginCodeEmail,
+  buildRegistrationCodeEmail,
   buildNewOrganizationAdminEmail,
   buildOrganizationApprovedEmail,
   buildOrganizationCreatedEmail,
@@ -230,6 +231,22 @@ export async function sendLoginCodeEmail({ to, fullName, code }) {
 /**
  * @param {{ to: string, fullName: string, organizationName: string }} opts
  */
+export async function sendRegistrationCodeEmail({
+  to,
+  fullName,
+  organizationName,
+  code,
+}) {
+  const built = buildRegistrationCodeEmail({ fullName, organizationName, code })
+  return sendMail({
+    to,
+    subject: built.subject,
+    text: built.text,
+    html: built.html,
+    attachments: withLogoAttachments(),
+  })
+}
+
 export async function sendOrganizationCreatedEmail({
   to,
   fullName,

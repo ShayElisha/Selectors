@@ -322,6 +322,40 @@ export function buildLoginCodeEmail({ fullName, code }) {
   }
 }
 
+export function buildRegistrationCodeEmail({ fullName, organizationName, code }) {
+  const title = 'קוד אימות להרשמת ארגון'
+  const bodyHtml = `
+    <p style="margin:0 0 16px;font-size:14px;line-height:1.65;color:${BRAND.soft};">
+      כדי להשלים את הרשמת הארגון ${escapeHtml(organizationName || '')}, הזינו את הקוד הבא. הקוד תקף למשך 30 דקות.
+    </p>
+    ${infoCard('קוד אימות — 6 ספרות', code)}
+    <p style="margin:0;padding:12px 14px;background:${BRAND.okSoft};border-radius:10px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.55;color:${BRAND.ok};">
+      אם לא ביקשתם להירשם, התעלמו מהמייל — לא נוצר שום חשבון.
+    </p>
+  `
+  return {
+    subject: `${appDisplayName()} — ${title}`,
+    text: [
+      `שלום ${fullName || ''},`,
+      '',
+      `כדי להשלים את הרשמת הארגון ${organizationName || ''}, הזינו את הקוד:`,
+      '',
+      code,
+      '',
+      'הקוד תקף למשך 30 דקות וניתן להשתמש בו פעם אחת בלבד.',
+      'אם לא ביקשתם להירשם, התעלמו מהמייל — לא נוצר שום חשבון.',
+      '',
+      appDisplayName(),
+    ].join('\n'),
+    html: renderBrandedEmail({
+      preheader: 'קוד חד-פעמי להשלמת הרשמת ארגון',
+      title,
+      greeting: fullName || '',
+      bodyHtml,
+    }),
+  }
+}
+
 function infoCard(label, value) {
   return `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;background:${BRAND.surface};border:1px solid ${BRAND.line};border-radius:12px;">

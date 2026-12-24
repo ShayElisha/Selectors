@@ -1,4 +1,10 @@
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
+import {
+  createHash,
+  createHmac,
+  randomInt,
+  randomUUID,
+  timingSafeEqual,
+} from 'node:crypto'
 import {
   getAuditCollection,
   getDb,
@@ -15,6 +21,7 @@ import {
   sendOrganizationApprovedEmail,
   sendOrganizationCreatedEmail,
   sendOrganizationRejectedEmail,
+  sendRegistrationCodeEmail,
   sendTempPasswordEmail,
 } from './mail.js'
 import {
@@ -469,6 +476,37 @@ export async function recordSuccessfulLogin(
   }
 }
 
+const PENDING_REGISTRATION_MS = 30 * 60_000
+const PENDING_REGISTRATION_MAX_ATTEMPTS = 5
+
+async function pendingRegistrations() {
+  const db = await getDb()
+  const col = db.collection('pending_registrations')
+  await col
+    .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+    .catch(() => {})
+  return col
+}
+
+function registrationCodeHash(registrationId, code) {
+  const secret = String(process.env.SESSION_SECRET || '')
+  return createHmac('sha256', secret || 'registration')
+    .update(`${registrationId}:${code}`)
+    .digest('hex')
+}
+
+function maskEmailHint(email) {
+  const [local, domain] = String(email).split('@')
+  const visible = local.length > 1 ? `${local[0]}***${local.at(-1)}` : '*'
+  return `${visible}@${domain}`
+}
+
+/**
+ * Step 1 of registration: validate and email a one-time code to the address
+ * being registered. No organization or account is created yet, so an
+ * attacker cannot squat someone else's phone/email or flood the approval
+ * queue without proving control of the mailbox.
+ */
 export async function registerOrganization(body) {
   const name = String(body?.organizationName || '').trim()
   const fullName = String(body?.fullName || '').trim()
@@ -486,23 +524,92 @@ export async function registerOrganization(body) {
   if (ruleError) throw httpError(ruleError, 400)
   if (password !== passwordConfirm) throw httpError('אימות הסיסמה אינו תואם', 400)
 
-  const superAdmin = superAdminIdentity(phone)
-  if (superAdmin) {
-    throw httpError(REGISTER_FAIL_MESSAGE, 400)
+  const registrationId = randomUUID()
+  const genericNext = {
+    ok: true,
+    next: 'verify_email',
+    registrationId,
+    emailHint: maskEmailHint(email),
+    message: 'שלחנו קוד אימות למייל. הזינו אותו כדי להשלים את ההרשמה.',
   }
 
-  const existing = await findAccountByPhone(phone)
-  if (existing) throw httpError(REGISTER_FAIL_MESSAGE, 400)
+  // Already-registered phone (or the super admin's): same response shape,
+  // but no code is sent and nothing is stored, so existence is not revealed
+  // and the real owner's mailbox is not spammed.
+  if (superAdminIdentity(phone) || (await findAccountByPhone(phone))) {
+    await hashPassword(password)
+    return genericNext
+  }
+
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
+  const col = await pendingRegistrations()
+  // One pending registration per phone/email.
+  await col.deleteMany({ $or: [{ phone }, { email }] })
+  await col.insertOne({
+    _id: registrationId,
+    organizationName: name,
+    fullName,
+    phone,
+    email,
+    passwordHash: await hashPassword(password),
+    codeHash: registrationCodeHash(registrationId, code),
+    attempts: 0,
+    createdAt: new Date(),
+    expiresAt: new Date(Date.now() + PENDING_REGISTRATION_MS),
+  })
+  try {
+    await sendRegistrationCodeEmail({
+      to: email,
+      fullName,
+      organizationName: name,
+      code,
+    })
+  } catch (err) {
+    await col.deleteOne({ _id: registrationId })
+    console.error('[mail] registration code email failed', err?.message || err)
+    throw httpError('שליחת קוד האימות למייל נכשלה. נסו שוב בעוד רגע.', 503)
+  }
+  return genericNext
+}
+
+/** Step 2: verify the emailed code, then create the pending organization. */
+export async function verifyOrganizationRegistration(registrationId, code) {
+  const id = typeof registrationId === 'string' ? registrationId : ''
+  const value = typeof code === 'string' ? code.trim() : ''
+  const fail = () => httpError('קוד האימות שגוי או שפג תוקפו', 401)
+  if (!id || id.length > 64 || !/^\d{6}$/.test(value)) throw fail()
+
+  const col = await pendingRegistrations()
+  const pending = await col.findOneAndUpdate(
+    {
+      _id: id,
+      expiresAt: { $gt: new Date() },
+      attempts: { $lt: PENDING_REGISTRATION_MAX_ATTEMPTS },
+    },
+    { $inc: { attempts: 1 } },
+    { returnDocument: 'before' },
+  )
+  const doc = pending?.codeHash ? pending : pending?.value
+  if (!doc?.codeHash) throw fail()
+  const expected = Buffer.from(registrationCodeHash(id, value), 'hex')
+  const actual = Buffer.from(String(doc.codeHash), 'hex')
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+    throw fail()
+  }
+  const consumed = await col.deleteOne({ _id: id, codeHash: doc.codeHash })
+  if (consumed.deletedCount !== 1) throw fail()
+
+  if (superAdminIdentity(doc.phone) || (await findAccountByPhone(doc.phone))) {
+    throw httpError(REGISTER_FAIL_MESSAGE, 400)
+  }
 
   const now = new Date().toISOString()
   const orgId = randomUUID()
   const orgCol = await organizations()
   const accountCol = await accounts()
-  const passwordHash = await hashPassword(password)
-
   await orgCol.insertOne({
     _id: orgId,
-    name,
+    name: doc.organizationName,
     status: 'pending',
     modules: emptyModules(),
     createdAt: now,
@@ -511,10 +618,11 @@ export async function registerOrganization(body) {
   await accountCol.insertOne({
     _id: randomUUID(),
     orgId,
-    fullName,
-    phone,
-    email,
-    passwordHash,
+    fullName: doc.fullName,
+    phone: doc.phone,
+    email: doc.email,
+    emailVerifiedAt: now,
+    passwordHash: doc.passwordHash,
     mustChangePassword: false,
     status: 'active',
     isOrgManager: true,
@@ -525,9 +633,9 @@ export async function registerOrganization(body) {
   let mailed = false
   try {
     const sent = await sendOrganizationCreatedEmail({
-      to: email,
-      fullName,
-      organizationName: name,
+      to: doc.email,
+      fullName: doc.fullName,
+      organizationName: doc.organizationName,
     })
     mailed = Boolean(sent?.queued)
   } catch (err) {
@@ -535,10 +643,10 @@ export async function registerOrganization(body) {
   }
   try {
     await sendNewOrganizationAdminEmail({
-      organizationName: name,
-      managerName: fullName,
-      phone,
-      email,
+      organizationName: doc.organizationName,
+      managerName: doc.fullName,
+      phone: doc.phone,
+      email: doc.email,
     })
   } catch (err) {
     console.error('[mail] new organization notice failed', err?.message || err)
@@ -911,6 +1019,56 @@ async function notifyOrganizationApproved(org) {
   }
 }
 
+const MAX_PASSWORD_CODE_ATTEMPTS = 10
+
+async function registerFailedPasswordCodeAttempt(account) {
+  const col = await accounts()
+  const updated = await col.findOneAndUpdate(
+    { _id: account._id },
+    { $inc: { passwordCodeAttempts: 1 } },
+    { returnDocument: 'after' },
+  )
+  const attempts = Number(
+    updated?.passwordCodeAttempts ??
+      Number(account.passwordCodeAttempts || 0) + 1,
+  )
+  if (attempts >= MAX_PASSWORD_CODE_ATTEMPTS) {
+    // Burn the outstanding codes; a manager must issue a fresh one.
+    await col.updateOne(
+      { _id: account._id },
+      {
+        $set: { passwordExpiresAt: new Date(0).toISOString() },
+        $unset: { passwordResetHash: '', passwordResetExpiresAt: '' },
+      },
+    )
+  }
+}
+
+/**
+ * Apply a new permanent password after MFA succeeded. Bumps tokenVersion so
+ * every other session is revoked at the moment the password actually changes.
+ */
+export async function applyPendingPasswordChange(accountId, pendingPasswordHash) {
+  if (!accountId || !pendingPasswordHash) return null
+  const col = await accounts()
+  await col.updateOne(
+    { _id: String(accountId) },
+    {
+      $set: {
+        passwordHash: pendingPasswordHash,
+        mustChangePassword: false,
+        passwordCodeAttempts: 0,
+      },
+      $unset: {
+        passwordExpiresAt: '',
+        passwordResetHash: '',
+        passwordResetExpiresAt: '',
+      },
+    },
+  )
+  return bumpAccountTokenVersion(accountId)
+}
+
 export async function authenticateManager(phoneRaw, credentials = {}) {
   const phone = normalizePhone(phoneRaw)
   if (!phone) throw httpError('נא להזין מספר טלפון', 400)
@@ -958,6 +1116,21 @@ export async function authenticateManager(phoneRaw, credentials = {}) {
   if (!storedHash) {
     throw httpError(AUTH_FAIL_MESSAGE, 401)
   }
+  // Temp/reset codes are 6 digits; permanent passwords can never be, so a
+  // 6-digit submission while a code is active counts against a global
+  // per-account cap. Distributed guessing across IPs cannot bypass it.
+  const codeIsActive =
+    mustChangePassword ||
+    (Boolean(account.passwordResetHash) &&
+      !tempPasswordExpired(account.passwordResetExpiresAt))
+  const submittingCode = /^\d{6}$/.test(password)
+  if (
+    submittingCode &&
+    codeIsActive &&
+    Number(account.passwordCodeAttempts || 0) >= MAX_PASSWORD_CODE_ATTEMPTS
+  ) {
+    throw httpError(AUTH_FAIL_MESSAGE, 401)
+  }
   let ok = await verifyPassword(password, storedHash)
   let usingPasswordReset = false
   if (!ok) {
@@ -966,7 +1139,12 @@ export async function authenticateManager(phoneRaw, credentials = {}) {
       Boolean(resetHash) &&
       !tempPasswordExpired(account.passwordResetExpiresAt) &&
       (await verifyPassword(password, resetHash))
-    if (!resetValid) throw httpError(AUTH_FAIL_MESSAGE, 401)
+    if (!resetValid) {
+      if (submittingCode && codeIsActive) {
+        await registerFailedPasswordCodeAttempt(account)
+      }
+      throw httpError(AUTH_FAIL_MESSAGE, 401)
+    }
     usingPasswordReset = true
   }
   if (
@@ -988,25 +1166,11 @@ export async function authenticateManager(phoneRaw, credentials = {}) {
     if (newPassword === password) {
       throw httpError('יש לבחור סיסמה קבועה שונה מהסיסמה הזמנית', 400)
     }
-    const passwordHash = await hashPassword(newPassword)
-    const col = await accounts()
-    const tokenVersion = await bumpAccountTokenVersion(account._id)
-    await col.updateOne(
-      { _id: account._id },
-      {
-        $set: { passwordHash, mustChangePassword: false },
-        $unset: {
-          passwordExpiresAt: '',
-          passwordResetHash: '',
-          passwordResetExpiresAt: '',
-        },
-      },
-    )
-    const nextIdentity = { ...identity, tokenVersion }
-    if (!credentials.deferLoginAudit) {
-      await recordSuccessfulLogin(nextIdentity, { passwordChanged: true })
-    }
-    return nextIdentity
+    // Do not save yet: the new password is applied only after the email
+    // MFA challenge succeeds (applyPendingPasswordChange), so knowing a
+    // temp/reset code alone cannot lock the real owner out.
+    const pendingPasswordHash = await hashPassword(newPassword)
+    return { ...identity, pendingPasswordHash, passwordChanged: true }
   }
 
   if (!credentials.deferLoginAudit) await recordSuccessfulLogin(identity)
@@ -1099,7 +1263,9 @@ export async function requestAccountPasswordReset(phoneRaw) {
     return generic
   }
 
-  // Keep the current password intact until the emailed one-time code is used.
+  // Keep the current password and existing sessions intact until the code
+  // is actually used; otherwise anyone who knows a phone number could log
+  // the owner out repeatedly just by requesting resets.
   const passwordResetHash = await hashPassword(tempPassword)
   const col = await accounts()
   await col.updateOne(
@@ -1107,9 +1273,11 @@ export async function requestAccountPasswordReset(phoneRaw) {
     {
       $set: {
         passwordResetHash,
-        passwordResetExpiresAt: tempPasswordExpiresAt(),
+        passwordResetExpiresAt: new Date(
+          Date.now() + 60 * 60_000,
+        ).toISOString(),
+        passwordCodeAttempts: 0,
       },
-      $inc: { tokenVersion: 1 },
     },
   )
   await appendAuditLog({
@@ -1164,7 +1332,10 @@ export async function upsertManagerAccount({
   if (passwordHash) {
     fields.passwordHash = passwordHash
     fields.mustChangePassword = Boolean(mustChangePassword)
-    if (mustChangePassword) fields.passwordExpiresAt = tempPasswordExpiresAt()
+    if (mustChangePassword) {
+      fields.passwordExpiresAt = tempPasswordExpiresAt()
+      fields.passwordCodeAttempts = 0
+    }
     else fields.passwordExpiresAt = ''
   }
   if (

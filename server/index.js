@@ -98,7 +98,7 @@ import {
 } from './rostering.js'
 import { listSystemErrors, recordClientError, recordServerError } from './systemErrors.js'
 import { sendTestEmail } from './mail.js'
-import { changeOwnPassword, createStandaloneManager, deleteOrganization, disableOrgManager, ensureOrgIndexes, extendOrganizationRestore, listOrganizations, listOrgManagers, loginEmailForIdentity, purgeOrganization, readOrgAssignmentSettings, recordSuccessfulLogin, refreshLoginIdentity, refreshManagerSession, registerOrganization, restoreOrganization, reviewOrganization, updateManagerModules, updateOrgAssignmentSettings, updateOrgProfile, updateOwnAvatar } from './orgs.js'
+import { applyPendingPasswordChange, changeOwnPassword, createStandaloneManager, deleteOrganization, disableOrgManager, ensureOrgIndexes, extendOrganizationRestore, listOrganizations, listOrgManagers, loginEmailForIdentity, purgeOrganization, readOrgAssignmentSettings, recordSuccessfulLogin, refreshLoginIdentity, refreshManagerSession, registerOrganization, verifyOrganizationRegistration, restoreOrganization, reviewOrganization, updateManagerModules, updateOrgAssignmentSettings, updateOrgProfile, updateOwnAvatar } from './orgs.js'
 import {
   getWorkerContacts,
   getWorkerHome,
@@ -473,10 +473,12 @@ app.post('/api/login', async (req, res) => {
       return
     }
     const email = await loginEmailForIdentity(result)
+    const { pendingPasswordHash, passwordChanged, ...identity } = result
     res.json(
-      await createLoginChallenge(result, {
+      await createLoginChallenge(identity, {
         email,
-        passwordChanged: Boolean(req.body?.newPassword),
+        passwordChanged: Boolean(passwordChanged),
+        pendingPasswordHash: pendingPasswordHash || null,
         rememberMe: req.body?.rememberMe === true,
       }),
     )
@@ -496,7 +498,15 @@ app.post('/api/login/verify', async (req, res) => {
       req.body?.challengeId,
       req.body?.code,
     )
-    const user = await refreshLoginIdentity(challenge.identity)
+    let identity = challenge.identity
+    if (challenge.pendingPasswordHash) {
+      const tokenVersion = await applyPendingPasswordChange(
+        identity.id,
+        challenge.pendingPasswordHash,
+      )
+      identity = { ...identity, tokenVersion }
+    }
+    const user = await refreshLoginIdentity(identity)
     const rememberMe = challenge.rememberMe === true
     const sessionUser = { ...user, rememberMe }
     await recordSuccessfulLogin(user, {
@@ -1156,6 +1166,26 @@ app.post('/api/register', async (req, res) => {
       windowMs: 15 * 60_000,
     })
     res.status(201).json(await registerOrganization(req.body || {}))
+  } catch (err) {
+    sendError(res, err)
+  }
+})
+
+app.post('/api/register/verify', async (req, res) => {
+  try {
+    await assertRateLimit({
+      key: `register-verify:${clientKey(req)}`,
+      limit: 15,
+      windowMs: 15 * 60_000,
+    })
+    res
+      .status(201)
+      .json(
+        await verifyOrganizationRegistration(
+          req.body?.registrationId,
+          req.body?.code,
+        ),
+      )
   } catch (err) {
     sendError(res, err)
   }

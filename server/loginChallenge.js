@@ -85,7 +85,7 @@ function challengeDocument(result) {
 
 export async function createLoginChallenge(
   user,
-  { email, passwordChanged = false, rememberMe = false } = {},
+  { email, passwordChanged = false, rememberMe = false, pendingPasswordHash = null } = {},
 ) {
   const destination = String(email || '').trim().toLowerCase()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(destination)) {
@@ -102,6 +102,8 @@ export async function createLoginChallenge(
     codeHash: hashCode(challengeId, code).toString('hex'),
     attempts: 0,
     passwordChanged: Boolean(passwordChanged),
+    // Applied only after this challenge succeeds; never returned to client.
+    ...(pendingPasswordHash ? { pendingPasswordHash } : {}),
     rememberMe: Boolean(rememberMe),
     createdAt: new Date(now),
     expiresAt: new Date(now + CHALLENGE_TTL_MS),
@@ -173,6 +175,9 @@ export async function verifyLoginChallenge(challengeId, code) {
   return {
     identity: challenge.identity,
     passwordChanged: Boolean(challenge.passwordChanged),
+    ...(challenge.pendingPasswordHash
+      ? { pendingPasswordHash: challenge.pendingPasswordHash }
+      : {}),
     ...(challenge.rememberMe ? { rememberMe: true } : {}),
   }
 }

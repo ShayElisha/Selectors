@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, Check, Eye, EyeOff } from 'lucide-react'
-import { registerOrganizationRemote } from '../api'
+import { registerOrganizationRemote, verifyRegistrationRemote } from '../api'
 import { AppFooter } from '../components/AppFooter'
 import { BrandMark } from '../components/BrandMark'
 import { ThemeToggle } from '../components/ThemeToggle'
@@ -21,6 +21,11 @@ export function RegisterPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
+  const [registration, setRegistration] = useState<{
+    id: string
+    emailHint: string
+  } | null>(null)
+  const [code, setCode] = useState('')
 
   const ruleStates = useMemo(
     () => PASSWORD_RULES.map((rule) => ({ ...rule, ok: rule.test(password) })),
@@ -53,10 +58,32 @@ export function RegisterPage() {
         password,
         passwordConfirm,
       })
+      setRegistration({ id: result.registrationId, emailHint: result.emailHint })
+      notify.success('קוד אימות נשלח למייל')
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'ההרשמה נכשלה'
+      setError(message)
+      notify.error(message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const submitCode = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!registration) return
+    if (!/^\d{6}$/.test(code.trim())) {
+      setError('הזינו קוד בן 6 ספרות')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await verifyRegistrationRemote(registration.id, code.trim())
       setDone(result.message)
       notify.success('הבקשה נשלחה')
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'ההרשמה נכשלה'
+      const message = err instanceof Error ? err.message : 'האימות נכשל'
       setError(message)
       notify.error(message)
     } finally {
@@ -106,6 +133,41 @@ export function RegisterPage() {
               חזרה לדף הבית
             </Link>
           </div>
+        ) : registration ? (
+          <form onSubmit={submitCode} className="mt-6 space-y-4" noValidate>
+            <p className="rounded-xl border border-brand/30 bg-brand-soft px-3 py-3 text-sm text-ink">
+              שלחנו קוד אימות בן 6 ספרות למייל {registration.emailHint}. הזינו
+              אותו כדי להשלים את ההרשמה. הקוד תקף ל־30 דקות.
+            </p>
+            <div>
+              <FieldLabel htmlFor="register-code">קוד אימות</FieldLabel>
+              <input
+                id="register-code"
+                className="ui-field text-center tracking-[0.4em]"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                dir="ltr"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                required
+              />
+            </div>
+            <FieldError message={error} />
+            <button type="submit" className="ui-btn ui-btn-primary w-full" disabled={busy}>
+              {busy ? 'מאמת…' : 'אימות והשלמת הרשמה'}
+            </button>
+            <button
+              type="button"
+              className="w-full text-center text-sm font-semibold text-brand underline underline-offset-2"
+              onClick={() => {
+                setRegistration(null)
+                setCode('')
+                setError(null)
+              }}
+            >
+              חזרה לפרטי ההרשמה
+            </button>
+          </form>
         ) : (
           <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
             <div>
@@ -210,7 +272,7 @@ export function RegisterPage() {
             </div>
             <FieldError message={error} />
             <button type="submit" className="ui-btn ui-btn-primary w-full" disabled={busy}>
-              {busy ? 'שולח…' : 'שליחת בקשה לאישור'}
+              {busy ? 'שולח…' : 'שליחת קוד אימות למייל'}
             </button>
             <Link
               to="/login"

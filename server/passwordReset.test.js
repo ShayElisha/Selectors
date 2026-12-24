@@ -98,10 +98,12 @@ describe('password reset without immediate overwrite', () => {
       expect.objectContaining({
         $set: expect.objectContaining({
           passwordResetHash: 'hash:123456',
+          passwordCodeAttempts: 0,
         }),
-        $inc: { tokenVersion: 1 },
       }),
     )
+    // Requesting a reset must not revoke the owner's existing sessions.
+    expect(updateOne.mock.calls[0][1].$inc).toBeUndefined()
     const setFields = updateOne.mock.calls[0][1].$set
     expect(setFields.passwordHash).toBeUndefined()
     expect(setFields.mustChangePassword).toBeUndefined()

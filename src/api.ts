@@ -348,10 +348,26 @@ export function registerOrganizationRemote(body: {
   email: string
   password: string
   passwordConfirm: string
-}): Promise<{ ok: boolean; message: string }> {
+}): Promise<{
+  ok: boolean
+  next: 'verify_email'
+  registrationId: string
+  emailHint: string
+  message: string
+}> {
   return request('/api/register', {
     method: 'POST',
     body: JSON.stringify(body),
+  })
+}
+
+export function verifyRegistrationRemote(
+  registrationId: string,
+  code: string,
+): Promise<{ ok: boolean; message: string }> {
+  return request('/api/register/verify', {
+    method: 'POST',
+    body: JSON.stringify({ registrationId, code }),
   })
 }
 
