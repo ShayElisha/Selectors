@@ -1220,6 +1220,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  // Restore from the session cookie when no local session survived.
+  // Remembered logins live in a 30-day HttpOnly cookie, but some mobile
+  // browsers clear localStorage when the app/tab is closed; the cookie
+  // alone must be enough to stay signed in.
+  useEffect(() => {
+    if (user?.token) return
+    let stop = false
+    void (async () => {
+      try {
+        const fresh = await refreshSessionRemote()
+        if (stop || !fresh?.id) return
+        const next = { ...fresh, rememberMe: fresh.rememberMe !== false }
+        saveSession(next)
+        setUser(next)
+      } catch {
+        /* No valid cookie session — stay on the login screen. */
+      }
+    })()
+    return () => {
+      stop = true
+    }
+    // Run once on mount; later logins set the user directly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   useEffect(() => {
     if (
       !user?.token ||

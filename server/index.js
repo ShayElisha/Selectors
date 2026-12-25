@@ -323,8 +323,11 @@ function setSessionCookie(res, token, maxAgeSeconds = null) {
   const secure = process.env.NODE_ENV === 'production' || process.env.VERCEL
     ? '; Secure'
     : ''
-  const maxAge = Number.isFinite(Number(maxAgeSeconds)) && Number(maxAgeSeconds) > 0
-    ? `; Max-Age=${Math.floor(Number(maxAgeSeconds))}`
+  const remembered =
+    Number.isFinite(Number(maxAgeSeconds)) && Number(maxAgeSeconds) > 0
+  const maxAge = remembered
+    ? `; Max-Age=${Math.floor(Number(maxAgeSeconds))}` +
+      `; Expires=${new Date(Date.now() + Number(maxAgeSeconds) * 1000).toUTCString()}`
     : ''
   res.setHeader(
     'Set-Cookie',

@@ -416,8 +416,12 @@ function LaneTable({
             return (
               <tr
                 key={row.laneId}
-                className={`h-12 border-b border-line transition-colors last:border-b-0 hover:bg-brand/10 ${
-                  index % 2 === 1 ? 'bg-surface' : 'bg-card'
+                className={`h-14 border-b border-line transition-colors last:border-b-0 hover:bg-brand/10 ${
+                  missing > 0
+                    ? 'bg-hard-soft/50'
+                    : index % 2 === 1
+                      ? 'bg-surface'
+                      : 'bg-card'
                 }`}
               >
                 <td className="px-3 py-2 align-middle text-center">
@@ -1573,20 +1577,76 @@ export function HomePage() {
       ) : null}
       {shownIsCurrent || displayedShift ? (
         <section
-          className="flex flex-col gap-3 rounded-2xl border border-brand/30 bg-gradient-to-l from-brand/15 via-card to-card px-4 py-4 shadow-[var(--shadow-panel)] sm:flex-row sm:items-center sm:justify-between sm:gap-5 sm:px-6 sm:py-5"
+          className="flex flex-col gap-4 rounded-[22px] bg-gradient-to-l from-brand-deep via-brand-button to-brand px-5 py-5 text-white shadow-[0_12px_28px_rgb(47_91_255/0.28)] sm:px-6"
           aria-label="פעולות ליצירה ועריכת משמרת"
         >
           <div className="flex min-w-0 items-start gap-3">
-            <span className="mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand ring-1 ring-brand/15">
+            <span className="mt-0.5 inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-white ring-1 ring-white/30">
               <ClipboardPenLine className="size-5" aria-hidden />
             </span>
-            <div className="min-w-0">
-              <h2 className="font-display text-base font-bold text-ink sm:text-lg">
-                יצירה ועריכת משמרת
-              </h2>
-              <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-xl font-extrabold sm:text-2xl">
+                  משמרת {shiftModelLabel(shiftModels, actionShiftType)}
+                </h2>
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-bold ring-1 ring-white/30">
+                  {headerStatus === 'משובץ' ? (
+                    <CheckCircle2 className="size-3.5" aria-hidden />
+                  ) : headerStatus === 'נסגרה' ? (
+                    <Lock className="size-3.5" aria-hidden />
+                  ) : headerStatus === 'טיוטה פעילה' ? (
+                    <RefreshCw className="size-3.5" aria-hidden />
+                  ) : null}
+                  {headerStatus}
+                </span>
+              </div>
+              <p className="mt-1 text-[13px] leading-relaxed text-white/85 [&_span]:text-white/85">
                 {actionDescription}
               </p>
+              {shownIsCurrent && currentHeadcount.tracked && currentHeadcount.standard ? (
+                <div className="mt-4">
+                  <div className="mb-1.5 flex items-center justify-between text-[13px]">
+                    <span>איוש לפי תקן</span>
+                    <span className="font-bold tabular-nums">
+                      {currentHeadcount.present} מתוך {currentHeadcount.standard}
+                    </span>
+                  </div>
+                  <div
+                    className="h-2 overflow-hidden rounded-full bg-white/25"
+                    role="progressbar"
+                    aria-valuenow={Math.min(
+                      100,
+                      Math.round(
+                        (currentHeadcount.present / currentHeadcount.standard) * 100,
+                      ),
+                    )}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="איוש לפי תקן"
+                  >
+                    <div
+                      className={`h-full rounded-full ${
+                        currentHeadcount.deficit > 0 ? 'bg-amber-400' : 'bg-emerald-300'
+                      }`}
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            (currentHeadcount.present / currentHeadcount.standard) *
+                              100,
+                          ),
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  {currentHeadcount.deficit > 0 ? (
+                    <p className="mt-2.5 flex items-center gap-1.5 rounded-xl border border-amber-300/50 bg-amber-400/20 px-3 py-2 text-[13px] font-bold">
+                      <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                      חסרים {currentHeadcount.deficit} לפי תקן המשמרת
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 no-print">
@@ -1595,7 +1655,7 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={resumeShift}
-                  className="ui-btn ui-btn-primary gap-2"
+                  className="ui-btn gap-2 bg-white font-bold text-brand-deep shadow-sm hover:bg-white/90"
                 >
                   <RefreshCw className="size-4" aria-hidden />
                   המשך שיבוץ
@@ -1607,7 +1667,7 @@ export function HomePage() {
                       startShift()
                     }
                   }}
-                  className="ui-btn ui-btn-secondary gap-2"
+                  className="ui-btn gap-2 border border-white/40 bg-white/15 font-bold text-white hover:bg-white/25"
                 >
                   <Plus className="size-4" aria-hidden />
                   משמרת חדשה
@@ -1619,7 +1679,7 @@ export function HomePage() {
                       discardDraft()
                     }
                   }}
-                  className="ui-btn ui-btn-ghost"
+                  className="ui-btn font-bold text-white/85 hover:bg-white/15 hover:text-white"
                 >
                   בטל טיוטה
                 </button>
@@ -1629,7 +1689,7 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={editDisplayedShift}
-                  className="ui-btn ui-btn-primary gap-2"
+                  className="ui-btn gap-2 bg-white font-bold text-brand-deep shadow-sm hover:bg-white/90"
                 >
                   <Pencil className="size-4" aria-hidden />
                   {currentShift.signOff?.signedAt ? 'צפייה בשיבוץ' : 'עריכת שיבוץ'}
@@ -1637,7 +1697,7 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={() => startShift()}
-                  className="ui-btn ui-btn-secondary gap-2"
+                  className="ui-btn gap-2 border border-white/40 bg-white/15 font-bold text-white hover:bg-white/25"
                   title="לא ניתן לשמור פעמיים לאותו תאריך וסוג משמרת אם כבר קיים שיבוץ"
                 >
                   <Plus className="size-4" aria-hidden />
@@ -1648,7 +1708,7 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={() => startShift()}
-                className="ui-btn ui-btn-primary gap-2"
+                className="ui-btn gap-2 bg-white font-bold text-brand-deep shadow-sm hover:bg-white/90"
               >
                 <Plus className="size-4" aria-hidden />
                 התחלת משמרת
@@ -1657,7 +1717,7 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={editDisplayedShift}
-                className="ui-btn ui-btn-primary gap-2"
+                className="ui-btn gap-2 bg-white font-bold text-brand-deep shadow-sm hover:bg-white/90"
               >
                 <Pencil className="size-4" aria-hidden />
                 {displayedShift.signOff?.signedAt ? 'צפייה בשיבוץ' : 'עריכת שיבוץ'}
@@ -1667,7 +1727,7 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={beginSelectorShift}
-                className="ui-btn ui-btn-secondary"
+                className="ui-btn border border-white/40 bg-white/15 font-bold text-white hover:bg-white/25"
               >
                 שיבוץ סלקטורים
               </button>
