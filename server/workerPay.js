@@ -577,6 +577,7 @@ export async function createPayEntriesForShift(
   scope,
   shiftModels = [],
   payOwnerIds = new Map(),
+  docCache = new Map(),
 ) {
   if (!scope || scope.module !== 'inspectors') {
     // Pay entries are only for inspectors module
@@ -644,7 +645,11 @@ export async function createPayEntriesForShift(
     try {
       // Load or create worker's pay document
       const payOwnerId = String(payOwnerIds.get(String(workerId)) || workerId)
-      const doc = await loadDoc(orgId, payOwnerId)
+      let doc = docCache.get(payOwnerId)
+      if (!doc) {
+        doc = await loadDoc(orgId, payOwnerId)
+        docCache.set(payOwnerId, doc)
+      }
 
       // An auto entry from this shift for this worker is refreshed in
       // place on every lock, so changed personal hours (preset edits,
@@ -682,6 +687,7 @@ export async function createPayEntriesForShift(
             index === existingIndex ? { ...e, ...entry, id: e.id } : e,
           )
         : [...doc.entries, entry]
+      doc.entries = updatedEntries
       await collection.updateOne(
         { orgId, workerId: payOwnerId },
         {
@@ -738,6 +744,32 @@ export async function createPayEntriesForCompletedShifts(
   const payOwnerIds = await payOwnerIdsByWorkerId(scope.orgId, payrollWorkers)
 
   const collection = await payCollection()
+  // Preload every pay doc once. Reloading a doc per shift/worker pair
+  // turned each save into hundreds of sequential Mongo round trips and
+  // timed the request out at 60s on Vercel.
+  const docCache = new Map()
+  for (const raw of await collection
+    .find({ orgId: String(scope.orgId) })
+    .toArray()) {
+    docCache.set(String(raw.workerId), {
+      orgId: String(scope.orgId),
+      workerId: String(raw.workerId),
+      basis: raw.basis === 'hourly' || raw.basis === 'monthly' ? raw.basis : null,
+      amount: Number(raw.amount) || 0,
+      rates: Array.isArray(raw.rates)
+        ? raw.rates.map(normalizeStoredRate).filter(Boolean)
+        : [],
+      entries: Array.isArray(raw.entries) ? raw.entries : [],
+    })
+  }
+  const cachedDoc = async (payOwnerId) => {
+    let doc = docCache.get(payOwnerId)
+    if (!doc) {
+      doc = await loadDoc(String(scope.orgId), payOwnerId)
+      docCache.set(payOwnerId, doc)
+    }
+    return doc
+  }
   for (const shift of completedShifts) {
     for (const workerId of payrollWorkerIdsForShift(shift)) {
       const worker = workerById.get(String(workerId))
@@ -755,12 +787,13 @@ export async function createPayEntriesForCompletedShifts(
       }
 
       const payOwnerId = String(payOwnerIds.get(String(workerId)) || workerId)
-      const doc = await loadDoc(String(scope.orgId), payOwnerId)
+      const doc = await cachedDoc(payOwnerId)
       const sourceShiftId = String(shift.id || '')
       const entries = doc.entries.filter(
         (entry) => entry.sourceShiftId !== sourceShiftId,
       )
       if (entries.length === doc.entries.length) continue
+      doc.entries = entries
       await collection.updateOne(
         { orgId: String(scope.orgId), workerId: payOwnerId },
         { $set: { entries, updatedAt: new Date().toISOString() } },
@@ -775,10 +808,7 @@ export async function createPayEntriesForCompletedShifts(
     const completedById = new Map(
       completedShifts.map((shift) => [String(shift.id || ''), shift]),
     )
-    const docs = await collection
-      .find({ orgId: String(scope.orgId) })
-      .toArray()
-    for (const doc of docs) {
+    for (const doc of docCache.values()) {
       const entries = (doc.entries || []).filter((entry) => {
         const shift = completedById.get(String(entry.sourceShiftId || ''))
         if (!shift) return true
@@ -802,6 +832,7 @@ export async function createPayEntriesForCompletedShifts(
         return stillEarns
       })
       if (entries.length !== (doc.entries || []).length) {
+        doc.entries = entries
         await collection.updateOne(
           { orgId: String(scope.orgId), workerId: doc.workerId },
           { $set: { entries, updatedAt: new Date().toISOString() } },
@@ -833,6 +864,7 @@ export async function createPayEntriesForCompletedShifts(
       scope,
       shiftModels,
       payOwnerIds,
+      docCache,
     )
   }
 }
