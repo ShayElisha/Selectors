@@ -922,6 +922,23 @@ export function BoardStep({
           ? `נשמר · ${lastSavedAt.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}`
           : 'טרם נשמר'
   const isSaved = !draftDirty && !boardDirty && Boolean(lastSavedAt)
+  const boardStats = useMemo(() => {
+    let full = 0
+    let missing = 0
+    let firstMissingLaneName: string | null = null
+    for (const laneId of orderedActiveLaneIds) {
+      const lane = data.lanes.find((l) => l.id === laneId)
+      if (!lane) continue
+      const std = effectiveStaffingStandard(lane, draft.staffingOverrides)
+      const filled = (draft.assignments.find((a) => a.laneId === laneId)?.workerIds ?? []).filter(Boolean).length
+      if (filled >= std) full += 1
+      else {
+        missing += std - filled
+        if (!firstMissingLaneName) firstMissingLaneName = lane.name
+      }
+    }
+    return { full, total: orderedActiveLaneIds.length, missing, firstMissingLaneName }
+  }, [orderedActiveLaneIds, data.lanes, draft.staffingOverrides, draft.assignments])
 
   const renderWorkerSelect = (
     lane: (typeof data.lanes)[number],
@@ -1049,7 +1066,7 @@ export function BoardStep({
       : []
 
     return (
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
         {locked ? (
           <WorkerCombobox
             options={workers.map((worker) => ({
@@ -1068,17 +1085,17 @@ export function BoardStep({
           <div
             className={
               selectedLacksCert
-                ? 'rounded-xl ring-1 ring-warn/40'
+                ? 'min-w-40 flex-1 rounded-xl ring-1 ring-warn/40'
                 : selectedTiming.some(
                       (badge) =>
                         badge.kind === 'late' ||
                         badge.kind === 'early' ||
                         badge.kind === 'left',
                     )
-                  ? 'rounded-xl ring-1 ring-warn/30'
+                  ? 'min-w-40 flex-1 rounded-xl ring-1 ring-warn/30'
                   : isExtra
-                    ? 'rounded-xl ring-1 ring-accent/30'
-                    : ''
+                    ? 'min-w-40 flex-1 rounded-xl ring-1 ring-accent/30'
+                    : 'min-w-40 flex-1'
             }
           >
             <WorkerCombobox
@@ -1216,40 +1233,34 @@ export function BoardStep({
 
   return (
     <section className="board-print-root space-y-4 touch-pan-y pb-24 sm:space-y-5 lg:pb-20">
-      <div className="sticky top-0 z-30 -mx-1 flex flex-wrap items-center gap-2 border-b border-line/70 bg-bg/95 px-1 py-2 backdrop-blur-md no-print sm:px-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-          <span className="rounded-full bg-brand px-2.5 py-1 text-[12px] font-bold text-white">
-            {SHIFT_TYPE_LABELS[draft.shiftType]}
-          </span>
-          <span className="rounded-full bg-surface px-2.5 py-1 text-[12px] font-medium text-ink-soft ring-1 ring-line/80">
-            <Ltr>{formatSetupDateLine(draft.date)}</Ltr>
-          </span>
-          <span className="rounded-full bg-surface px-2.5 py-1 text-[12px] font-medium text-ink-soft ring-1 ring-line/80">
-            <Ltr>{shiftWindowDisplay(draft.shiftType)}</Ltr>
-          </span>
-          <span className="rounded-full bg-surface px-2.5 py-1 text-[12px] font-medium text-ink-soft ring-1 ring-line/80">
-            {pluralizeHe(draft.activeLaneIds.length, {
-              one: 'נתיב אחד',
-              two: 'שני נתיבים',
-              many: 'נתיבים',
-            })}
-          </span>
-          <span className="rounded-full bg-surface px-2.5 py-1 text-[12px] font-medium text-ink-soft ring-1 ring-line/80">
-            {pluralizeHe(draft.presentWorkerIds.length, {
-              one: 'נוכח אחד',
-              two: 'שני נוכחים',
-              many: 'נוכחים',
-            })}
-          </span>
+      <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-l from-[#0b1e4b] via-brand-button to-[#0891b2] p-4 text-white shadow-[0_18px_38px_rgb(29_78_216/0.32)] no-print sm:p-5">
+        <div aria-hidden className="pointer-events-none absolute -left-12 -top-16 size-44 rounded-full bg-white/10 blur-2xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-20 right-16 size-44 rounded-full bg-teal-300/25 blur-2xl" />
+        <div className="relative flex flex-wrap items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-[12px] font-semibold text-white/85">
+              <Ltr>{formatSetupDateLine(draft.date)}</Ltr>
+              {user?.orgName ? ` · ${user.orgName}` : ''}
+            </p>
+            <h3 className="mt-0.5 font-display text-[26px] font-extrabold leading-tight tracking-tight">
+              שיבוץ {SHIFT_TYPE_LABELS[draft.shiftType]}
+            </h3>
+            <p className="mt-0.5 text-[13px] text-white/90">
+              <Ltr>{shiftWindowDisplay(draft.shiftType)}</Ltr>
+              {' · '}
+              {pluralizeHe(draft.activeLaneIds.length, { one: 'נתיב אחד', two: 'שני נתיבים', many: 'נתיבים' })}
+              {' · '}
+              {pluralizeHe(draft.presentWorkerIds.length, { one: 'נוכח אחד', two: 'שני נוכחים', many: 'נוכחים' })}
+            </p>
+          </div>
           {gateManagerName ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-brand/8 px-2.5 py-1 text-[12px] font-semibold text-brand ring-1 ring-brand/15">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/35 bg-white/15 px-3 py-1.5 text-[12px] font-bold">
               <Shield className="size-3.5" aria-hidden />
               {gateManagerName}
             </span>
           ) : null}
-        </div>
         <div
-          className="inline-flex shrink-0 rounded-xl border border-line/80 bg-card p-0.5 no-print"
+          className="inline-flex shrink-0 rounded-xl border border-white/30 bg-white/15 p-0.5 no-print"
           role="group"
           aria-label="סוג תצוגה"
         >
@@ -1258,8 +1269,8 @@ export function BoardStep({
             onClick={() => setBoardLayout('cards')}
             className={`inline-flex h-10 items-center gap-1.5 rounded-[10px] px-2.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
               boardLayout === 'cards'
-                ? 'bg-brand/10 text-brand'
-                : 'text-ink-soft hover:text-ink'
+                ? 'bg-white text-brand-deep shadow-sm'
+                : 'text-white/85 hover:text-white'
             }`}
             aria-pressed={boardLayout === 'cards'}
             title="תצוגת רשימה"
@@ -1272,8 +1283,8 @@ export function BoardStep({
             onClick={() => setBoardLayout('table')}
             className={`inline-flex h-10 items-center gap-1.5 rounded-[10px] px-2.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
               boardLayout === 'table'
-                ? 'bg-brand/10 text-brand'
-                : 'text-ink-soft hover:text-ink'
+                ? 'bg-white text-brand-deep shadow-sm'
+                : 'text-white/85 hover:text-white'
             }`}
             aria-pressed={boardLayout === 'table'}
             title="תצוגת טבלה"
@@ -1290,7 +1301,7 @@ export function BoardStep({
             aria-haspopup="menu"
             aria-expanded={summaryMenuOpen}
             onClick={() => setSummaryMenuOpen((o) => !o)}
-            className="inline-flex size-11 items-center justify-center rounded-xl text-ink-soft hover:bg-surface hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            className="inline-flex size-11 items-center justify-center rounded-xl text-white/90 hover:bg-white/15 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             aria-label="עוד פעולות"
           >
             <MoreHorizontal className="size-5" aria-hidden />
@@ -1411,10 +1422,48 @@ export function BoardStep({
             : null}
         </div>
         ) : null}
+        </div>
+        <div className="relative mt-4 grid grid-cols-3 gap-2">
+          <div className="rounded-2xl border border-white/20 bg-white/[0.13] px-3 py-2.5">
+            <p className="font-display text-[21px] font-extrabold leading-none tabular-nums">
+              {boardStats.full}
+              <span className="text-[13px] font-bold text-white/80">/{boardStats.total}</span>
+            </p>
+            <p className="mt-1 text-[11.5px] text-white/90">נתיבים מלאים</p>
+          </div>
+          <div className={`rounded-2xl border px-3 py-2.5 ${boardStats.missing > 0 ? 'border-amber-300/50 bg-amber-400/20' : 'border-white/20 bg-white/[0.13]'}`}>
+            <p className={`font-display text-[21px] font-extrabold leading-none tabular-nums ${boardStats.missing > 0 ? 'text-amber-200' : ''}`}>
+              {boardStats.missing}
+            </p>
+            <p className="mt-1 truncate text-[11.5px] text-white/90">
+              {boardStats.missing > 0
+                ? `${people.plural} חסרים${boardStats.firstMissingLaneName ? ` · ${boardStats.firstMissingLaneName}` : ''}`
+                : 'אין חוסרים'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => healthItems.length > 0 && setHealthOpen((o) => !o)}
+            disabled={healthItems.length === 0}
+            aria-expanded={healthOpen}
+            className="rounded-2xl border border-white/20 bg-white/[0.13] px-3 py-2.5 text-start transition hover:bg-white/20 disabled:cursor-default disabled:hover:bg-white/[0.13] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <p className="font-display text-[21px] font-extrabold leading-none tabular-nums">{healthItems.length}</p>
+            <p className="mt-1 text-[11.5px] text-white/90">
+              {healthItems.length === 0 ? 'הכול תקין' : healthOpen ? 'סגירת התראות' : 'התראות · לפירוט'}
+            </p>
+          </button>
+        </div>
+        <div className="relative mt-3 h-2 overflow-hidden rounded-full bg-white/25" aria-hidden>
+          <div
+            className="h-full rounded-full bg-gradient-to-l from-amber-400 to-emerald-400 transition-[width] duration-300"
+            style={{ width: `${boardStats.total > 0 ? Math.round((boardStats.full / boardStats.total) * 100) : 0}%` }}
+          />
+        </div>
       </div>
 
       <div
-        className={`rounded-2xl border px-3.5 py-3 shadow-[var(--shadow-panel)] sm:px-4 ${
+        className={`rounded-[22px] border px-3.5 py-3 shadow-[var(--shadow-panel)] sm:px-4 ${
           healthItems.length === 0
             ? 'border-ok/20 bg-ok-soft/80'
             : 'border-warn/25 bg-warn-soft/80'
@@ -1583,26 +1632,7 @@ export function BoardStep({
         </div>
       ) : null}
 
-      <div className="rounded-[1.5rem] border border-brand/15 bg-card shadow-[var(--shadow-panel-hover)]">
-        <div className="rounded-t-[1.5rem] border-b border-brand/10 bg-gradient-to-l from-brand/[0.095] via-brand/[0.025] to-card px-4 py-5 sm:px-6 sm:py-6">
-          <p className="text-[11px] font-semibold tracking-[0.22em] text-brand/70">
-            GATE OUT
-          </p>
-          <h3 className="mt-1 font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">
-            שיבוץ שער יציאה
-          </h3>
-          <p className="mt-1 text-sm text-ink-soft">
-            {user?.orgName ? `${user.orgName} · ` : ''}
-            {new Date(draft.date).toLocaleDateString('he-IL', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-            })}
-            {' · '}
-            {SHIFT_TYPE_LABELS[draft.shiftType]}
-          </p>
-        </div>
-
+      <div>
         {boardLayout === 'table' ? (
           <div className="max-w-full overflow-hidden rounded-2xl border border-line/70 bg-card shadow-[var(--shadow-panel)]">
             <div className="max-w-full overflow-x-auto overscroll-x-contain">
@@ -1760,7 +1790,18 @@ export function BoardStep({
                               הקפאת נתיב
                             </button>
                           ) : null}
-                          {renderEndedWorkerDetails(endedWorkers)}
+                          {!isGateLane && !locked && !frozen && filled < std ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenExtraPick(laneId)}
+                    className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-2xl border-[1.5px] border-dashed border-hard/50 bg-card/70 px-3 py-2.5 text-[13px] font-bold text-hard transition hover:bg-hard-soft/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand no-print"
+                  >
+                    <Plus className="size-4" aria-hidden />
+                    הוסף {people.singular} חסר לנתיב
+                  </button>
+                ) : null}
+
+                {renderEndedWorkerDetails(endedWorkers)}
                         </td>
                         {Array.from({ length: tableSeatCount }, (_, slotIndex) => {
                           const workerId = slots[slotIndex] ?? ''
@@ -1836,9 +1877,9 @@ export function BoardStep({
             </div>
           </div>
         ) : (
-        <div className="grid touch-pan-y grid-cols-1 gap-4 p-4 min-[900px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        <div className="grid touch-pan-y grid-cols-1 gap-3 min-[900px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {gateLane && !draft.activeLaneIds.includes(gateLane.id) ? (
-            <div className="board-lane-card board-lane-card--gate relative rounded-2xl border border-line bg-card p-4 shadow-sm">
+            <div className="board-lane-card board-lane-card--gate relative rounded-[22px] border border-line/80 bg-card p-3.5 shadow-[0_10px_26px_rgb(15_23_42/0.06)]">
               <h4 className="inline-flex items-center gap-1.5 font-display text-base font-semibold text-ink">
                 <Shield className="size-4 text-brand" aria-hidden />
                 מנהל שער
@@ -1882,7 +1923,11 @@ export function BoardStep({
                 key={laneId}
                 id={`board-lane-${laneId}`}
                 style={{ animationDelay: `${laneIndex * 20}ms` }}
-                className={`board-lane-card board-lane-card--${isGateLane ? 'gate' : lane.intensity} group relative scroll-mt-24 rounded-2xl border border-line bg-card p-4 shadow-sm transition-shadow duration-150 hover:shadow-md motion-reduce:animate-none ${
+                className={`board-lane-card board-lane-card--${isGateLane ? 'gate' : lane.intensity} group relative scroll-mt-24 rounded-[22px] border p-3.5 shadow-[0_10px_26px_rgb(15_23_42/0.06)] transition-shadow duration-150 hover:shadow-[0_14px_32px_rgb(15_23_42/0.1)] motion-reduce:animate-none ${
+                  !isGateLane && filled < std && !frozen
+                    ? 'border-hard/30 bg-gradient-to-b from-hard-soft/60 to-card'
+                    : 'border-line/80 bg-card'
+                } ${
                   healedTone === 'filled'
                     ? 'ring-2 ring-ok'
                     : frozen || healedTone === 'frozen'
@@ -1893,7 +1938,19 @@ export function BoardStep({
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <h4 className="min-w-0 font-display text-base font-semibold tracking-tight text-ink sm:text-[17px]">
+                      <span
+                        aria-hidden
+                        className={`size-2.5 shrink-0 rounded-full ${
+                          isGateLane
+                            ? 'bg-brand shadow-[0_0_0_5px_rgb(47_91_255/0.15)]'
+                            : lane.intensity === 'hard'
+                              ? 'bg-hard shadow-[0_0_0_5px_rgb(220_38_38/0.13)]'
+                              : lane.intensity === 'medium'
+                                ? 'bg-warn shadow-[0_0_0_5px_rgb(217_119_6/0.15)]'
+                                : 'bg-ok shadow-[0_0_0_5px_rgb(22_163_74/0.14)]'
+                        }`}
+                      />
+                      <h4 className="min-w-0 font-display text-base font-bold tracking-tight text-ink sm:text-[17px]">
                         {isGateLane ? (
                           <span className="inline-flex items-center gap-1.5">
                             <Shield className="size-4 text-brand" aria-hidden />
@@ -1978,9 +2035,8 @@ export function BoardStep({
                           }
                         />
                       ) : filled >= std ? (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ok">
-                          <span className="size-1.5 rounded-full bg-ok" aria-hidden />
-                          מאויש
+                        <span className="inline-flex items-center" role="img" aria-label="מאויש" title="מאויש">
+                          <span className="size-2 rounded-full bg-ok" aria-hidden />
                         </span>
                       ) : (
                         <span className="inline-flex min-h-6 items-center gap-1 rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn ring-1 ring-warn/20">
@@ -2290,7 +2346,7 @@ export function BoardStep({
         )}
 
         {draft.unassignedWorkerIds.length > 0 ? (
-          <div className="rounded-b-[1.5rem] border-t border-line/70 bg-surface/40 px-3 py-3 sm:px-5">
+          <div className="mt-3 rounded-[22px] border border-line/70 bg-card px-3 py-3 shadow-sm sm:px-5">
             <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-ink-soft">
               <UserMinus className="size-3.5" aria-hidden />
               ממתינים לשיבוץ
@@ -2367,7 +2423,7 @@ export function BoardStep({
       />
 
       {createPortal(
-      <div className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[45] flex items-center gap-2 rounded-2xl border border-line/80 bg-card/90 p-2.5 shadow-[var(--shadow-lg)] backdrop-blur-xl no-print sm:inset-x-4 lg:bottom-4 lg:inset-x-6">
+      <div className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[45] flex items-center gap-2 rounded-[24px] border border-white/70 bg-card/95 p-2.5 shadow-[0_20px_42px_rgb(15_23_42/0.2)] backdrop-blur-xl no-print sm:inset-x-4 lg:bottom-4 lg:inset-x-6">
         <div
           className={`flex shrink-0 items-center gap-1.5 ${
             isSaved ? 'text-ok' : 'text-warn'
@@ -2403,7 +2459,7 @@ export function BoardStep({
                   ? 'אין שינויים לשמירה'
                   : (saveBlockedReason ?? undefined)
               }
-              className={`ui-btn ui-btn-primary !h-11 flex-1 gap-1.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+              className={`ui-btn !h-12 flex-1 gap-1.5 !rounded-[17px] bg-gradient-to-l from-brand-button to-[#0891b2] text-[15px] font-extrabold text-white shadow-[0_12px_24px_rgb(37_99_235/0.35)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
                 saveBlocked || isSaved ? 'cursor-not-allowed opacity-40' : ''
               } ${saveFlash ? '!bg-ok hover:!bg-ok' : ''}`}
             >
@@ -2412,7 +2468,7 @@ export function BoardStep({
               ) : (
                 <Save className="size-4" aria-hidden />
               )}
-              שמירה
+              {isSaved ? 'שמירה' : 'שמירה · יש שינויים'}
             </button>
             <button
               type="button"
