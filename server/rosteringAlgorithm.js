@@ -30,21 +30,33 @@ function weekdaySun0(isoDate) {
   return new Date(`${isoDate}T12:00:00`).getDay()
 }
 
+const shiftSpanCache = new WeakMap()
 function shiftSpan(model) {
-  const start = Number(model.startMinutes)
-  const end = Number(model.endMinutes)
-  const absEnd = end <= start ? end + 24 * 60 : end
-  return { start, end: absEnd, overnight: end <= start }
+  let span = shiftSpanCache.get(model)
+  if (!span) {
+    const start = Number(model.startMinutes)
+    const end = Number(model.endMinutes)
+    const absEnd = end <= start ? end + 24 * 60 : end
+    span = { start, end: absEnd, overnight: end <= start }
+    shiftSpanCache.set(model, span)
+  }
+  return span
 }
 
+const weekKeyCache = new Map()
 function weekKey(isoDate) {
+  const cached = weekKeyCache.get(isoDate)
+  if (cached) return cached
   const d = new Date(`${isoDate}T12:00:00`)
   // Israeli work week: Sunday (0) through Saturday (6).
   d.setDate(d.getDate() - d.getDay())
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const dd = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${dd}`
+  const key = `${y}-${m}-${dd}`
+  if (weekKeyCache.size > 512) weekKeyCache.clear()
+  weekKeyCache.set(isoDate, key)
+  return key
 }
 
 function availabilityBlocks(workerId, date, shiftModelId, availability) {
@@ -324,6 +336,7 @@ function solveSingleRun(input, seed, recentStats) {
   )
 
   const dates = toDateList(input.fromDate, input.toDate)
+  const dateIndex = new Map(dates.map((d, i) => [d, i]))
   const models = [...(input.shiftModels || [])].sort(
     (a, b) => (a.order ?? 0) - (b.order ?? 0),
   )
@@ -337,6 +350,14 @@ function solveSingleRun(input, seed, recentStats) {
   const workersById = new Map(workers.map((w) => [w.id, w]))
   const coverageRules = input.coverageRules || []
   const availability = input.availability || []
+  const availabilityByWorkerDate = new Map()
+  for (const row of availability) {
+    const key = `${row.workerId}::${row.date}`
+    if (!availabilityByWorkerDate.has(key)) availabilityByWorkerDate.set(key, [])
+    availabilityByWorkerDate.get(key).push(row)
+  }
+  const availabilityRowsFor = (workerId, date) =>
+    availabilityByWorkerDate.get(`${workerId}::${date}`) || []
   const locked = (input.lockedAssignments || []).filter(
     (a) => a && a.locked && a.workerId && a.date && a.shiftModelId,
   )
@@ -370,6 +391,11 @@ function solveSingleRun(input, seed, recentStats) {
   }
 
   const loadCount = new Map(workers.map((w) => [w.id, 0]))
+  const workerDateCount = new Map()
+  const bumpWorkerDate = (workerId, date, delta) => {
+    const key = `${workerId}::${date}`
+    workerDateCount.set(key, Math.max(0, (workerDateCount.get(key) || 0) + delta))
+  }
   const weekCount = new Map()
   /** @type {Map<string, number|null>} absolute end minute of last assignment */
   const lastEndAbs = new Map()
@@ -426,6 +452,7 @@ function solveSingleRun(input, seed, recentStats) {
   const applyPlace = (workerId, slot, assignment) => {
     const alreadyWorkingToday = workerBusyOnDate(workerId, slot.date)
     slot.filled.push(assignment)
+    bumpWorkerDate(workerId, slot.date, 1)
     loadCount.set(workerId, (loadCount.get(workerId) || 0) + 1)
     if (alreadyWorkingToday) {
       // Same-day contiguous extension counts as the same work day (1 day out of
@@ -435,7 +462,7 @@ function solveSingleRun(input, seed, recentStats) {
       bumpWeek(workerId, slot.date, 1)
     }
     const span = shiftSpan(slot.model)
-    const dayBase = dates.indexOf(slot.date) * 24 * 60
+    const dayBase = (dateIndex.get(slot.date) ?? -1) * 24 * 60
     const prevEnd = lastEndAbs.get(workerId)
     const nextEnd = dayBase + span.end
     lastEndAbs.set(
@@ -457,6 +484,7 @@ function solveSingleRun(input, seed, recentStats) {
     )
     if (idx < 0) return null
     const [removed] = slot.filled.splice(idx, 1)
+    bumpWorkerDate(workerId, slot.date, -1)
     loadCount.set(workerId, Math.max(0, (loadCount.get(workerId) || 0) - 1))
     if (workerBusyOnDate(workerId, slot.date)) {
       bumpExtWeek(workerId, slot.date, -1)
@@ -490,7 +518,7 @@ function solveSingleRun(input, seed, recentStats) {
     })
     for (const { date, model } of rows) {
       const span = shiftSpan(model)
-      const dayBase = dates.indexOf(date) * 24 * 60
+      const dayBase = (dateIndex.get(date) ?? -1) * 24 * 60
       lastEndAbs.set(workerId, dayBase + span.end)
       if (span.overnight || model.id === 'night') {
         nightStreak.set(workerId, (nightStreak.get(workerId) || 0) + 1)
@@ -504,6 +532,7 @@ function solveSingleRun(input, seed, recentStats) {
   const seededDays = new Set()
   for (const [, rows] of bySlot) {
     for (const row of rows) {
+      bumpWorkerDate(row.workerId, row.date, 1)
       loadCount.set(row.workerId, (loadCount.get(row.workerId) || 0) + 1)
       const dayKey = `${row.workerId}::${row.date}`
       if (seededDays.has(dayKey)) {
@@ -566,11 +595,11 @@ function solveSingleRun(input, seed, recentStats) {
   }
 
   function workerBusyOnDate(workerId, date) {
-    return workerModelsOnDate(workerId, date).length > 0
+    return (workerDateCount.get(`${workerId}::${date}`) || 0) > 0
   }
 
   function consecutiveDaysIfPlaced(workerId, date) {
-    const idx = dates.indexOf(date)
+    const idx = (dateIndex.get(date) ?? -1)
     if (idx < 0) return 1
     let run = 1
     for (let i = idx - 1; i >= 0; i--) {
@@ -586,7 +615,17 @@ function solveSingleRun(input, seed, recentStats) {
 
   function workerRestOk(workerId, startAbs, endAbs, minRestHours) {
     const minGap = minRestHours * 60
-    for (let dIdx = 0; dIdx < dates.length; dIdx += 1) {
+    // Only assignments within minGap of the candidate window can violate
+    // overlap/rest; scanning the whole horizon on every check is wasteful.
+    const firstIdx = Math.max(
+      0,
+      Math.floor((startAbs - minGap - 24 * 60) / (24 * 60)),
+    )
+    const lastIdx = Math.min(
+      dates.length - 1,
+      Math.ceil((endAbs + minGap) / (24 * 60)),
+    )
+    for (let dIdx = firstIdx; dIdx <= lastIdx; dIdx += 1) {
       const date = dates[dIdx]
       const dayBase = dIdx * 24 * 60
       for (const model of models) {
@@ -674,7 +713,7 @@ function solveSingleRun(input, seed, recentStats) {
       worker.id,
       slot.date,
       slot.model.id,
-      availability,
+      availabilityRowsFor(worker.id, slot.date),
     )
     if (avail.mustOff) return false
     if (!opts.allowPreferOff && avail.preferOff && !avail.mustWork) return false
@@ -688,7 +727,7 @@ function solveSingleRun(input, seed, recentStats) {
       if (extWeek >= 4) return false
     }
     const span = shiftSpan(slot.model)
-    const dayBase = dates.indexOf(slot.date) * 24 * 60
+    const dayBase = (dateIndex.get(slot.date) ?? -1) * 24 * 60
     const startAbs = dayBase + span.start
     const endAbs = dayBase + span.end
     // Slot-level override from coverage; relax phases (opts=0) still win.
@@ -722,7 +761,7 @@ function solveSingleRun(input, seed, recentStats) {
       worker.id,
       slot.date,
       slot.model.id,
-      availability,
+      availabilityRowsFor(worker.id, slot.date),
     )
     let s = 0
     const load = loadCount.get(worker.id) || 0
@@ -893,7 +932,7 @@ function solveSingleRun(input, seed, recentStats) {
             worker.id,
             target.date,
             target.model.id,
-            availability,
+            availabilityRowsFor(worker.id, target.date),
           )
           if (avail.mustOff) continue
           if (!opts.allowPreferOff && avail.preferOff && !avail.mustWork) continue
@@ -1214,7 +1253,7 @@ function solveSingleRun(input, seed, recentStats) {
   for (const { slot, missing } of unfilledRegularSlots) {
     let blockedHere = 0
     for (const w of workers) {
-      const avail = availabilityBlocks(w.id, slot.date, slot.model.id, availability)
+      const avail = availabilityBlocks(w.id, slot.date, slot.model.id, availabilityRowsFor(w.id, slot.date))
       if (avail.mustOff) {
         blockedHere += 1
         continue

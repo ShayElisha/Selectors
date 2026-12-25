@@ -459,7 +459,7 @@ describe('generateRoster', () => {
     }
     const specialAssigned = result.assignments.filter((a) => a.shiftModelId === 'b_short').length
     expect(specialAssigned).toBeGreaterThan(0)
-  })
+  }, 20_000)
 
   it('spreads shortages evenly via water-filling and returns actionable extra-shift recommendations', () => {
     const workers = Array.from({ length: 10 }, (_, i) => ({

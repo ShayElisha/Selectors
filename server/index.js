@@ -9,6 +9,7 @@ import helmet from 'helmet'
 import { createActiveUserMiddleware } from './activeUser.js'
 import { runPiiMigration } from './piiMigration.js'
 import { runHealthCheck } from './healthCheck.js'
+import { notifyOpsAlert } from './alerts.js'
 import { assertClientErrorRateLimit } from './clientErrorLimit.js'
 import {
   appendClientAuditEvent,
@@ -152,7 +153,6 @@ import {
   readShiftEditLock,
   releaseShiftEditLock,
 } from './shiftEditLocks.js'
-import { attachRealtime } from './realtime.js'
 
 assertSessionSecretConfigured()
 assertPiiEncryptionConfigured()
@@ -306,6 +306,10 @@ function sendError(res, err) {
   const status = err.status || 500
   if (status >= 500) {
     console.error(err?.message || err)
+    void notifyOpsAlert('server-error', `שגיאת שרת ${status}`, [
+      `${res.req?.method || ''} ${String(res.req?.path || '').slice(0, 120)}`,
+      String(err?.message || err),
+    ])
     void recordServerError(res.req, err, status).catch((logError) => {
       console.error('[system-errors] failed to persist server error', logError?.message || logError)
     })
@@ -462,10 +466,11 @@ app.get('/api/cron/health-check', async (req, res) => {
 
 app.get('/api/health', async (_req, res) => {
   try {
-    await getDb('selectors')
-    if (process.env.MONGODB_URI_INSPECTORS?.trim()) await getDb('inspectors')
-    if (process.env.MONGODB_URI_SECURITY?.trim()) await getDb('security')
-    if (process.env.MONGODB_URI_ROSTERING?.trim()) await getDb('rostering')
+    const targets = ['selectors']
+    if (process.env.MONGODB_URI_INSPECTORS?.trim()) targets.push('inspectors')
+    if (process.env.MONGODB_URI_SECURITY?.trim()) targets.push('security')
+    if (process.env.MONGODB_URI_ROSTERING?.trim()) targets.push('rostering')
+    await Promise.all(targets.map((target) => getDb(target)))
     res.json({ ok: true })
   } catch {
     res.status(500).json({ ok: false })
@@ -2313,6 +2318,9 @@ async function start() {
   scheduleLocalShiftReminderCron()
   scheduleLocalBackgroundJobProcessor()
   const httpServer = createServer(app)
+  // Dynamic import: socket.io is only needed for direct local runs, not on
+  // Vercel where every cold start would otherwise pay for loading it.
+  const { attachRealtime } = await import('./realtime.js')
   attachRealtime(httpServer)
   httpServer.listen(PORT, () => {
     console.log(`API listening on http://127.0.0.1:${PORT}`)

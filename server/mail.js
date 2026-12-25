@@ -1,5 +1,4 @@
 import { lookup as dnsLookup, setDefaultResultOrder } from 'node:dns'
-import nodemailer from 'nodemailer'
 import {
   appDisplayName,
   buildModulesOpenedEmail,
@@ -76,7 +75,8 @@ function ipv4Lookup(hostname, _options, callback) {
 /**
  * @param {{ port?: number, secure?: boolean }} [opts]
  */
-export function createTransport(opts = {}) {
+export async function createTransport(opts = {}) {
+  const { default: nodemailer } = await import('nodemailer')
   const host = smtpHost()
   const port = Number(opts.port ?? configuredSmtpPort())
   const secure = opts.secure ?? port === 465
@@ -163,7 +163,7 @@ export async function sendMail({ to, subject, text, html, attachments }) {
 
   let lastError = null
   for (const attempt of transportAttempts()) {
-    const transporter = createTransport(attempt)
+    const transporter = await createTransport(attempt)
     try {
       await transporter.sendMail(payload)
       return { queued: true, devLogged: false }

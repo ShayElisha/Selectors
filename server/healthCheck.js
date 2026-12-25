@@ -1,4 +1,5 @@
 import { getDb, operationalDbTargets } from './db.js'
+import { notifyOpsAlert } from './alerts.js'
 
 /**
  * Daily self-check run by cron: verifies every operational database answers
@@ -33,6 +34,16 @@ export async function runHealthCheck() {
       targets.push({ target, db: 'error', deadJobs: null })
     }
   }
-  if (ok) console.log('[health-check] all databases ok, no dead jobs')
+  if (ok) {
+    console.log('[health-check] all databases ok, no dead jobs')
+  } else {
+    await notifyOpsAlert(
+      'health-check',
+      'בדיקת הבריאות היומית נכשלה',
+      targets.map(
+        (t) => `${t.target}: db=${t.db}, deadJobs=${t.deadJobs ?? 'unknown'}`,
+      ),
+    )
+  }
   return { ok, targets }
 }
