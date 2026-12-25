@@ -1275,10 +1275,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let cancelled = false
     void (async () => {
       const draftReady = hydrateDraftStorage()
+      // Fetch from the server and decrypt the disk cache in parallel.
+      // Serializing them added the full cache-decrypt time to every load.
+      void refreshFromServer()
       try {
         const hydrated = await hydrateAppDataCache()
         if (cancelled) return
-        if (hydrated) {
+        const serverAlreadyAdopted =
+          dataRef.current.workers.length > 0 ||
+          dataRef.current.lanes.length > 0
+        if (hydrated && !serverAlreadyAdopted) {
           const next = normalizeAppData(hydrated, activeModule(loadSession()))
           skipNextSync.current = true
           dataRef.current = next
@@ -1291,7 +1297,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } catch {
         /* A missing cache still continues to the server read. */
       }
-      if (!cancelled) void refreshFromServer()
       try {
         const draftHydrated = await draftReady
         if (cancelled) return

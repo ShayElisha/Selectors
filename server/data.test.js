@@ -368,7 +368,7 @@ describe('state and shift persistence', () => {
     expect(buckets.get('selectors:workers')[0].fullName).toBe('Worker')
   })
 
-  it('loads algorithm history in bounded pages without truncating the result', async () => {
+  it('loads complete algorithm history in one query without truncating the result', async () => {
     seedState({
       revision: 10,
       historyRevision: 10,
@@ -383,7 +383,7 @@ describe('state and shift persistence', () => {
     const pageReads = operations.get('selectors:shifts').filter(([op]) => op === 'find')
 
     expect(state.history).toHaveLength(130)
-    expect(pageReads).toHaveLength(3)
+    expect(pageReads).toHaveLength(1)
   })
 
   it('upserts a shift and advances both revisions', async () => {

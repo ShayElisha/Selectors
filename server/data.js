@@ -699,25 +699,15 @@ async function loadCompleteHistory(scope, historyRevision, target) {
   if (cached?.revision === Number(historyRevision)) return cached.promise;
 
   const promise = (async () => {
-    const pageSize = 60;
-    const first = await listHistoryPage(scope, { limit: pageSize, offset: 0 });
-    const total = first.total;
-    if (first.items.length >= total || first.items.length === 0) {
-      return first.items;
-    }
-    const offsets = [];
-    for (let offset = first.items.length; offset < total; offset += pageSize) {
-      offsets.push(offset);
-    }
-    // Fetch remaining pages in parallel instead of sequentially.
-    const rest = await Promise.all(
-      offsets.map((offset) =>
-        listHistoryPage(scope, { limit: pageSize, offset, skipCount: true }),
-      ),
-    );
-    const items = [...first.items];
-    for (const page of rest) items.push(...page.items);
-    return items;
+    // One query for the whole history. Paging at 60 shifts per query
+    // multiplied Mongo round trips on every cold assemble.
+    const db = await getDb(target);
+    const docs = await db
+      .collection(MODEL_COLLECTIONS.shifts)
+      .find(scopeFilter(scope))
+      .sort({ date: -1, updatedAt: -1 })
+      .toArray();
+    return fromOrderedDocs(docs);
   })();
   historyCache.set(key, { revision: Number(historyRevision), promise });
   try {
@@ -1324,15 +1314,16 @@ export async function readState(scope) {
     throw err;
   }
   const target = targetForScope(scope);
-  if (target === "inspectors") {
-    await migrateInspectorsDatabase();
-    await importUnscopedInspectorModels(scope);
-  } else {
-    await migrateLegacyTenancy();
-  }
-  await ensureOperationalIndexes(target);
   const metaCol = await getMetaCollection(target);
-  const meta = await metaCol.findOne({ _id: metaIdFor(scope) });
+  const [, , meta] = await Promise.all([
+    target === "inspectors"
+      ? migrateInspectorsDatabase().then(() =>
+          importUnscopedInspectorModels(scope),
+        )
+      : migrateLegacyTenancy(),
+    ensureOperationalIndexes(target),
+    metaCol.findOne({ _id: metaIdFor(scope) }),
+  ]);
   if (scope.module === "rostering" && meta?.schema === "rostering") {
     await metaCol.updateOne(
       { _id: meta._id },
@@ -1380,10 +1371,12 @@ export async function readState(scope) {
  * (scope, revision) so repeat reads skip worker PII decryption and JSON.stringify.
  */
 export async function readPublicStateEncoded(scope, options = {}) {
-  const state = await readState(scope);
+  const [state, historyRevision] = await Promise.all([
+    readState(scope),
+    readHistoryRevision(scope),
+  ]);
   const key = stateCacheKey(scope);
   const revision = Number(state?.revision ?? 0);
-  const historyRevision = await readHistoryRevision(scope);
   const lite = Boolean(options.lite);
   const omitHistory = Boolean(options.omitHistory);
   const cacheKey = `${key}:${lite ? 'lite' : 'full'}:${omitHistory ? 'omit' : 'history'}`;

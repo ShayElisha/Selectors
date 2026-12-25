@@ -46,8 +46,10 @@ export async function scopeForRequest(req) {
     err.status = 403
     throw err
   }
-  const actor = req.activeUser || await refreshManagerSession(tokenUser)
-  const org = await getOrganization(actor.orgId)
+  const [actor, org] = await Promise.all([
+    req.activeUser || refreshManagerSession(tokenUser),
+    getOrganization(tokenUser.orgId),
+  ])
   if (!org || org.deletedAt) {
     const err = new Error('הארגון נמחק. יש להתחבר מחדש.')
     err.status = 401

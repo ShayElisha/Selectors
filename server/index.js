@@ -1526,17 +1526,21 @@ app.get('/api/data', async (req, res) => {
   try {
     const { scope } = await scopeForRequest(req)
     const known = Number(req.headers['x-known-revision'])
-    if (
-      Number.isFinite(known) &&
-      (await clientRevisionIsCurrent(scope, known))
-    ) {
+    const knownHistory = Number(req.headers['x-known-history-revision'])
+    const [isCurrent, liveHistoryRevision] = await Promise.all([
+      Number.isFinite(known)
+        ? clientRevisionIsCurrent(scope, known)
+        : Promise.resolve(false),
+      Number.isFinite(knownHistory)
+        ? readHistoryRevisionForScope(scope)
+        : Promise.resolve(null),
+    ])
+    if (isCurrent) {
       res.json({ unchanged: true, revision: known })
       return
     }
-    const knownHistory = Number(req.headers['x-known-history-revision'])
     const omitHistory =
-      Number.isFinite(knownHistory) &&
-      knownHistory === (await readHistoryRevisionForScope(scope))
+      Number.isFinite(knownHistory) && knownHistory === liveHistoryRevision
     const encoded = await readPublicStateEncoded(scope, {
       lite: String(req.headers['x-history-detail'] || '') === 'lite',
       omitHistory,
