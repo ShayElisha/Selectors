@@ -253,7 +253,7 @@ function SegmentedTwo<T extends string>({
 function WorkerAvatar({ name }: { name: string }) {
   return (
     <span
-      className={`flex size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${avatarColor(name)}`}
+      className={`flex size-11 shrink-0 items-center justify-center rounded-2xl text-[13px] font-extrabold shadow-sm ring-2 ring-white ${avatarColor(name)}`}
       aria-hidden
     >
       {personInitials(name)}
@@ -264,7 +264,7 @@ function WorkerAvatar({ name }: { name: string }) {
 function ManagerBadge({ org = false }: { org?: boolean }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold ring-1 ${
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ring-1 ${
         org
           ? 'bg-brand text-white ring-brand'
           : 'bg-accent-soft text-accent ring-accent/20'
@@ -350,7 +350,7 @@ function CertDisplay({
   if (held.length === 0) {
     return (
       <span
-        className="inline-flex items-center rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-medium text-ink-soft ring-1 ring-line"
+        className="inline-flex items-center rounded-full bg-surface px-2 py-0.5 text-[11px] font-semibold text-ink-soft ring-1 ring-line"
         title={noCertTooltip(lanes)}
       >
         ללא הסמכה
@@ -360,7 +360,7 @@ function CertDisplay({
   const ordered = orderedCertifications(catalog, held)
   return (
     <div className="flex flex-wrap gap-1">
-      {ordered.map((c) => {
+      {ordered.map((c, certIndex) => {
         const opened = lanesOpenedByCert(lanes, c)
         const holders = holderCounts.get(c) ?? 0
         const rare = isRareCert(holders)
@@ -376,7 +376,14 @@ function CertDisplay({
           <span
             key={c}
             title={tip || undefined}
-            className="inline-flex items-center gap-1 rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-medium text-ink-soft ring-1 ring-line"
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ring-1 ${
+              [
+                'bg-brand/10 text-brand ring-brand/20',
+                'bg-ok-soft text-ok ring-ok/20',
+                'bg-accent-soft text-accent ring-accent/20',
+                'bg-warn-soft text-warn ring-warn/25',
+              ][certIndex % 4]
+            }`}
           >
             {c}
             {rare ? (
@@ -1405,21 +1412,61 @@ export function WorkersPage() {
 
   return (
     <div className="workers-print-root space-y-4">
-      <SectionCard
-        title="מאגר בודקים"
-        subtitle="ניהול בודקים, הסמכות והרשאות"
-        printRoot
-        actions={
-          <button
-            type="button"
-            onClick={openCreate}
-            className="ui-btn ui-btn-primary !px-2.5 !py-1.5 text-xs sm:!px-3 sm:!py-2 sm:text-sm"
-          >
-            <Plus className="size-3.5 sm:size-4" aria-hidden />
-            הוספת בודק
-          </button>
-        }
-      >
+      <section className="print-shift-root">
+        <div className="relative mb-4 overflow-hidden rounded-[26px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] p-4 text-white shadow-[0_20px_40px_rgb(11_42_107/0.35)] no-print sm:p-5">
+          <div aria-hidden className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full bg-sky-400/25 blur-3xl" />
+          <div aria-hidden className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full bg-teal-300/25 blur-3xl" />
+          <div className="relative flex flex-wrap items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-[12px] font-semibold text-white/85">ניהול בודקים, הסמכות והרשאות</p>
+              <h2 className="mt-0.5 font-display text-[27px] font-extrabold leading-tight tracking-tight">מאגר בודקים</h2>
+              <p className="mt-0.5 text-[13px] text-white/90 tabular-nums">
+                {statusCounts.active} פעילים מתוך {data.workers.length}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-3 text-sm font-extrabold text-brand-deep shadow-[0_12px_24px_rgb(0_0_0/0.22)] transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              <Plus className="size-4" aria-hidden />
+              הוספת בודק
+            </button>
+          </div>
+          <div className="relative mt-4 grid grid-cols-3 gap-2">
+            <div className="rounded-2xl border border-white/20 bg-white/[0.13] px-3 py-2.5">
+              <p className="font-display text-[22px] font-extrabold leading-none tabular-nums">{statusCounts.active}</p>
+              <p className="mt-1 text-[11.5px] text-white/90">● פעילים</p>
+            </div>
+            <div className="rounded-2xl border border-white/20 bg-white/[0.13] px-3 py-2.5">
+              <p className="font-display text-[22px] font-extrabold leading-none tabular-nums">{statusCounts.inactive}</p>
+              <p className="mt-1 text-[11.5px] text-white/90">לא פעילים</p>
+            </div>
+            <div className="rounded-2xl border border-white/20 bg-white/[0.13] px-3 py-2.5">
+              <p className="font-display text-[22px] font-extrabold leading-none tabular-nums">{statusCounts.archived}</p>
+              <p className="mt-1 text-[11.5px] text-white/90">בארכיון</p>
+            </div>
+          </div>
+          <div className="relative mt-3 h-2 overflow-hidden rounded-full bg-white/25" aria-hidden>
+            <div
+              className="h-full rounded-full bg-gradient-to-l from-sky-400 to-emerald-400 transition-[width] duration-300"
+              style={{ width: `${data.workers.length > 0 ? Math.round((statusCounts.active / data.workers.length) * 100) : 0}%` }}
+            />
+          </div>
+          {data.workers.length > 0 ? (
+            <div className="relative mt-3">
+              <Search className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-soft" aria-hidden />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="חיפוש לפי שם או טלפון"
+                className="w-full rounded-2xl border-0 bg-white/[0.97] py-3 pe-4 ps-10 text-sm text-ink shadow-[0_12px_24px_rgb(0_0_0/0.16)] outline-none placeholder:text-ink-soft focus:ring-2 focus:ring-white/70"
+                aria-label="חיפוש בודקים"
+              />
+            </div>
+          ) : null}
+        </div>
         {error && !creating && !editingId ? (
           <p className="mb-3 text-[13px] font-medium text-hard" role="alert">
             {error}
@@ -1448,43 +1495,28 @@ export function WorkersPage() {
         {data.workers.length > 0 ? (
           <>
             <div className="mb-3 flex flex-col gap-3 no-print">
-              <div className="relative">
-                <Search
-                  className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-soft"
-                  aria-hidden
-                />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="חיפוש לפי שם או טלפון"
-                  className="ui-field w-full pe-3 ps-10"
-                  aria-label="חיפוש בודקים"
-                />
-              </div>
-
               <div
                 role="tablist"
                 aria-label="סינון לפי סטטוס"
-                className="inline-flex flex-wrap gap-1 rounded-xl bg-surface p-1 ring-1 ring-line"
+                className="flex flex-wrap gap-1.5"
               >
                 {(
                   [
                     {
                       id: 'active' as const,
-                      label: `פעילים (${statusCounts.active})`,
+                      label: `פעילים · ${statusCounts.active}`,
                     },
                     {
                       id: 'inactive' as const,
-                      label: `לא פעילים (${statusCounts.inactive})`,
+                      label: `לא פעילים · ${statusCounts.inactive}`,
                     },
                     {
                       id: 'archived' as const,
-                      label: `ארכיון (${statusCounts.archived})`,
+                      label: `ארכיון · ${statusCounts.archived}`,
                     },
                     {
                       id: 'all' as const,
-                      label: `הכל (${data.workers.length})`,
+                      label: `הכול · ${data.workers.length}`,
                     },
                   ] as const
                 ).map((tab) => (
@@ -1494,10 +1526,10 @@ export function WorkersPage() {
                     role="tab"
                     aria-selected={statusTab === tab.id}
                     onClick={() => setStatusTab(tab.id)}
-                    className={`min-h-10 rounded-lg px-3 text-[13px] font-semibold tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+                    className={`min-h-10 rounded-full px-3.5 text-[13px] font-bold tabular-nums transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
                       statusTab === tab.id
-                        ? 'bg-card text-ink shadow-sm ring-1 ring-line'
-                        : 'text-ink-soft hover:text-ink'
+                        ? 'bg-gradient-to-l from-brand-button to-[#0891b2] text-white shadow-[0_9px_19px_rgb(29_78_216/0.32)]'
+                        : 'bg-card text-ink-soft ring-1 ring-line hover:text-ink'
                     }`}
                   >
                     {tab.label}
@@ -1530,14 +1562,14 @@ export function WorkersPage() {
                           on ? prev.filter((x) => x !== c) : [...prev, c],
                         )
                       }
-                      className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+                      className={`inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-[12.5px] font-bold tabular-nums transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
                         on
-                          ? 'bg-brand text-white'
-                          : 'bg-card text-ink-soft ring-1 ring-line'
+                          ? 'bg-gradient-to-l from-brand-button to-[#0891b2] text-white shadow-[0_8px_18px_rgb(29_78_216/0.3)]'
+                          : 'bg-card text-ink-soft ring-1 ring-line hover:text-ink'
                       }`}
                     >
                       {on ? <Check className="size-3" aria-hidden /> : null}
-                      {c} {n}
+                      {c} · {n}
                     </button>
                   )
                 })}
@@ -1559,10 +1591,10 @@ export function WorkersPage() {
                     type="button"
                     aria-pressed={roleFilter === r.id}
                     onClick={() => setRoleFilter(r.id)}
-                    className={`min-h-9 rounded-lg px-2.5 text-[12px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+                    className={`min-h-9 rounded-full px-3 text-[12.5px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
                       roleFilter === r.id
-                        ? 'bg-brand text-white'
-                        : 'bg-card text-ink-soft ring-1 ring-line'
+                        ? 'bg-gradient-to-l from-brand-button to-[#0891b2] text-white shadow-[0_8px_18px_rgb(29_78_216/0.3)]'
+                        : 'bg-card text-ink-soft ring-1 ring-line hover:text-ink'
                     }`}
                   >
                     {r.label}
@@ -1759,40 +1791,49 @@ export function WorkersPage() {
                     return (
                       <li
                         key={w.id}
-                        className={`rounded-2xl border border-line/80 bg-card p-4 shadow-[var(--shadow-panel)] transition-shadow hover:shadow-[var(--shadow-panel-hover)] ${
-                          inactive ? 'bg-surface/60' : ''
+                        className={`rounded-[24px] border p-3.5 shadow-[0_12px_30px_rgb(15_23_42/0.07)] transition-shadow hover:shadow-[0_16px_36px_rgb(15_23_42/0.11)] ${
+                          w.isOrgManager
+                            ? 'border-brand/30 bg-gradient-to-b from-brand/[0.06] to-card'
+                            : inactive
+                              ? 'border-line/80 bg-surface/60'
+                              : 'border-line/80 bg-card'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="flex min-w-0 items-start gap-2">
+                          <div className="flex min-w-0 items-start gap-3">
                             <WorkerAvatar name={w.fullName} />
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <Link
                                   to={`/workers/${encodeURIComponent(w.id)}`}
-                                  className="font-semibold text-ink underline-offset-2 hover:text-brand hover:underline"
+                                  className="text-[16px] font-bold text-ink underline-offset-2 hover:text-brand hover:underline"
                                 >
                                   {w.fullName}
                                 </Link>
                                 <RoleBadges worker={w} />
                                 {inactive ? <InactiveBadge /> : null}
                               </div>
-                              <a
-                                href={`tel:${phone.replace(/\D/g, '')}`}
-                                className="mt-1 block text-[13px] text-brand"
-                              >
-                                <Ltr>{phone}</Ltr>
-                              </a>
-                              {w.email ? (
+                              <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[12.5px]">
                                 <a
-                                  href={`mailto:${w.email}`}
-                                  title={w.email}
-                                  className="mt-0.5 block truncate text-[13px] text-ink-soft"
-                                  dir="ltr"
+                                  href={`tel:${phone.replace(/\D/g, '')}`}
+                                  className="font-semibold text-brand"
                                 >
-                                  <bdi>{w.email}</bdi>
+                                  <Ltr>{phone}</Ltr>
                                 </a>
-                              ) : null}
+                                {w.email ? (
+                                  <>
+                                    <span className="text-ink-soft" aria-hidden>·</span>
+                                    <a
+                                      href={`mailto:${w.email}`}
+                                      title={w.email}
+                                      className="min-w-0 truncate text-ink-soft"
+                                      dir="ltr"
+                                    >
+                                      <bdi>{w.email}</bdi>
+                                    </a>
+                                  </>
+                                ) : null}
+                              </p>
                               <div className="mt-2">
                                 <CertDisplay
                                   held={w.certifications}
@@ -1829,7 +1870,7 @@ export function WorkersPage() {
             )}
           </>
         ) : null}
-      </SectionCard>
+      </section>
 
       <ConfirmDialog
         open={dialog?.type === 'delete'}
