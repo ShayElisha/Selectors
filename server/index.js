@@ -221,7 +221,9 @@ app.use(
           "'self'",
           'https://fonts.googleapis.com',
           'https://fonts.gstatic.com',
-          'https://vercel.live',
+          ...(process.env.NODE_ENV === 'production'
+            ? []
+            : ['https://vercel.live']),
           'ws:',
           'wss:',
         ],
@@ -229,7 +231,9 @@ app.use(
           "'self'",
           'data:',
           'https://fonts.gstatic.com',
-          'https://vercel.live',
+          ...(process.env.NODE_ENV === 'production'
+            ? []
+            : ['https://vercel.live']),
         ],
         formAction: ["'self'"],
         frameAncestors: ["'none'"],
@@ -237,7 +241,7 @@ app.use(
           process.env.NODE_ENV === 'production'
             ? ["'none'"]
             : ["'self'", 'https://vercel.live'],
-        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+        imgSrc: ["'self'", 'data:', 'blob:'],
         objectSrc: ["'none'"],
         scriptSrc:
           process.env.NODE_ENV === 'production'
