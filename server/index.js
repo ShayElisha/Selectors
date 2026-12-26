@@ -452,7 +452,11 @@ app.get('/api/cron/background-jobs', async (req, res) => {
 app.get('/api/cron/migrate-pii', async (req, res) => {
   try {
     assertCronAuth(req)
-    res.json(await runPiiMigration({ apply: true }))
+    const result = await runPiiMigration({ apply: true })
+    // Counts only, no PII: makes the daily run verifiable from runtime logs,
+    // which are the only trace a cron invocation leaves behind.
+    console.log(`[pii-migration] ${JSON.stringify(result)}`)
+    res.json(result)
   } catch (err) {
     sendError(res, err)
   }
