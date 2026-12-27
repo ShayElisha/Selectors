@@ -1312,30 +1312,12 @@ export function BoardStep({
       <div className="relative overflow-hidden rounded-[26px] hero-gradient p-4 text-white no-print sm:p-5">
         <div aria-hidden className="pointer-events-none absolute -left-12 -top-16 size-44 rounded-full bg-white/10 blur-2xl" />
         <div aria-hidden className="pointer-events-none absolute -bottom-20 right-16 size-44 rounded-full hero-glow-b blur-2xl" />
-        <div className="relative flex flex-wrap items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-semibold text-white/85">
-              <Ltr>{formatSetupDateLine(draft.date)}</Ltr>
-              {user?.orgName ? ` · ${user.orgName}` : ''}
-            </p>
-            <h3 className="mt-0.5 font-display text-[26px] font-extrabold leading-tight tracking-tight">
-              שיבוץ {SHIFT_TYPE_LABELS[draft.shiftType]}
-            </h3>
-            <p className="mt-0.5 text-[13px] text-white/90">
-              <Ltr>{shiftWindowDisplay(draft.shiftType)}</Ltr>
-              {' · '}
-              {pluralizeHe(draft.activeLaneIds.length, { one: 'נתיב אחד', two: 'שני נתיבים', many: 'נתיבים' })}
-              {' · '}
-              {pluralizeHe(draft.presentWorkerIds.length, { one: 'נוכח אחד', two: 'שני נוכחים', many: 'נוכחים' })}
-            </p>
-          </div>
-          <BoardScoreRing score={boardScore.score} delta={scoreDelta} />
-          {gateManagerName ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/35 bg-white/15 px-3 py-1.5 text-[12px] font-bold">
-              <Shield className="size-3.5" aria-hidden />
-              {gateManagerName}
-            </span>
-          ) : null}
+        <div className="relative flex items-center justify-between gap-2">
+          <p className="min-w-0 truncate text-[12px] font-semibold text-white/85">
+            <Ltr>{formatSetupDateLine(draft.date)}</Ltr>
+            {user?.orgName ? <span className="hidden sm:inline">{` · ${user.orgName}`}</span> : null}
+          </p>
+          <div className="flex shrink-0 items-center gap-1">
         <div
           className="inline-flex shrink-0 rounded-xl border border-white/30 bg-white/15 p-0.5 no-print"
           role="group"
@@ -1499,8 +1481,34 @@ export function BoardStep({
             : null}
         </div>
         ) : null}
+          </div>
         </div>
-        <div className="relative mt-4 grid grid-cols-3 gap-2">
+        <div className="relative mt-1 flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="whitespace-nowrap font-display text-[26px] font-extrabold leading-tight tracking-tight sm:text-[30px]">
+              שיבוץ {SHIFT_TYPE_LABELS[draft.shiftType]}
+            </h3>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] text-white/90">
+              <span className="whitespace-nowrap"><Ltr>{shiftWindowDisplay(draft.shiftType)}</Ltr></span>
+              <span aria-hidden className="text-white/50">·</span>
+              <span className="whitespace-nowrap">
+                {pluralizeHe(draft.activeLaneIds.length, { one: 'נתיב אחד', two: 'שני נתיבים', many: 'נתיבים' })}
+              </span>
+              <span aria-hidden className="text-white/50">·</span>
+              <span className="whitespace-nowrap">
+                {pluralizeHe(draft.presentWorkerIds.length, { one: 'נוכח אחד', two: 'שני נוכחים', many: 'נוכחים' })}
+              </span>
+              {gateManagerName ? (
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/35 bg-white/15 px-2.5 py-1 text-[12px] font-bold">
+                  <Shield className="size-3.5" aria-hidden />
+                  {gateManagerName}
+                </span>
+              ) : null}
+            </p>
+          </div>
+          <BoardScoreRing score={boardScore.score} delta={scoreDelta} />
+        </div>
+        <div className="relative mt-3 grid grid-cols-3 gap-2">
           <div className="rounded-2xl border border-white/20 bg-white/[0.13] px-3 py-2.5">
             <p className="font-display text-[21px] font-extrabold leading-none tabular-nums">
               {boardStats.full}

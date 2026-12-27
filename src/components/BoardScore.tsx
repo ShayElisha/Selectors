@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { BoardScore as BoardScoreData } from '../lib/boardScore'
+import type {
+  BoardScore as BoardScoreData,
+  BoardScoreComponent,
+} from '../lib/boardScore'
 
 /**
  * Score change caused by the most recent board edit. The first score seen
@@ -50,13 +53,13 @@ export function BoardScoreRing({
   return (
     <div className="shrink-0 text-center" aria-label={`ציון שיבוץ ${score} מתוך 100`}>
       <div
-        className="flex size-[76px] items-center justify-center rounded-full sm:size-[92px]"
+        className="flex size-[72px] items-center justify-center rounded-full sm:size-[92px]"
         style={{
           background: `conic-gradient(${color} 0 ${score}%, rgb(255 255 255 / 0.18) ${score}% 100%)`,
         }}
       >
-        <div className="flex size-[60px] flex-col items-center justify-center rounded-full bg-black/35 backdrop-blur-sm sm:size-[74px]">
-          <span className="font-display text-[24px] font-extrabold leading-none tabular-nums sm:text-[28px]">
+        <div className="flex size-[56px] flex-col items-center justify-center rounded-full bg-black/35 backdrop-blur-sm sm:size-[74px]">
+          <span className="font-display text-[22px] font-extrabold leading-none tabular-nums sm:text-[28px]">
             {score}
           </span>
           <span className="mt-0.5 text-[9px] font-semibold text-white/80">
@@ -66,7 +69,7 @@ export function BoardScoreRing({
       </div>
       {delta != null && delta !== 0 ? (
         <p
-          className={`mt-1 text-[11px] font-bold tabular-nums ${
+          className={`mt-1 whitespace-nowrap text-[10px] font-bold tabular-nums sm:text-[11px] ${
             delta > 0 ? 'text-emerald-300' : 'text-red-300'
           }`}
           role="status"
@@ -75,7 +78,7 @@ export function BoardScoreRing({
           האחרון
         </p>
       ) : (
-        <p className="mt-1 text-[11px] font-semibold text-white/85">
+        <p className="mt-1 whitespace-nowrap text-[10.5px] font-semibold text-white/85 sm:text-[11px]">
           {scoreLabel(score)}
         </p>
       )}
@@ -95,10 +98,28 @@ const VISIBLE_COMPONENT_KEYS = new Set([
 
 /** "ממה מורכב הציון" card shown under the board hero. */
 export function BoardScoreBreakdown({ data }: { data: BoardScoreData }) {
-  const components = data.components.filter((component) =>
+  const visible = data.components.filter((component) =>
     VISIBLE_COMPONENT_KEYS.has(component.key),
   )
-  if (components.length === 0) return null
+  if (visible.length === 0) return null
+  const qualification = visible.filter((c) => c.key === 'qualification')
+  const main = visible.filter((c) => c.key !== 'qualification' && c.maxPoints >= 3)
+  const small = visible.filter((c) => c.key !== 'qualification' && c.maxPoints < 3)
+  const rows: Array<Omit<BoardScoreComponent, 'key'> & { key: string }> = [
+    ...main,
+    ...qualification,
+  ]
+  if (small.length > 0) {
+    const points = small.reduce((sum, c) => sum + c.points, 0)
+    const maxPoints = small.reduce((sum, c) => sum + c.maxPoints, 0)
+    rows.push({
+      key: 'other',
+      label: 'אחר',
+      value: maxPoints > 0 ? Math.round((points / maxPoints) * 100) : 100,
+      points: Math.round(points * 10) / 10,
+      maxPoints,
+    })
+  }
   return (
     <div
       className="rounded-[22px] border border-line/70 bg-card px-3.5 py-3 shadow-[var(--shadow-panel)] no-print sm:px-4"
@@ -116,30 +137,47 @@ export function BoardScoreBreakdown({ data }: { data: BoardScoreData }) {
           {data.score}/100
         </span>
       </div>
-      <ul className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
-        {components.map((component) => (
-          <li
-            key={component.key}
-            className="flex items-center justify-between gap-3 text-[13px]"
-          >
-            <span className="text-ink-soft">{component.label}</span>
-            <span
-              className={`font-bold tabular-nums ${
-                component.value >= 80
-                  ? 'text-ok'
-                  : component.value >= 60
-                    ? 'text-warn'
-                    : 'text-hard'
-              }`}
+      <ul className="mt-2 grid gap-x-8 gap-y-1.5 sm:grid-cols-2">
+        {rows.map((component) => {
+          const pct = Math.max(0, Math.min(100, component.value))
+          const tone =
+            component.value >= 80
+              ? 'text-ok'
+              : component.value >= 60
+                ? 'text-warn'
+                : 'text-hard'
+          const barTone =
+            component.value >= 80
+              ? 'bg-ok'
+              : component.value >= 60
+                ? 'bg-warn'
+                : 'bg-hard'
+          return (
+            <li
+              key={component.key}
+              className="grid grid-cols-[minmax(0,1fr)_56px_52px] items-center gap-2.5 text-[13px] sm:grid-cols-[minmax(0,1fr)_72px_56px]"
             >
-              {component.key === 'qualification'
-                ? component.value === 100
-                  ? 'תקין'
-                  : `${component.points} נק׳`
-                : `${component.points}/${component.maxPoints}`}
-            </span>
-          </li>
-        ))}
+              <span className="truncate text-ink-soft">{component.label}</span>
+              <span
+                className="h-1.5 overflow-hidden rounded-full bg-surface"
+                role="img"
+                aria-label={`${component.label}: ${Math.round(pct)} אחוז`}
+              >
+                <span
+                  className={`block h-full rounded-full ${barTone}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </span>
+              <span className={`text-end font-bold tabular-nums ${tone}`}>
+                {component.key === 'qualification'
+                  ? component.value === 100
+                    ? 'תקין'
+                    : `${component.points} נק׳`
+                  : `${component.points}/${component.maxPoints}`}
+              </span>
+            </li>
+          )
+        })}
       </ul>
       {data.mainReason ? (
         <p className="mt-2.5 rounded-xl bg-warn-soft/80 px-3 py-2 text-[12px] font-semibold text-warn">
