@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Box, CalendarDays, Check, Layers3, UsersRound } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { EmptyState, Ltr, PersonChip, SectionCard } from '../components/ui'
-import { visibleExplanationReasons } from '../components/AssignmentExplainDialog'
+import {
+  ExplainPlacementBody,
+  visibleExplanationReasons,
+} from '../components/AssignmentExplainDialog'
 import { explainSavedBoard } from '../algorithm'
 import { effectiveStaffingStandard } from '../lib/shiftStaffing'
 import { currentShiftModel, resolveShiftModels, shiftModelLabel } from '../lib/shiftModels'
@@ -267,28 +270,27 @@ export function StationMapPage() {
                 const reasons = explanation ? visibleExplanationReasons(explanation.reasons) : []
                 const candidateRanking = explanation?.candidateRanking ?? []
                 return (
-                  <div key={id} className="rounded-xl border border-line bg-surface/70 p-3">
-                    <PersonChip
-                      name={workerNames.get(id) || 'עובד לא מזוהה'}
-                      trainingRole={workerTraining.get(id)}
-                      guest={guestIds.has(id)}
+                  <div key={id} className="rounded-2xl border border-line bg-card p-3.5">
+                    <ExplainPlacementBody
+                      workerName={workerNames.get(id) || 'עובד לא מזוהה'}
+                      reasons={reasons}
+                      decision={
+                        explanation?.decision ??
+                        'פרטי ההכרעה המקוריים לא נשמרו בשיבוץ הזה, ולכן אי אפשר לקבוע בדיעבד מה הכריע.'
+                      }
+                      stats={(() => {
+                        const self = candidateRanking.find(
+                          (candidate) => candidate.workerId === id,
+                        )
+                        return self
+                          ? {
+                              daysSinceLastVisit: self.daysSinceLastVisit,
+                              rotationScore: self.rotationScore,
+                              recentLoad: self.recentLoad,
+                            }
+                          : undefined
+                      })()}
                     />
-                    {reasons.length ? (
-                      <div className="mt-2">
-                        <p className="text-xs font-bold text-ink">למה שובץ כאן</p>
-                        <ul className="mt-1 list-inside list-disc space-y-0.5 text-xs leading-relaxed text-ink-soft">
-                          {reasons.map((reason, index) => <li key={index}>{reason}</li>)}
-                        </ul>
-                      </div>
-                    ) : (
-                      <p className="mt-2 text-xs text-ink-soft">אין הסבר שמור לשיבוץ הזה.</p>
-                    )}
-                    <div className="mt-3 rounded-lg border border-brand/20 bg-brand-soft/40 px-3 py-2">
-                      <p className="text-xs font-bold text-ink">מה הכריע?</p>
-                      <p className="mt-1 text-xs leading-relaxed text-ink-soft">
-                        {explanation?.decision ?? 'פרטי ההכרעה המקוריים לא נשמרו בשיבוץ הזה, ולכן אי אפשר לקבוע בדיעבד מה הכריע.'}
-                      </p>
-                    </div>
                     {candidateRanking.length ? (
                       <details className="mt-3 rounded-lg border border-line bg-card px-3 py-2">
                         <summary className="cursor-pointer text-xs font-bold text-brand">

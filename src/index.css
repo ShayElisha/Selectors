@@ -1817,130 +1817,104 @@ html.kiosk-immersive body {
   position: relative;
   z-index: 1;
   display: flex;
-  max-height: min(78dvh, 34rem);
+  max-height: min(92dvh, 44rem);
   width: min(100%, 34rem);
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--color-line);
-  border-radius: 1.25rem;
+  border-radius: 1.75rem;
   background: var(--color-card);
   box-shadow: var(--shadow-panel-hover);
 }
 
+/* Hero header: theme gradient only (hero-gradient), no extra colors. */
 .gate-detail__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
-  border-bottom: 1px solid var(--color-line);
-  padding: 0.9rem 1rem;
+  position: relative;
+  flex-shrink: 0;
+  padding: 1.1rem 1.25rem 1.15rem;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .gate-detail__eyebrow {
   margin: 0;
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-brand);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: rgb(255 255 255 / 0.85);
 }
 
 .gate-detail__title {
   margin: 0.15rem 0 0;
   font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--color-ink);
+  font-size: 1.8rem;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #fff;
 }
 
-.gate-detail__meta {
-  margin: 0.25rem 0 0;
-  font-size: 0.82rem;
-  color: var(--color-ink-soft);
+.gate-detail__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.gate-detail__chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  background: rgb(255 255 255 / 0.14);
+  padding: 0.25rem 0.65rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.gate-detail__hero-person {
+  margin-top: 0.9rem;
 }
 
 .gate-detail__close {
+  position: absolute;
+  inset-inline-end: 1rem;
+  top: 1rem;
   display: inline-flex;
-  width: 2.25rem;
-  height: 2.25rem;
-  flex-shrink: 0;
+  width: 2.4rem;
+  height: 2.4rem;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-line);
-  border-radius: 0.75rem;
-  background: var(--color-surface);
-  color: var(--color-ink);
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+  cursor: pointer;
 }
 
 .gate-detail__body {
   display: flex;
+  min-height: 0;
   flex-direction: column;
-  gap: 0.75rem;
-  overflow: auto;
+  gap: 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 0.85rem 1rem 1rem;
-}
-
-.gate-detail__person {
-  border: 1px solid var(--color-line);
-  border-radius: 1rem;
-  background: var(--color-surface);
-  padding: 0.75rem 0.85rem;
-}
-
-.gate-detail__person-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  margin-bottom: 0.45rem;
-}
-
-.gate-detail__person-name {
-  font-family: var(--font-display);
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--color-ink);
-}
-
-.gate-detail__section-label {
-  margin: 0 0 0.3rem;
-  font-size: 0.72rem;
-  font-weight: 800;
-  color: var(--color-brand);
-}
-
-.gate-detail__reasons {
-  margin: 0;
-  padding-inline-start: 1.1rem;
-  color: var(--color-text);
-  font-size: 0.88rem;
-  line-height: 1.45;
-}
-
-.gate-detail__decision {
-  margin-top: 0.55rem;
-  border-radius: 0.75rem;
-  background: var(--color-brand-soft);
-  padding: 0.55rem 0.7rem;
-  color: var(--color-text);
-  font-size: 0.86rem;
-  line-height: 1.4;
+  padding: 1rem 1.25rem 1.25rem;
 }
 
 .gate-detail__empty {
   margin: 0;
-  font-size: 0.86rem;
+  font-size: 0.9rem;
   color: var(--color-ink-soft);
 }
 
 .gate-detail__notes {
   margin: 0;
-  border-radius: 0.75rem;
+  border-radius: 1rem;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  padding: 0.65rem 0.75rem;
-  font-size: 0.86rem;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.88rem;
   color: var(--color-ink);
 }
 

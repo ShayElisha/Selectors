@@ -4,7 +4,12 @@ import { explainSavedBoard } from '../algorithm'
 import { INTENSITY_LABELS } from '../constants'
 import { useApp } from '../context/AppContext'
 import { isGateManagerLane } from '../lib/gateManager'
-import { visibleExplanationReasons } from './AssignmentExplainDialog'
+import {
+  ExplainIntensityChip,
+  ExplainPlacementBody,
+  ExplainWorkerCard,
+  visibleExplanationReasons,
+} from './AssignmentExplainDialog'
 import { GuestBadge, Ltr, TraineeBadge } from './ui'
 import { resolvePersonName, useGuestWorkers, workersWithGuests } from '../lib/guestWorkers'
 import { effectiveStaffingStandard } from '../lib/shiftStaffing'
@@ -639,21 +644,7 @@ export function GateMapKiosk({
             onClick={() => setSelectedLaneId(null)}
           />
           <div className="gate-detail__panel">
-            <header className="gate-detail__head">
-              <div className="min-w-0">
-                <p className="gate-detail__eyebrow">הסבר שיבוץ</p>
-                <h3 className="gate-detail__title">{selected.name}</h3>
-                <p className="gate-detail__meta">
-                  {INTENSITY_LABELS[selected.intensity]} ·{' '}
-                  {selected.workers.length}/{selected.required} מאוישים
-                  {activeRound ? (
-                    <>
-                      {' · '}
-                      <Ltr>{activeRound.label}</Ltr>
-                    </>
-                  ) : null}
-                </p>
-              </div>
+            <header className="gate-detail__head hero-gradient">
               <button
                 type="button"
                 className="gate-detail__close board-kiosk__exit"
@@ -662,6 +653,50 @@ export function GateMapKiosk({
               >
                 <X className="size-5" aria-hidden />
               </button>
+              <p className="gate-detail__eyebrow">הסבר שיבוץ</p>
+              <h3 className="gate-detail__title">{selected.name}</h3>
+              <div className="gate-detail__chips">
+                <ExplainIntensityChip intensity={selected.intensity} />
+                <span className="gate-detail__chip">
+                  מאויש {selected.workers.length}/{selected.required}
+                </span>
+                {activeRound ? (
+                  <span className="gate-detail__chip">
+                    <Ltr>{activeRound.label}</Ltr>
+                  </span>
+                ) : null}
+              </div>
+              {selected.workers.length === 1
+                ? (() => {
+                    const person = selected.workers[0]!
+                    const explanation = explanations.find(
+                      (item) =>
+                        item.laneId === selected.laneId &&
+                        item.workerId === person.id,
+                    )
+                    return (
+                      <div className="gate-detail__hero-person">
+                        <ExplainWorkerCard
+                          workerName={person.name}
+                          reasons={
+                            explanation
+                              ? visibleExplanationReasons(explanation.reasons)
+                              : []
+                          }
+                          badges={
+                            <>
+                              {person.trainingRole === 'trainee' ? (
+                                <TraineeBadge />
+                              ) : null}
+                              {person.guest ? <GuestBadge /> : null}
+                            </>
+                          }
+                          onDark
+                        />
+                      </div>
+                    )
+                  })()
+                : null}
             </header>
 
             <div className="gate-detail__body">
@@ -677,45 +712,58 @@ export function GateMapKiosk({
                   const reasons = explanation
                     ? visibleExplanationReasons(explanation.reasons)
                     : []
+                  const self = explanation?.candidateRanking?.find(
+                    (candidate) => candidate.workerId === person.id,
+                  )
+                  const single = selected.workers.length === 1
                   return (
-                    <section key={person.id} className="gate-detail__person">
-                      <div className="gate-detail__person-head">
-                        <span className="gate-detail__person-name">
-                          {person.name}
-                        </span>
-                        {person.trainingRole === 'trainee' ? (
-                          <TraineeBadge />
-                        ) : null}
-                        {person.guest ? <GuestBadge /> : null}
-                      </div>
-                      {reasons.length > 0 ? (
-                        <>
-                          <p className="gate-detail__section-label">
-                            למה שובץ כאן
-                          </p>
-                          <ul className="gate-detail__reasons">
-                            {reasons.map((reason) => (
-                              <li key={reason}>{reason}</li>
-                            ))}
-                          </ul>
-                        </>
+                    <section key={person.id}>
+                      {single ? (
+                        <ExplainPlacementBody
+                          hideWorkerCard
+                          workerName={person.name}
+                          reasons={reasons}
+                          decision={explanation?.decision}
+                          stats={
+                            self
+                              ? {
+                                  daysSinceLastVisit: self.daysSinceLastVisit,
+                                  rotationScore: self.rotationScore,
+                                  recentLoad: self.recentLoad,
+                                }
+                              : undefined
+                          }
+                        />
                       ) : (
-                        <p className="gate-detail__empty">
-                          אין הסבר שמור לשיבוץ הזה.
-                        </p>
+                        <ExplainPlacementBody
+                          workerName={person.name}
+                          reasons={reasons}
+                          decision={explanation?.decision}
+                          stats={
+                            self
+                              ? {
+                                  daysSinceLastVisit: self.daysSinceLastVisit,
+                                  rotationScore: self.rotationScore,
+                                  recentLoad: self.recentLoad,
+                                }
+                              : undefined
+                          }
+                          badges={
+                            <>
+                              {person.trainingRole === 'trainee' ? (
+                                <TraineeBadge />
+                              ) : null}
+                              {person.guest ? <GuestBadge /> : null}
+                            </>
+                          }
+                        />
                       )}
-                      {explanation?.decision ? (
-                        <div className="gate-detail__decision">
-                          <p className="gate-detail__section-label">מה הכריע?</p>
-                          <p>{explanation.decision}</p>
-                        </div>
-                      ) : null}
                     </section>
                   )
                 })
               )}
               {selected.autoClosed ? (
-                <p className="rounded-lg bg-hard-soft px-3 py-2 text-[13px] font-semibold text-hard">
+                <p className="rounded-2xl bg-hard-soft px-3.5 py-3 text-[13px] font-semibold text-hard">
                   הנתיב נסגר אוטומטית: אין מספיק עובדים פעילים ואין משמרת חלופית שמכסה כעת.
                 </p>
               ) : null}
