@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import type {
   BoardScore as BoardScoreData,
   BoardScoreComponent,
@@ -96,8 +97,26 @@ const VISIBLE_COMPONENT_KEYS = new Set([
   'handoff',
 ])
 
-/** "ממה מורכב הציון" card shown under the board hero. */
+/** "ממה מורכב הציון" card shown under the board hero. Collapsible; the
+ * minimized state is remembered on this device. */
 export function BoardScoreBreakdown({ data }: { data: BoardScoreData }) {
+  const [open, setOpen] = useState(() => {
+    try {
+      return window.localStorage.getItem('boardScoreBreakdownOpen') !== '0'
+    } catch {
+      return true
+    }
+  })
+  const toggle = () => {
+    setOpen((prev) => {
+      try {
+        window.localStorage.setItem('boardScoreBreakdownOpen', prev ? '0' : '1')
+      } catch {
+        /* storage unavailable */
+      }
+      return !prev
+    })
+  }
   const visible = data.components.filter((component) =>
     VISIBLE_COMPONENT_KEYS.has(component.key),
   )
@@ -126,17 +145,28 @@ export function BoardScoreBreakdown({ data }: { data: BoardScoreData }) {
       role="region"
       aria-label="ממה מורכב ציון השיבוץ"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h4 className="text-sm font-bold tracking-tight text-ink">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        className="flex w-full flex-wrap items-center justify-between gap-2 text-start"
+      >
+        <span className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-ink">
           ממה מורכב הציון
-        </h4>
+          <ChevronDown
+            className={`size-4 text-ink-soft transition-transform ${open ? 'rotate-180' : ''}`}
+            aria-hidden
+          />
+        </span>
         <span
           className="font-display text-lg font-extrabold tabular-nums"
           style={{ color: scoreColor(data.score) }}
         >
           {data.score}/100
         </span>
-      </div>
+      </button>
+      {open ? (
+        <>
       <ul className="mt-2 grid gap-x-8 gap-y-1.5 sm:grid-cols-2">
         {rows.map((component) => {
           const pct = Math.max(0, Math.min(100, component.value))
@@ -188,6 +218,12 @@ export function BoardScoreBreakdown({ data }: { data: BoardScoreData }) {
           אין כרגע גורם מרכזי שמוריד את הציון.
         </p>
       )}
+        </>
+      ) : data.mainReason ? (
+        <p className="mt-1 truncate text-[12px] font-semibold text-warn">
+          מה מוריד עכשיו: {data.mainReason}
+        </p>
+      ) : null}
     </div>
   )
 }
