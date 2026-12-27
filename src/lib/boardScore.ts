@@ -9,6 +9,7 @@ import {
   type SameDayMorningContext,
   type WorkerHistoryProfile,
 } from '../algorithm'
+import { isGateManagerLane } from './gateManager'
 import { isTrainee, laneTrainingIssues } from './trainingPairing'
 import type {
   Lane,
@@ -125,7 +126,10 @@ function clampScore(n: number): number {
 }
 
 export function computeBoardScore(input: BoardScoreInput): BoardScore {
-  const { lanes, workers, history, date, shiftType } = input
+  const { workers, history, date, shiftType } = input
+  // מנהל שער is a fixed role, not a rotating lane: even if a caller passes
+  // its lane in, it must not feed rotation/short-return scoring.
+  const lanes = input.lanes.filter((lane) => !isGateManagerLane(lane))
   const laneById = new Map(lanes.map((lane) => [lane.id, lane]))
   const workersById = new Map(workers.map((worker) => [worker.id, worker]))
   const requiredSlots = lanes.reduce(

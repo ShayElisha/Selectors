@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Lane, Worker } from '../types'
+import type { Lane, ShiftSchedule, Worker } from '../types'
 import {
   boardsEqual,
   classifyWarning,
@@ -117,6 +117,47 @@ describe('validateBoard', () => {
     const unqualified = issues.find((i) => i.code === 'unqualified')
     expect(unqualified).toBeTruthy()
     expect(unqualified?.severity).toBe('warning')
+  })
+
+  it('no short-return alert for מנהל שער, regular worker still alerted', () => {
+    const lanes = [
+      lane({ id: 'gate', name: 'מנהל שער' }),
+      lane({ id: 'l1', name: 'נתיב 9-10', intensity: 'hard' }),
+    ]
+    const workers = [
+      worker({ id: 'mgr', fullName: 'מנהל', isManager: true }),
+      worker({ id: 'w1', fullName: 'בודק' }),
+    ]
+    const history: ShiftSchedule[] = [
+      {
+        id: 'h1',
+        date: '2026-09-19',
+        shiftType: 'morning',
+        activeLaneIds: ['gate', 'l1'],
+        presentWorkerIds: ['mgr', 'w1'],
+        gateManagerWorkerId: 'mgr',
+        assignments: [
+          { laneId: 'gate', workerIds: ['mgr'] },
+          { laneId: 'l1', workerIds: ['w1'] },
+        ],
+        createdAt: '2026-09-19T00:00:00.000Z',
+        updatedAt: '2026-09-19T00:00:00.000Z',
+      },
+    ]
+    const issues = validateBoard({
+      assignments: [
+        { laneId: 'gate', workerIds: ['mgr'] },
+        { laneId: 'l1', workerIds: ['w1'] },
+      ],
+      lanes,
+      workers,
+      history,
+      date: '2026-09-20',
+      shiftType: 'morning',
+      gateManagerWorkerId: 'mgr',
+    })
+    const shortReturns = issues.filter((i) => i.code === 'short_return')
+    expect(shortReturns.map((i) => i.workerId)).toEqual(['w1'])
   })
 
   it('staffing chip kinds', () => {

@@ -69,6 +69,29 @@ describe('computeShortReturnRate', () => {
   })
 })
 
+describe('computeShortReturnRate — מנהל שער', () => {
+  it('does not count the fixed gate-manager role as a return', () => {
+    const workers = [worker('mgr', 'מנהל'), worker('a', 'A')]
+    const lanes = [lane('gate', 'מנהל שער'), lane('l1', 'נתיב 1')]
+    const day = (id: string, date: string): ShiftSchedule => ({
+      ...shift(id, date, 'morning', [
+        { laneId: 'gate', workerIds: ['mgr'] },
+        { laneId: 'l1', workerIds: ['a'] },
+      ]),
+      gateManagerWorkerId: 'mgr',
+    })
+    const q = computeShortReturnRate(
+      [day('1', '2026-09-10'), day('2', '2026-09-11')],
+      workers,
+      lanes,
+      { maxDays: 2 },
+    )
+    // Only the regular inspector counts: 2 placements, 1 short return.
+    expect(q.totalDayPlacements).toBe(2)
+    expect(q.shortReturnPlacements).toBe(1)
+  })
+})
+
 describe('parseOptimizerImprovingPasses', () => {
   it('reads improving-pass count from warning', () => {
     expect(

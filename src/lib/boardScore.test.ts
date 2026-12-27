@@ -152,6 +152,45 @@ describe('computeBoardScore — live board score', () => {
     expect(rotated.score).toBeGreaterThan(repeated.score)
   })
 
+  it('מנהל שער lane never feeds rotation or short-return reasons', () => {
+    const gateLane = lane('gate', 'מנהל שער', { intensity: 'medium' })
+    const mgr = worker('mgr', 'מנהל')
+    const history: ShiftSchedule[] = [
+      {
+        id: 'h1',
+        date: '2026-03-09',
+        shiftType: 'morning',
+        activeLaneIds: ['gate', ...lanes.map((l) => l.id)],
+        presentWorkerIds: ['mgr', ...workers.map((w) => w.id)],
+        gateManagerWorkerId: 'mgr',
+        assignments: [
+          { laneId: 'gate', workerIds: ['mgr'] },
+          { laneId: 'hard', workerIds: ['a'] },
+          { laneId: 'med', workerIds: ['c'] },
+          { laneId: 'easy', workerIds: ['d'] },
+          { laneId: 'easy2', workerIds: ['b'] },
+        ],
+        createdAt: '2026-03-09T00:00:00.000Z',
+        updatedAt: '2026-03-09T00:00:00.000Z',
+      },
+    ]
+    const withGate = computeBoardScore({
+      assignments: [
+        { laneId: 'gate', workerIds: ['mgr'] },
+        ...fullBoard,
+      ],
+      lanes: [gateLane, ...lanes],
+      workers: [mgr, ...workers],
+      history,
+      date: '2026-03-10',
+      shiftType: 'morning',
+    })
+    const withoutGate = computeBoardScore(input(fullBoard, history))
+    expect(withGate.requiredSlots).toBe(withoutGate.requiredSlots)
+    expect(withGate.score).toBe(withoutGate.score)
+    expect(withGate.reasons.join(' ')).not.toContain('מנהל שער')
+  })
+
   it('empty board does not crash and scores 0', () => {
     const result = computeBoardScore(input([]))
     expect(result.score).toBe(0)

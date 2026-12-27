@@ -8,6 +8,7 @@ import type {
   ShiftType,
   View,
 } from '../types'
+import { isGateManagerLane } from './gateManager'
 import { MAIN_SHIFT_BOUNDS } from './shiftCatalog'
 
 export type ManagerNoticeKind =
@@ -484,7 +485,13 @@ export function findHardLaneStreaks(opts: {
   history: Array<
     Pick<
       ShiftSchedule,
-      'id' | 'date' | 'shiftType' | 'assignments' | 'rounds' | 'audience'
+      | 'id'
+      | 'date'
+      | 'shiftType'
+      | 'assignments'
+      | 'rounds'
+      | 'audience'
+      | 'gateManagerWorkerId'
     >
   >
   lanes: Array<Pick<Lane, 'id' | 'name' | 'intensity'>>
@@ -495,7 +502,10 @@ export function findHardLaneStreaks(opts: {
   const minStreak = opts.minStreak ?? 3
   const hardLaneIds = new Set(
     opts.lanes
-      .filter((lane) => (lane.intensity as Intensity) === 'hard')
+      .filter(
+        (lane) =>
+          (lane.intensity as Intensity) === 'hard' && !isGateManagerLane(lane),
+      )
       .map((lane) => lane.id),
   )
   if (hardLaneIds.size === 0) return []
@@ -516,6 +526,7 @@ export function findHardLaneStreaks(opts: {
     const onHard = new Set(
       workerIdsOnHardLanes(shift.assignments, shift.rounds, hardLaneIds),
     )
+    if (shift.gateManagerWorkerId) onHard.delete(shift.gateManagerWorkerId)
     const hardNames = [...hardLaneIds]
       .filter((id) =>
         (shift.assignments || []).some(

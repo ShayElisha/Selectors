@@ -3,6 +3,7 @@ import {
   SHORT_RETURN_DAYS,
   buildWorkerProfile,
 } from '../algorithm'
+import { isGateManagerLane } from './gateManager'
 import { shiftPlacements } from './shiftPlacements'
 import type { Lane, ShiftSchedule, Worker } from '../types'
 
@@ -29,6 +30,10 @@ export function computeShortReturnRate(
 ): ShortReturnQuality {
   const maxDays = options?.maxDays ?? SHORT_RETURN_DAYS
   const workerIds = new Set(workers.map((w) => w.id))
+  // מנהל שער is a fixed role, not a lane people rotate back to.
+  const gateLaneIds = new Set(
+    lanes.filter(isGateManagerLane).map((lane) => lane.id),
+  )
   const sorted = [...history]
     .filter((h) => {
       if (options?.fromDate && h.date < options.fromDate) return false
@@ -52,6 +57,10 @@ export function computeShortReturnRate(
     for (const placement of shiftPlacements(shift)) {
       const wid = placement.workerId
       if (!wid || !workerIds.has(wid)) continue
+      if (gateLaneIds.has(placement.laneId)) continue
+      if (shift.gateManagerWorkerId && wid === shift.gateManagerWorkerId) {
+        continue
+      }
       const visit = `${wid}\0${placement.laneId}`
       if (seen.has(visit)) continue
       seen.add(visit)

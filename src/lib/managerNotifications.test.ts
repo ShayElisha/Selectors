@@ -266,6 +266,27 @@ describe('managerNotifications', () => {
     expect(notices[0]?.kind).toBe('hard_lane_streak')
   })
 
+  it('gate manager does not accrue a hard-lane streak', () => {
+    const lanes = [
+      { id: 'hard', name: 'קשה', intensity: 'hard' as const },
+      { id: 'gate', name: 'מנהל שער', intensity: 'hard' as const },
+    ]
+    const history = ['2026-11-14', '2026-11-15', '2026-11-16'].map(
+      (date, i) => ({
+        id: `s${i}`,
+        date,
+        shiftType: 'morning' as const,
+        gateManagerWorkerId: 'mgr',
+        assignments: [
+          { laneId: 'gate', workerIds: ['mgr'] },
+          { laneId: 'hard', workerIds: ['mgr', 'w1'] },
+        ],
+      }),
+    )
+    const streaks = findHardLaneStreaks({ history, lanes, minStreak: 3 })
+    expect(streaks.map((row) => row.workerId)).toEqual(['w1'])
+  })
+
   it('stores critical-fault, new-manager, and notice-send-failed', () => {
     const critical: IncidentRecord = {
       id: 'inc-crit',

@@ -4,6 +4,7 @@ import {
   isQualified,
   needsAfternoonNightRecovery,
 } from '../algorithm'
+import { isGateManagerLane } from './gateManager'
 import { laneTrainingIssues } from './trainingPairing'
 import { effectiveStaffingStandard, type StaffingOverrides } from './shiftStaffing'
 import type {
@@ -157,6 +158,12 @@ export function validateBoard(opts: {
   overrides?: StaffingOverrides | null
   /** Empty/understaffed lanes the manager froze on purpose — do not block save. */
   frozenLaneIds?: string[]
+  /**
+   * Designated מנהל שער for this shift. It is a fixed role, not a lane a
+   * worker "returns" to, so it never raises a short-return alert. A manager
+   * seated on a regular lane is still alerted like any other worker.
+   */
+  gateManagerWorkerId?: string | null
 }): BoardIssue[] {
   const {
     assignments,
@@ -167,6 +174,7 @@ export function validateBoard(opts: {
     shiftType,
     overrides,
     frozenLaneIds,
+    gateManagerWorkerId,
   } = opts
   const issues: BoardIssue[] = []
   const workerById = new Map(workers.map((w) => [w.id, w]))
@@ -236,7 +244,11 @@ export function validateBoard(opts: {
         }
       }
 
-      if (w) {
+      const fixedRoleSeat =
+        isGateManagerLane(lane) ||
+        frozen.has(lane.id) ||
+        (Boolean(gateManagerWorkerId) && wid === gateManagerWorkerId)
+      if (w && !fixedRoleSeat) {
         const profile = buildWorkerProfile(
           wid,
           history,
