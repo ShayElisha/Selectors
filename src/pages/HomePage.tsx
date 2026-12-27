@@ -1594,7 +1594,7 @@ export function HomePage() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-xl font-extrabold sm:text-2xl">
+                <h2 className="font-display text-xl font-extrabold text-white sm:text-2xl">
                   משמרת {shiftModelLabel(shiftModels, actionShiftType)}
                 </h2>
                 <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-bold ring-1 ring-white/30">
