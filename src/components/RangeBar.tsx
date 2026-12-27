@@ -38,7 +38,7 @@ export function RangeBar({
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-2">
       <div
-        className="flex min-w-0 max-w-full flex-wrap items-center gap-1 rounded-xl border border-line bg-surface p-1 text-xs sm:text-[13px]"
+        className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-xs sm:text-[13px]"
         role="group"
         aria-label="בחירת טווח תאריכים"
       >
@@ -50,10 +50,10 @@ export function RangeBar({
               type="button"
               onClick={() => onChange(id)}
               aria-pressed={selected}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+              className={`inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full px-3 py-2 font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:flex-none ${
                 selected
-                  ? 'bg-brand text-white shadow-sm'
-                  : 'text-ink-soft hover:text-ink'
+                  ? 'bg-gradient-to-l from-brand-button to-[#0f766e] text-white shadow-[0_6px_16px_rgb(11_42_107/0.3)]'
+                  : 'bg-card text-ink-soft shadow-[0_4px_14px_rgb(15_42_107/0.08)] ring-1 ring-line/70 hover:text-ink'
               }`}
             >
               {id === 'custom' ? (
@@ -66,12 +66,12 @@ export function RangeBar({
       </div>
 
       {value === 'custom' ? (
-        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-surface/60 px-3 py-2.5">
+        <div className="flex flex-wrap items-end gap-3 rounded-[18px] border border-line bg-card px-3.5 py-3 shadow-[0_8px_24px_rgb(15_42_107/0.08)]">
           <label className="text-[13px]">
             <span className="mb-1 block text-ink-soft">מתאריך</span>
             <input
               type="date"
-              className="rounded-lg border border-line bg-card px-2.5 py-1.5"
+              className="rounded-xl border border-line bg-surface px-2.5 py-1.5"
               value={customFrom}
               max={customTo || undefined}
               onChange={(e) => onCustomFromChange(e.target.value)}
@@ -81,7 +81,7 @@ export function RangeBar({
             <span className="mb-1 block text-ink-soft">עד תאריך</span>
             <input
               type="date"
-              className="rounded-lg border border-line bg-card px-2.5 py-1.5"
+              className="rounded-xl border border-line bg-surface px-2.5 py-1.5"
               value={customTo}
               min={customFrom || undefined}
               onChange={(e) => onCustomToChange(e.target.value)}

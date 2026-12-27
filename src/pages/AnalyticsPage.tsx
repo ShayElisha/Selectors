@@ -29,6 +29,13 @@ import {
 import { computeShortReturnRate } from '../lib/assignmentQuality'
 import { formatShiftShare } from '../lib/trackingHeatmap'
 import { downloadAnalyticsExcel } from '../lib/analyticsExport'
+import { fetchAuditLogs, type AuditLogEntry } from '../api'
+import {
+  busiestHardWeekday,
+  completedShiftCount,
+  hardLoadByWeekday,
+  overrideReport,
+} from '../lib/orgHealth'
 import { notify } from '../lib/notify'
 import { IntensityBadge, Ltr, SectionCard, Skeleton } from '../components/ui'
 import { RangeBar, type RangePresetId } from '../components/RangeBar'
@@ -205,7 +212,7 @@ function LoadOverview({
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-2 text-center text-[13px]">
-        <div className="rounded-lg bg-surface px-2 py-2 ring-1 ring-line/70">
+        <div className="rounded-[18px] bg-surface px-2 py-3 ring-1 ring-line/70">
           <p className="text-ink-soft">נמוך</p>
           <p className="font-bold tabular-nums text-ink">
             <Ltr>{formatLoadOneDecimal(lowest?.effectiveLoad ?? 0)}</Ltr>
@@ -214,7 +221,7 @@ function LoadOverview({
             {lowest?.fullName ?? '—'}
           </p>
         </div>
-        <div className="rounded-lg bg-accent-soft/60 px-2 py-2 ring-1 ring-accent/20">
+        <div className="rounded-[18px] bg-accent-soft/60 px-2 py-3 ring-1 ring-accent/20">
           <p className="text-ink-soft">ממוצע</p>
           <p className="font-bold tabular-nums text-ink">
             <Ltr>{formatLoadOneDecimal(avgLoad)}</Ltr>
@@ -223,7 +230,7 @@ function LoadOverview({
             <Ltr>{String(workers.length)}</Ltr> בודקים
           </p>
         </div>
-        <div className="rounded-lg bg-surface px-2 py-2 ring-1 ring-line/70">
+        <div className="rounded-[18px] bg-surface px-2 py-3 ring-1 ring-line/70">
           <p className="text-ink-soft">גבוה</p>
           <p className="font-bold tabular-nums text-ink">
             <Ltr>{formatLoadOneDecimal(highest?.effectiveLoad ?? 0)}</Ltr>
@@ -236,7 +243,7 @@ function LoadOverview({
 
       <div
         dir="ltr"
-        className="relative h-16 overflow-hidden rounded-xl bg-surface/80 px-3 ring-1 ring-line/70"
+        className="relative h-16 overflow-hidden rounded-[18px] bg-surface/80 px-3 ring-1 ring-line/70"
         role="img"
         aria-label={`התפלגות עומס מ־0 עד ${formatLoadOneDecimal(max)}, ממוצע ${formatLoadOneDecimal(avgLoad)}`}
       >
@@ -299,7 +306,7 @@ function LoadOverview({
         </p>
       ) : (
         <p className="text-[13px] text-ink-soft">
-          העבירו מעל נקודה או התמקדו בה כדי לראות שם ועומס
+          לחיצה או מעבר על נקודה מראה שם ועומס
         </p>
       )}
     </div>
@@ -403,6 +410,20 @@ export function AnalyticsPage() {
   const [hardOpen, setHardOpen] = useState(false)
   const [recalcEpoch, setRecalcEpoch] = useState(0)
   const [recalcBusy, setRecalcBusy] = useState(false)
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([])
+  useEffect(() => {
+    let cancelled = false
+    void fetchAuditLogs(500)
+      .then((rows) => {
+        if (!cancelled) setAuditLogs(rows)
+      })
+      .catch(() => {
+        if (!cancelled) setAuditLogs([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [data.history.length])
 
   const activeWorkers = useMemo(
     () =>
@@ -528,20 +549,84 @@ export function AnalyticsPage() {
   }, [recalcBusy, refreshFromServer])
 
   const recalcDisabled = loading || recalcBusy || refreshing
+  const heroShifts = completedShiftCount(data.history, fromDate, toDate)
+  const heroBusiest = busiestHardWeekday(
+    hardLoadByWeekday(data.history, data.lanes, fromDate, toDate),
+  )
+  const heroOverrides = overrideReport(auditLogs, fromDate, toDate)
 
   return (
     <div className="analytics-print-root min-w-0 max-w-full space-y-4 overflow-x-clip">
-      <SectionCard
-        title="סטטיסטיקות ואנליזה"
-        subtitle="בוקר, צהריים ולילה מחושבים בנפרד. כל אחד הוא מאזן של 14 הימים שלו."
-        actions={
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5 no-print">
+      <section className="relative overflow-hidden rounded-[26px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] p-4 text-white shadow-[0_20px_40px_rgb(11_42_107/0.35)] sm:p-5">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full bg-sky-400/25 blur-3xl"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full bg-teal-300/25 blur-3xl"
+        />
+        <div className="relative">
+          <h2 className="font-display text-[27px] font-extrabold leading-tight tracking-tight">
+            סטטיסטיקות ואנליזה
+          </h2>
+          <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-white/90">
+            בוקר, צהריים ולילה מחושבים בנפרד. כל אחד הוא מאזן של 14 הימים
+            שלו.
+          </p>
+          <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
+            <div className="rounded-2xl bg-white/10 px-3 py-2.5 text-center ring-1 ring-white/20">
+              <p className="text-[22px] font-extrabold leading-none tabular-nums">
+                <Ltr>{String(heroShifts)}</Ltr>
+              </p>
+              <p className="mt-1 text-[11px] text-white/85">משמרות שבוצעו</p>
+            </div>
+            <div className="rounded-2xl bg-red-400/15 px-3 py-2.5 text-center ring-1 ring-red-300/40">
+              <p className="truncate text-[22px] font-extrabold leading-none text-red-300">
+                {heroBusiest ? heroBusiest.label : 'אין'}
+              </p>
+              <p className="mt-1 text-[11px] text-white/85">
+                היום העמוס בנתיבים קשים
+                {heroBusiest ? (
+                  <>
+                    {' · '}
+                    <Ltr>{formatLoadOneDecimal(heroBusiest.hard)}</Ltr>
+                  </>
+                ) : null}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-amber-400/15 px-3 py-2.5 text-center ring-1 ring-amber-300/40">
+              <p className="text-[22px] font-extrabold leading-none tabular-nums text-amber-300">
+                <Ltr>{String(heroOverrides.manual)}</Ltr>
+              </p>
+              <p className="mt-1 text-[11px] text-white/85">
+                דריסות מתוך{' '}
+                <Ltr>{String(heroOverrides.auto + heroOverrides.manual)}</Ltr>{' '}
+                פעולות
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2 no-print">
+            <button
+              type="button"
+              onClick={handleExport}
+              disabled={emptyHistory || emptyRange || loading}
+              title={
+                emptyHistory || emptyRange
+                  ? 'אין נתונים לייצוא בטווח'
+                  : 'ייצוא הסטטיסטיקות של הטווח לאקסל (CSV)'
+              }
+              className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] bg-white px-3 py-2.5 text-[13px] font-bold text-[#0b2a6b] transition hover:bg-white/90 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:flex-none sm:px-4"
+            >
+              <Download className="size-3.5" aria-hidden />
+              ייצוא לאקסל
+            </button>
             <button
               type="button"
               onClick={() => void handleRecalcLoads()}
               disabled={recalcDisabled}
               title="רענון מהשרת וחישוב העומס מחדש לפי המשמרות השמורות"
-              className="inline-flex max-w-full items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-[13px] font-semibold text-ink transition hover:border-brand/40 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] bg-white/15 px-3 py-2.5 text-[13px] font-semibold text-white ring-1 ring-white/35 transition hover:bg-white/25 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:flex-none sm:px-4"
             >
               {recalcBusy || refreshing ? (
                 <Loader2 className="size-3.5 animate-spin" aria-hidden />
@@ -552,51 +637,36 @@ export function AnalyticsPage() {
             </button>
             <button
               type="button"
-              onClick={handleExport}
-              disabled={emptyHistory || emptyRange || loading}
-              title={
-                emptyHistory || emptyRange
-                  ? 'אין נתונים לייצוא בטווח'
-                  : 'ייצוא הסטטיסטיקות של הטווח לאקסל (CSV)'
-              }
-              className="inline-flex max-w-full items-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-brand-deep disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-            >
-              <Download className="size-3.5" aria-hidden />
-              ייצוא לאקסל
-            </button>
-            <button
-              type="button"
               onClick={() => setView('tracking')}
-              className="inline-flex max-w-full items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-[13px] font-semibold text-ink transition hover:border-brand/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] bg-white/15 px-3 py-2.5 text-[13px] font-semibold text-white ring-1 ring-white/35 transition hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:flex-none sm:px-4"
             >
               <Table2 className="size-3.5" aria-hidden />
               פתיחה במעקב נתיבים
             </button>
           </div>
-        }
-      >
-        <div className="mb-4 space-y-3">
-          <LoadExplainer />
-          <OrgHealthPanel
-            history={data.history}
-            lanes={data.lanes}
-            fromDate={fromDate}
-            toDate={toDate}
-          />
-          <RangeBar
-            value={range}
-            onChange={selectPreset}
-            presets={ANALYTICS_PRESETS}
-            customFrom={customFrom}
-            customTo={customTo}
-            onCustomFromChange={setCustomFrom}
-            onCustomToChange={setCustomTo}
-            shiftsInRange={analytics.shiftsInRange}
-            fromDate={fromDate}
-            toDate={toDate}
-          />
         </div>
+      </section>
 
+      <LoadExplainer />
+      <OrgHealthPanel
+        history={data.history}
+        lanes={data.lanes}
+        logs={auditLogs}
+        fromDate={fromDate}
+        toDate={toDate}
+      />
+      <RangeBar
+        value={range}
+        onChange={selectPreset}
+        presets={ANALYTICS_PRESETS}
+        customFrom={customFrom}
+        customTo={customTo}
+        onCustomFromChange={setCustomFrom}
+        onCustomToChange={setCustomTo}
+        shiftsInRange={analytics.shiftsInRange}
+        fromDate={fromDate}
+        toDate={toDate}
+      />
         {loading ? (
           <div className="grid min-w-0 grid-cols-2 gap-2 [&>*]:min-w-0 sm:grid-cols-4 sm:gap-3">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -616,7 +686,7 @@ export function AnalyticsPage() {
           </div>
         ) : (
           <div className="grid min-w-0 grid-cols-2 gap-2 [&>*]:min-w-0 sm:grid-cols-4 sm:gap-3">
-            <div className="min-w-0 rounded-2xl border border-line/80 bg-card px-3.5 py-3 shadow-[var(--shadow-panel)]">
+            <div className="min-w-0 rounded-[22px] bg-card px-4 py-3.5 shadow-[0_8px_24px_rgb(15_42_107/0.08)] ring-1 ring-line/60">
               <div className="mb-1 flex min-w-0 flex-wrap items-center gap-1 text-ink-soft">
                 <span className="text-[13px] font-medium">משמרות בטווח</span>
                 <InfoTip label="הסבר משמרות בטווח">
@@ -630,9 +700,9 @@ export function AnalyticsPage() {
               <p className="mt-1 break-words text-[13px] text-ink-soft">{shiftMixSubtitle}</p>
             </div>
 
-            <div className="rounded-2xl border border-line/80 bg-card px-3.5 py-3 shadow-[var(--shadow-panel)]">
+            <div className="rounded-[22px] bg-card px-4 py-3.5 shadow-[0_8px_24px_rgb(15_42_107/0.08)] ring-1 ring-line/60">
               <div className="mb-1 flex items-center gap-1 text-ink-soft">
-                <span className="text-[13px] font-medium">עומס ממוצע</span>
+                <span className="text-[13px] font-medium">עומס ממוצע לבודק</span>
                 <InfoTip label="הסבר עומס ממוצע">
                   הממוצע של מי שעבד לפחות פעם אחת בטווח, לפי 14 הימים האחרונים שבו.
                   פירוט הנקודות נמצא ב«איך מחושב העומס».
@@ -641,10 +711,10 @@ export function AnalyticsPage() {
               <p className="font-display text-xl font-bold tabular-nums text-brand-deep sm:text-2xl">
                 <Ltr>{formatLoadOneDecimal(analytics.avgLoad)}</Ltr>
               </p>
-              <p className="mt-1 text-[13px] text-ink-soft">נקודות עומס</p>
+              <p className="mt-1 text-[13px] text-ink-soft">נקודות עומס, מי שעבד בטווח</p>
             </div>
 
-            <div className="rounded-2xl border border-line/80 bg-card px-3.5 py-3 shadow-[var(--shadow-panel)]">
+            <div className="rounded-[22px] bg-card px-4 py-3.5 shadow-[0_8px_24px_rgb(15_42_107/0.08)] ring-1 ring-line/60">
               <div className="mb-1 flex items-center gap-1 text-ink-soft">
                 <span className="text-[13px] font-medium">פער הוגנות</span>
                 <InfoTip label="הסבר פער הוגנות">
@@ -656,14 +726,14 @@ export function AnalyticsPage() {
                 <Ltr>{formatLoadOneDecimal(analytics.loadGap)}</Ltr>
               </p>
               <span
-                className={`mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-semibold ring-1 ${gapMeta.tone}`}
+                className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-semibold ring-1 ${gapMeta.tone}`}
               >
                 <gapMeta.Icon className="size-3.5" aria-hidden />
                 {gapMeta.text}
               </span>
             </div>
 
-            <div className="relative rounded-2xl border border-line/80 bg-card px-3.5 py-3 shadow-[var(--shadow-panel)]">
+            <div className="relative rounded-[22px] bg-card px-4 py-3.5 shadow-[0_8px_24px_rgb(15_42_107/0.08)] ring-1 ring-line/60">
               <div className="mb-1 flex items-center gap-1 text-ink-soft">
                 <Moon className="size-3.5" aria-hidden />
                 <span className="text-[13px] font-medium">קשה אחרי לילה</span>
@@ -683,7 +753,7 @@ export function AnalyticsPage() {
                   <p className="font-display text-xl font-bold tabular-nums text-hard sm:text-2xl">
                     <Ltr>{String(analytics.hardAfterNightTotal)}</Ltr>
                   </p>
-                  <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-hard-soft px-1.5 py-0.5 text-[12px] font-semibold text-hard ring-1 ring-hard/20">
+                  <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-hard-soft px-2 py-0.5 text-[12px] font-semibold text-hard ring-1 ring-hard/20">
                     <AlertTriangle className="size-3.5" aria-hidden />
                     חריגות — לחצו לפירוט
                   </span>
@@ -693,7 +763,7 @@ export function AnalyticsPage() {
                   <p className="font-display text-xl font-bold tabular-nums text-easy sm:text-2xl">
                     <Ltr>0</Ltr>
                   </p>
-                  <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-easy-soft px-1.5 py-0.5 text-[12px] font-semibold text-easy ring-1 ring-easy/20">
+                  <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-easy-soft px-2 py-0.5 text-[12px] font-semibold text-easy ring-1 ring-easy/20">
                     <CheckCircle2 className="size-3.5" aria-hidden />
                     אין חריגות
                   </span>
@@ -709,8 +779,8 @@ export function AnalyticsPage() {
           </div>
         )}
         {!loading && !error && !emptyHistory && !emptyRange ? (
-          <p className="mt-3 rounded-xl border border-line bg-surface/60 px-3 py-2 text-[12px] text-ink-soft sm:text-[13px]">
-            חזרה קצרה לאותו נתיב (≤{shortReturnQuality.maxDays} ימים):{' '}
+          <p className="rounded-[18px] bg-card px-4 py-3 text-center text-[13px] text-ink-soft shadow-[0_8px_24px_rgb(15_42_107/0.08)] ring-1 ring-line/60">
+            חזרה קצרה לאותו נתיב (עד {shortReturnQuality.maxDays} ימים):{' '}
             <span className="font-semibold tabular-nums text-ink">
               <Ltr>
                 {String(shortReturnQuality.shortReturnPlacements)}/
@@ -730,16 +800,16 @@ export function AnalyticsPage() {
             ) : null}
           </p>
         ) : null}
-      </SectionCard>
 
       {!loading && !error && analytics.workersWithData > 0 ? (
         <>
           <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-2 [&>*]:min-w-0">
             <SectionCard
               title="מי צריך הקלה"
+              className="!rounded-[22px] shadow-[0_8px_24px_rgb(15_42_107/0.08)]"
               subtitle={
                 <span className="inline-flex flex-wrap items-center gap-1">
-                  עומס גבוה יחסית — צריך הקלה
+                  עומס גבוה יחסית לצוות. אלה הראשונים להקל עליהם בנתיבים קשים.
                   <InfoTip label="מקרא הקלה">
                     לראש הרשימה עולה מי שהעומס האחרון שלו גבוה, ישב בהרבה נתיבים
                     קשים, ומעט בנתיבים קלים ביום. המספר בעמודה הוא העומס עצמו.
@@ -766,10 +836,11 @@ export function AnalyticsPage() {
             </SectionCard>
 
             <SectionCard
-              title="מי קיבל יותר מנוחה"
+              title="מי יכול לקחת עוד"
+              className="!rounded-[22px] shadow-[0_8px_24px_rgb(15_42_107/0.08)]"
               subtitle={
                 <span className="inline-flex flex-wrap items-center gap-1">
-                  עומס נמוך יחסית · ללא בודקים בלי שיבוצים בטווח
+                  עומס נמוך יחסית לצוות. בלי בודקים בלי שיבוצים בטווח.
                   <InfoTip label="מקרא מנוחה">
                     אותם בודקים עם שיבוצים בטווח, מהציון הנמוך לגבוה.
                   </InfoTip>
@@ -797,7 +868,8 @@ export function AnalyticsPage() {
 
           <SectionCard
             title="התפלגות עומס"
-            subtitle="נקודה = בודק · קו כתום = ממוצע הצוות"
+            subtitle="כל נקודה היא בודק. הקו הכחול הוא ממוצע הצוות."
+            className="!rounded-[22px] shadow-[0_8px_24px_rgb(15_42_107/0.08)]"
           >
             <LoadOverview
               workers={analytics.workers}
@@ -818,7 +890,7 @@ export function AnalyticsPage() {
                 type="button"
                 onClick={() => setDetailOpen((o) => !o)}
                 aria-expanded={detailOpen}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-2 text-[13px] font-semibold text-ink transition hover:border-brand/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                className="inline-flex items-center gap-1.5 rounded-full bg-surface px-4 py-2 text-[13px] font-semibold text-ink ring-1 ring-line transition hover:ring-brand/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               >
                 <ChevronDown
                   className={`size-4 transition ${detailOpen ? 'rotate-180' : ''}`}
@@ -837,7 +909,7 @@ export function AnalyticsPage() {
             </div>
 
             {detailOpen ? (
-              <div className="mt-3 max-h-[min(50vh,28rem)] overflow-auto rounded-2xl border border-line/80 shadow-[var(--shadow-panel)]">
+              <div className="mt-3 max-h-[min(50vh,28rem)] overflow-auto rounded-[18px] ring-1 ring-line/80">
                 <table className="min-w-full border-collapse text-end text-[13px]">
                   <thead className="sticky top-0 z-10">
                     <tr className="bg-brand-deep text-white">
@@ -924,7 +996,8 @@ export function AnalyticsPage() {
 
           <SectionCard
             title="חזרות לאותו נתיב"
-            subtitle="נתיבים שבהם אותו בודק חוזר — סימן לחוסר פיזור"
+            subtitle="נתיבים שבהם אותו בודק חוזר הרבה, סימן לחוסר פיזור."
+            className="!rounded-[22px] shadow-[0_8px_24px_rgb(15_42_107/0.08)]"
           >
             {laneRepeats.length === 0 ? (
               <div className="ui-empty">
@@ -940,7 +1013,7 @@ export function AnalyticsPage() {
                     <button
                       type="button"
                       onClick={() => setView('tracking')}
-                      className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-start transition hover:border-brand/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                      className="flex w-full flex-wrap items-center justify-between gap-2 rounded-[18px] bg-surface/70 px-4 py-3 text-start ring-1 ring-line/70 transition hover:ring-brand/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                       title={`${Math.round(lane.concentration * 100)}% מהביקורים בנתיב`}
                     >
                       <div className="flex items-center gap-2">
@@ -987,6 +1060,7 @@ function WorkerRankList({
 }) {
   const badge =
     tone === 'hard' ? 'bg-hard-soft text-hard' : 'bg-easy-soft text-easy'
+  const perTone = tone === 'hard' ? 'text-hard' : 'text-easy'
   return (
     <ul className="flex flex-col gap-2">
       {rows.map((w, i) => {
@@ -995,11 +1069,11 @@ function WorkerRankList({
         return (
           <li
             key={w.workerId}
-            className="rounded-xl border border-line bg-surface px-3 py-2"
+            className="rounded-[18px] bg-surface/70 px-3.5 py-2.5 ring-1 ring-line/70"
           >
             <div className="mb-1.5 flex min-w-0 items-center gap-2">
               <span
-                className={`flex size-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${badge}`}
+                className={`flex size-7 shrink-0 items-center justify-center rounded-full text-[12px] font-extrabold ${badge}`}
               >
                 {i + 1}
               </span>
@@ -1007,8 +1081,12 @@ function WorkerRankList({
                 {w.fullName}
               </p>
               {per != null ? (
-                <span className="shrink-0 text-[12px] text-ink-soft">
-                  למשמרת <Ltr>{formatLoadOneDecimal(per)}</Ltr>
+                <span className="shrink-0 text-end leading-tight">
+                  <span className={`block text-[15px] font-extrabold tabular-nums ${perTone}`}>
+                    <Ltr>{formatLoadOneDecimal(per)}</Ltr>{' '}
+                    {tone === 'hard' ? '↑' : '↓'}
+                  </span>
+                  <span className="block text-[10px] text-ink-soft">למשמרת</span>
                 </span>
               ) : null}
             </div>

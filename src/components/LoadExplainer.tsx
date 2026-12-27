@@ -14,7 +14,7 @@ const ROWS: { place: string; worth: string }[] = [
 
 export function LoadExplainer() {
   return (
-    <details className="rounded-xl border border-line/80 bg-surface/70 px-3 py-2.5 text-[13px] leading-relaxed text-ink-soft">
+    <details className="rounded-[18px] border border-line/80 bg-card px-4 py-3 text-[13px] leading-relaxed text-ink-soft shadow-[0_8px_24px_rgb(15_42_107/0.08)]">
       <summary className="cursor-pointer font-semibold text-ink">
         איך מחושב העומס
       </summary>
