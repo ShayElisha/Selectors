@@ -53,3 +53,5 @@
 `PII_ENCRYPTION_ACTIVE_KEY_ID`, `SUPER_ADMIN_*`, `SMTP_*`,
 `ALERT_EMAIL` (אופציונלי; ברירת מחדל `SUPER_ADMIN_EMAIL`).
 אין לשמור ערכים אמיתיים במאגר; `.env.example` מכיל placeholders בלבד.
+
+<!-- redeploy -->
