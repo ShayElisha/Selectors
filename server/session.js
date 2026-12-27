@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000
+export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
 export const REMEMBERED_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
 const MIN_SECRET_LENGTH = 32
 

@@ -139,7 +139,7 @@ import {
 } from './workerNotices.js'
 import { assertRateLimit, clearRateLimit, clientKey } from './rateLimit.js'
 import { scopeForRequest } from './scope.js'
-import { assertSessionSecretConfigured, createSessionToken, getBearerToken, REMEMBERED_SESSION_TTL_MS, requireSuperAdmin, requireUser, verifySessionToken } from './session.js'
+import { assertSessionSecretConfigured, createSessionToken, getBearerToken, REMEMBERED_SESSION_TTL_MS, SESSION_TTL_MS, requireSuperAdmin, requireUser, verifySessionToken } from './session.js'
 import {
   assertPiiEncryptionConfigured,
   isPiiEncryptionEnabled,
@@ -558,9 +558,9 @@ app.post('/api/login/verify', async (req, res) => {
     setSessionCookie(
       res,
       token,
-      rememberMe
-        ? Math.ceil(REMEMBERED_SESSION_TTL_MS / 1000)
-        : null,
+      Math.ceil(
+        (rememberMe ? REMEMBERED_SESSION_TTL_MS : SESSION_TTL_MS) / 1000,
+      ),
     )
     try {
       await touchActiveSession(verifySessionToken(token))
@@ -1238,7 +1238,7 @@ app.get('/api/session', async (req, res) => {
     const tokenUser = verifySessionToken(getBearerToken(req))
     const user = req.activeUser || requireUser(req)
     const rememberMe = tokenUser?.rememberMe !== false
-    const maxAgeSeconds = rememberMe && tokenUser?.exp
+    const maxAgeSeconds = tokenUser?.exp
       ? Math.max(1, Math.ceil((Number(tokenUser.exp) - Date.now()) / 1000))
       : null
     if (user.role === 'super_admin') {
