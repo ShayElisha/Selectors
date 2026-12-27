@@ -7,7 +7,8 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { Maximize2, Minimize2, RotateCw } from 'lucide-react'
+import { Maximize2, Minimize2 } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { Ltr } from './ui'
 
 export type BoardKioskHandle = {
@@ -51,12 +52,6 @@ async function exitDocumentFullscreen() {
   }
 }
 
-function isPortraitPhone(): boolean {
-  if (typeof window === 'undefined') return false
-  const narrow = Math.min(window.innerWidth, window.innerHeight) < 720
-  return narrow && window.matchMedia('(orientation: portrait)').matches
-}
-
 export const BoardKiosk = forwardRef<
   BoardKioskHandle,
   {
@@ -74,29 +69,16 @@ export const BoardKiosk = forwardRef<
 ) {
   const rootRef = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(false)
-  const [needsRotate, setNeedsRotate] = useState(false)
   const [clock, setClock] = useState(() => formatKioskClock(new Date()))
 
-  const refreshOrientationHint = useCallback(() => {
-    setNeedsRotate(isPortraitPhone())
-  }, [])
-
   const enter = useCallback(async () => {
+    // The active overlay is portaled to <body> (see render below), so the
+    // fullscreen request runs in the active effect once that node exists.
     setActive(true)
-    refreshOrientationHint()
-    const root = rootRef.current
-    if (!root) return
-    try {
-      // Best-effort: many phones block Fullscreen API; immersive CSS still works.
-      await requestElementFullscreen(root)
-    } catch {
-      /* overlay mode is enough on mobile */
-    }
-  }, [refreshOrientationHint])
+  }, [])
 
   const exit = useCallback(async () => {
     setActive(false)
-    setNeedsRotate(false)
     try {
       await exitDocumentFullscreen()
     } catch {
@@ -117,22 +99,23 @@ export const BoardKiosk = forwardRef<
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     document.documentElement.classList.add('kiosk-immersive')
-    refreshOrientationHint()
+    const root = rootRef.current
+    if (root) {
+      // Best-effort: many phones block Fullscreen API; immersive CSS still works.
+      requestElementFullscreen(root).catch(() => {
+        /* overlay mode is enough on mobile */
+      })
+    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') void exit()
     }
-    const onOrient = () => refreshOrientationHint()
     window.addEventListener('keydown', onKey)
-    window.addEventListener('orientationchange', onOrient)
-    window.addEventListener('resize', onOrient)
     return () => {
       document.body.style.overflow = prevOverflow
       document.documentElement.classList.remove('kiosk-immersive')
       window.removeEventListener('keydown', onKey)
-      window.removeEventListener('orientationchange', onOrient)
-      window.removeEventListener('resize', onOrient)
     }
-  }, [active, exit, refreshOrientationHint])
+  }, [active, exit])
 
   useImperativeHandle(
     ref,
@@ -144,7 +127,7 @@ export const BoardKiosk = forwardRef<
     [active, enter, exit],
   )
 
-  return (
+  const content = (
     <div
       ref={rootRef}
       className={`board-kiosk ${active ? 'board-kiosk--active' : ''} ${
@@ -177,22 +160,15 @@ export const BoardKiosk = forwardRef<
         </button>
       </div>
 
-      {active && needsRotate ? (
-        <div className="board-kiosk__rotate" role="status">
-          <RotateCw className="board-kiosk__rotate-icon" aria-hidden />
-          <div className="min-w-0">
-            <p className="board-kiosk__rotate-title">מומלץ לרוחב</p>
-            <p className="board-kiosk__rotate-text">
-              סובבו לצפייה נוחה יותר — אפשר גם להמשיך כאן בגלילה
-            </p>
-          </div>
-        </div>
-      ) : null}
-
       <div className="board-kiosk__body board-kiosk__desktop">{children}</div>
       {canvas ? <div className="board-kiosk__canvas">{canvas}</div> : null}
     </div>
   )
+
+  // While active, render at <body> level: a fixed overlay nested inside the
+  // scrolled page can end up offset under the sticky navbar / bottom nav on
+  // mobile Safari, with the top cut off and no way to scroll the cards.
+  return active ? createPortal(content, document.body) : content
 })
 
 export function BoardKioskEnterButton({

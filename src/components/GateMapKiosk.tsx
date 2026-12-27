@@ -1,11 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Info,
-  Shield,
-  X,
-} from 'lucide-react'
+import { Pencil, Shield, X } from 'lucide-react'
 import { explainSavedBoard } from '../algorithm'
 import { INTENSITY_LABELS } from '../constants'
 import { useApp } from '../context/AppContext'
@@ -15,7 +9,16 @@ import { GuestBadge, Ltr, TraineeBadge } from './ui'
 import { resolvePersonName, useGuestWorkers, workersWithGuests } from '../lib/guestWorkers'
 import { effectiveStaffingStandard } from '../lib/shiftStaffing'
 import { laneLiveStatus, type LaneLiveStatus } from '../lib/laneLiveStatus'
-import { resolveShiftModels } from '../lib/shiftModels'
+import {
+  formatShiftModelWindow,
+  resolveShiftModels,
+  shiftModelById,
+  shiftModelLabel,
+} from '../lib/shiftModels'
+import { formatShiftDate } from '../lib/hebrew'
+import { computeBoardScore } from '../lib/boardScore'
+import { avatarColor } from '../lib/avatarColor'
+import { workerWindowById } from '../lib/shiftCatalog'
 import type {
   Intensity,
   Lane,
@@ -31,6 +34,14 @@ export type GatePerson = {
   name: string
   trainingRole?: 'trainee' | 'mentor'
   guest?: boolean
+  windowLabel?: string
+}
+
+function initialsFor(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0]!.slice(0, 2)
+  return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`
 }
 
 export type GateIsland = {
@@ -78,14 +89,19 @@ function peopleFromIds(
   workers: Worker[],
   shift?: ShiftSchedule,
   guests?: { id: string; fullName: string }[],
+  presets?: Parameters<typeof workerWindowById>[1],
 ): GatePerson[] {
   return ids.filter(Boolean).map((id) => {
     const worker = workers.find((item) => item.id === id)
+    const preset = shift
+      ? workerWindowById(shift.workerWindows?.[id], presets)
+      : undefined
     return {
       id,
       name: resolvePersonName(id, worker?.fullName, shift, guests),
       trainingRole: worker?.trainingRole,
       guest: Boolean(shift?.guestWorkerIds?.includes(id)),
+      windowLabel: preset?.label ?? 'כל המשמרת',
     }
   })
 }
@@ -97,6 +113,7 @@ function islandsFromAssignments(
   assignments: LaneAssignment[],
   liveStatuses: Map<string, LaneLiveStatus>,
   guests?: { id: string; fullName: string }[],
+  presets?: Parameters<typeof workerWindowById>[1],
 ): GateIsland[] {
   const order = new Map(lanes.map((lane, index) => [lane.id, index]))
   const islands: GateIsland[] = []
@@ -110,12 +127,14 @@ function islandsFromAssignments(
       workers,
       shift,
       guests,
+      presets,
     )
     const ended = peopleFromIds(
       liveStatus?.currentShiftEndedWorkerIds ?? [],
       workers,
       shift,
       guests,
+      presets,
     )
     const required =
       liveStatus?.required ??
@@ -151,13 +170,12 @@ function IslandNode({
   selected: boolean
   onSelect: () => void
 }) {
-  const filled = island.missing <= 0 && island.workers.length > 0
   const empty = island.workers.length === 0
   return (
     <button
       type="button"
       className={`gate-island gate-island--${island.intensity} ${
-        island.missing > 0 ? 'gate-island--gap' : filled ? 'gate-island--ok' : ''
+        island.missing > 0 ? 'gate-island--gap' : ''
       } ${island.autoClosed ? 'gate-island--closed' : ''} ${
         empty ? 'gate-island--empty' : ''
       } ${selected ? 'is-selected' : ''}`}
@@ -168,56 +186,57 @@ function IslandNode({
     >
       <div className="gate-island__card">
         <header className="gate-island__head">
-          <div className="min-w-0">
-            <h3 className="gate-island__title">{island.name}</h3>
-            <p className="gate-island__meta">
-              {INTENSITY_LABELS[island.intensity]} · תקן {island.required}
-            </p>
-            {island.autoClosed ? (
-              <span className="mt-1 inline-flex rounded-md bg-hard-soft px-1.5 py-0.5 text-[10px] font-bold text-hard ring-1 ring-hard/20">
-                סגור אוטומטית · חסר מחליף
-              </span>
-            ) : island.manuallyReopened ? (
-              <span className="mt-1 inline-flex rounded-md bg-ok-soft px-1.5 py-0.5 text-[10px] font-bold text-ok ring-1 ring-ok/20">
-                נפתח ידנית
-              </span>
-            ) : null}
-          </div>
-          <span
-            className={`gate-island__status ${
-              island.autoClosed || island.missing > 0 ? 'is-gap' : 'is-ok'
-            }`}
-            aria-hidden
-          >
-            {island.autoClosed || island.missing > 0 ? (
-              <AlertTriangle className="size-5" />
-            ) : (
-              <CheckCircle2 className="size-5" />
-            )}
+          <h3 className="gate-island__title">{island.name}</h3>
+          <span className={`gate-island__chip gate-island__chip--${island.intensity}`}>
+            {INTENSITY_LABELS[island.intensity]}
           </span>
         </header>
-        <ul className="gate-island__people">
-          {island.workers.length === 0 ? (
-            <li className="gate-island__vacant">פנוי</li>
+        <p className="gate-island__meta">
+          תקן {island.required} ·{' '}
+          {island.missing > 0 ? (
+            <span className="gate-island__meta-gap">חסר {island.missing}</span>
           ) : (
-            island.workers.map((person) => (
-              <li key={person.id} className="gate-island__person">
-                <span className="truncate">{person.name}</span>
-                {person.trainingRole === 'trainee' ? <TraineeBadge /> : null}
-                {person.guest ? <GuestBadge /> : null}
-              </li>
-            ))
+            'מאויש'
           )}
-        </ul>
-        <p className="gate-island__hint">
-          <Info className="size-3.5 shrink-0" aria-hidden />
-          לחיצה להסבר שיבוץ
         </p>
-        {island.missing > 0 ? (
-          <p className="gate-island__gap">חסר {island.missing}</p>
+        {island.autoClosed ? (
+          <span className="inline-flex w-fit rounded-md bg-hard-soft px-1.5 py-0.5 text-[10px] font-bold text-hard ring-1 ring-hard/20">
+            סגור אוטומטית · חסר מחליף
+          </span>
+        ) : island.manuallyReopened ? (
+          <span className="inline-flex w-fit rounded-md bg-ok-soft px-1.5 py-0.5 text-[10px] font-bold text-ok ring-1 ring-ok/20">
+            נפתח ידנית
+          </span>
         ) : null}
+        <ul className="gate-island__people">
+          {island.workers.map((person) => (
+            <li key={person.id} className="gate-island__person">
+              <span
+                className={`gate-island__avatar ${avatarColor(person.name)}`}
+                aria-hidden
+              >
+                {initialsFor(person.name)}
+              </span>
+              <span className="min-w-0">
+                <span className="gate-island__person-name">
+                  <span className="truncate">{person.name}</span>
+                  {person.trainingRole === 'trainee' ? <TraineeBadge /> : null}
+                  {person.guest ? <GuestBadge /> : null}
+                </span>
+                {person.windowLabel ? (
+                  <span className="gate-island__person-hours">
+                    {person.windowLabel}
+                  </span>
+                ) : null}
+              </span>
+            </li>
+          ))}
+          {island.missing > 0 ? (
+            <li className="gate-island__vacant">חסר {island.missing}</li>
+          ) : null}
+        </ul>
         {island.endedWorkers.length > 0 ? (
-          <p className="mt-1 text-[11px] font-medium text-ink-soft">
+          <p className="text-[11px] font-medium text-ink-soft">
             הסתיימו שעות: {island.endedWorkers.map((person) => person.name).join(' · ')}
           </p>
         ) : null}
@@ -230,10 +249,14 @@ export function GateMapKiosk({
   shift,
   lanes,
   workers,
+  onEdit,
+  editLabel = 'עריכת שיבוץ',
 }: {
   shift: ShiftSchedule
   lanes: Lane[]
   workers: Worker[]
+  onEdit?: () => void
+  editLabel?: string
 }) {
   const { data, module } = useApp()
   const guestCatalog = useGuestWorkers()
@@ -307,6 +330,7 @@ export function GateMapKiosk({
         currentAssignments,
         liveStatuses,
         guestCatalog,
+        data.workerWindowPresets,
       ),
     [
       shift,
@@ -315,6 +339,7 @@ export function GateMapKiosk({
       currentAssignments,
       liveStatuses,
       guestCatalog,
+      data.workerWindowPresets,
     ],
   )
 
@@ -419,6 +444,45 @@ export function GateMapKiosk({
       } satisfies GatePerson
     })
 
+  const boardScore = useMemo(() => {
+    const activeLanes = lanes
+      .filter(
+        (lane) =>
+          shift.activeLaneIds.includes(lane.id) && !isGateManagerLane(lane),
+      )
+      .map((lane) => ({
+        ...lane,
+        staffingStandard: effectiveStaffingStandard(lane, shift.staffingOverrides),
+      }))
+    if (activeLanes.length === 0) return null
+    return computeBoardScore({
+      assignments: currentAssignments,
+      lanes: activeLanes,
+      workers: workers.filter(
+        (worker) =>
+          shift.presentWorkerIds.includes(worker.id) &&
+          worker.id !== shift.gateManagerWorkerId &&
+          !shift.guestWorkerIds?.includes(worker.id),
+      ),
+      history: data.history.filter((item) => item.id !== shift.id),
+      date: shift.date,
+      shiftType: shift.shiftType,
+    }).score
+  }, [
+    currentAssignments,
+    data.history,
+    lanes,
+    shift.activeLaneIds,
+    shift.date,
+    shift.gateManagerWorkerId,
+    shift.guestWorkerIds,
+    shift.id,
+    shift.presentWorkerIds,
+    shift.shiftType,
+    shift.staffingOverrides,
+    workers,
+  ])
+
   const missingTotal = islands.reduce((sum, island) => sum + island.missing, 0)
   const staffed = islands.reduce(
     (sum, island) => sum + Math.min(island.required, island.workers.length),
@@ -426,46 +490,79 @@ export function GateMapKiosk({
   )
   const required = islands.reduce((sum, island) => sum + island.required, 0)
 
+  const shiftModel = shiftModelById(shiftModels, shift.shiftType)
+  const weekday = new Intl.DateTimeFormat('he-IL', { weekday: 'long' }).format(
+    new Date(`${shift.date}T12:00:00`),
+  )
+  const coveragePct = required > 0 ? Math.round((staffed / required) * 100) : 100
+
   return (
     <div className="gate-map" role="region" aria-label="מפת שער חיה">
-      <div className="gate-map__status">
-        <div className="gate-map__stat">
-          <span className="gate-map__stat-label">כיסוי</span>
-          <span className="gate-map__stat-value tabular-nums">
-            {staffed}/{required}
-          </span>
+      <section className="gate-hero hero-gradient" aria-label="סיכום משמרת">
+        <span className="gate-hero__glow hero-glow-a" aria-hidden />
+        <span className="gate-hero__glow gate-hero__glow--b hero-glow-b" aria-hidden />
+        <div className="gate-hero__main">
+          <p className="gate-hero__eyebrow">
+            {weekday} · <Ltr>{formatShiftDate(shift.date)}</Ltr>
+            {activeRound ? (
+              <>
+                {' · סבב '}
+                <Ltr>{activeRound.label}</Ltr>
+              </>
+            ) : null}
+          </p>
+          <h2 className="gate-hero__title">
+            משמרת {shiftModelLabel(shiftModels, shift.shiftType)}
+          </h2>
+          <p className="gate-hero__meta">
+            {shiftModel ? (
+              <Ltr>{formatShiftModelWindow(shiftModel)}</Ltr>
+            ) : null}
+            {ramashName ? (
+              <>
+                {shiftModel ? ' · ' : null}
+                <Shield className="gate-hero__shield" aria-hidden />
+                מנהל משמרת {ramashName}
+              </>
+            ) : null}
+          </p>
+          <div className="gate-hero__actions">
+            {onEdit ? (
+              <button type="button" className="gate-hero__btn gate-hero__btn--primary" onClick={onEdit}>
+                <Pencil className="size-4" aria-hidden />
+                {editLabel}
+              </button>
+            ) : null}
+            {boardScore != null ? (
+              <span className="gate-hero__btn gate-hero__btn--ghost">
+                ציון שיבוץ {boardScore}
+              </span>
+            ) : null}
+            {missingTotal > 0 ? (
+              <span className="gate-hero__btn gate-hero__btn--gap">
+                חסרים {missingTotal} לפי תקן
+              </span>
+            ) : null}
+          </div>
         </div>
         <div
-          className={`gate-map__stat ${missingTotal > 0 ? 'is-gap' : 'is-ok'}`}
+          className="gate-hero__ring"
+          style={{
+            background: `conic-gradient(var(--color-ok) 0 ${coveragePct}%, rgb(255 255 255 / 0.18) ${coveragePct}% 100%)`,
+          }}
+          role="img"
+          aria-label={`כיסוי ${staffed} מתוך ${required}`}
         >
-          <span className="gate-map__stat-label">
-            {missingTotal > 0 ? 'חוסרים' : 'סטטוס'}
-          </span>
-          <span className="gate-map__stat-value">
-            {missingTotal > 0 ? `חסר ${missingTotal}` : 'מלא'}
-          </span>
+          <div className="gate-hero__ring-inner">
+            <span className="gate-hero__ring-value tabular-nums">
+              {staffed}/{required}
+            </span>
+            <span className="gate-hero__ring-label">
+              {missingTotal > 0 ? `חסר ${missingTotal}` : 'כיסוי מלא'}
+            </span>
+          </div>
         </div>
-        {ramashName ? (
-          <div className="gate-map__stat gate-map__ramash">
-            <Shield className="size-4 shrink-0 opacity-80" aria-hidden />
-            <div className="min-w-0">
-              <span className="gate-map__stat-label">מנהל משמרת</span>
-              <span className="gate-map__stat-value truncate">{ramashName}</span>
-            </div>
-          </div>
-        ) : null}
-        {activeRound ? (
-          <div className="gate-map__stat gate-map__live">
-            <span className="gate-map__live-dot" aria-hidden />
-            <div className="min-w-0">
-              <span className="gate-map__stat-label">סבב בזרקור</span>
-              <span className="gate-map__stat-value">
-                <Ltr>{activeRound.label}</Ltr>
-              </span>
-            </div>
-          </div>
-        ) : null}
-      </div>
+      </section>
 
       <div className="gate-map__stage">
         <div className="gate-map__corridor" aria-hidden>

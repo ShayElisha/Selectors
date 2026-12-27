@@ -1862,6 +1862,10 @@ export function HomePage() {
                 shift={currentShift}
                 lanes={data.lanes}
                 workers={workersWithGuests(data.workers, currentShift, guestCatalog)}
+                editLabel={currentShift.signOff?.signedAt ? 'צפייה בשיבוץ' : 'עריכת שיבוץ'}
+                onEdit={() => {
+                  void boardKioskRef.current?.exit().then(() => editDisplayedShift())
+                }}
               />
             ) : undefined}
           >
