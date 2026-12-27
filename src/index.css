@@ -144,10 +144,10 @@ body {
 }
 
 html.dark {
-  --color-bg: #080d1a;
-  --color-card: #151d3c;
-  --color-surface: #1c274a;
-  --color-line: #3a4874;
+  --color-bg: #04060f;
+  --color-card: #1b2650;
+  --color-surface: #26336a;
+  --color-line: #54679f;
   --color-ink: #f1f5f9;
   --color-ink-soft: #a8b5ca;
   --color-text: #d8e0ee;
@@ -388,6 +388,18 @@ textarea {
   background-image: linear-gradient(to left, var(--hero-from), var(--hero-via), var(--hero-to));
   color: #fff;
   box-shadow: 0 20px 40px var(--hero-shadow);
+}
+
+/* Dark theme: cards and heroes need a clear edge against the near-black bg. */
+html.dark .hero-gradient {
+  border: 1px solid rgb(134 161 255 / 0.45);
+  box-shadow: 0 18px 44px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(0 0 0 / 0.4);
+}
+
+html.dark .ui-panel,
+html.dark .ui-panel-solid,
+html.dark .ui-card {
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
 }
 
 /* Headings inside a hero stay white in every theme (base h1-h4 use --color-ink). */
