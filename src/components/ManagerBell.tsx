@@ -56,7 +56,7 @@ function openShiftCandidates(
 
 type PanelPos = { top: number; left: number; width: number }
 
-export function ManagerBell() {
+export function ManagerBell({ onDark = false }: { onDark?: boolean } = {}) {
   const { draft, data, user, setView, loadShiftFromHistory } = useApp()
   const [open, setOpen] = useState(false)
   const [notices, setNotices] = useState<ManagerNotice[]>(() => listManagerNotices())
@@ -306,7 +306,7 @@ export function ManagerBell() {
       <button
         ref={btnRef}
         type="button"
-        className="relative inline-flex size-10 items-center justify-center rounded-xl text-ink-soft transition hover:bg-surface hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        className={`relative inline-flex size-10 shrink-0 items-center justify-center rounded-full transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${onDark ? 'border border-white/25 bg-white/10 text-white hover:bg-white/20' : 'rounded-xl text-ink-soft hover:bg-surface hover:text-ink'}`}
         aria-label={unread ? `התראות מנהל, ${unread} שלא נקראו` : 'התראות מנהל'}
         aria-expanded={open}
         onClick={() => {
@@ -316,7 +316,7 @@ export function ManagerBell() {
       >
         <Bell className="size-4.5 size-5" aria-hidden />
         {unread > 0 ? (
-          <span className="absolute end-1.5 top-1.5 size-2 rounded-full bg-warn ring-2 ring-card" />
+          <span className={`absolute -end-0.5 -top-0.5 inline-flex min-w-5 items-center justify-center rounded-full bg-warn px-1 text-[10px] font-extrabold leading-5 text-white ring-2 ${onDark ? 'ring-[#0b2a6b]' : 'ring-card'}`}>{unread > 9 ? '9+' : unread}</span>
         ) : null}
       </button>
       {open && panelPos

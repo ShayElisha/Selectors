@@ -576,18 +576,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-dvh w-full min-w-0 flex-col overflow-x-clip">
-      <header className="sticky top-0 z-40 w-full border-b border-line/70 bg-bg/85 backdrop-blur-md no-print">
-        <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <div className="min-w-0 max-w-full">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <BrandMark className="size-9" />
+      <header className="sticky top-0 z-40 w-full px-3 pt-3 no-print sm:px-6 sm:pt-4">
+        <div className="relative flex w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-3 overflow-hidden rounded-[26px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] px-4 py-3.5 text-white shadow-[0_14px_34px_rgba(11,42,107,0.30)] sm:px-5">
+          <div className="pointer-events-none absolute -left-12 -top-16 size-44 rounded-full bg-sky-400/20 blur-2xl" aria-hidden />
+          <div className="pointer-events-none absolute -bottom-20 right-1/4 size-40 rounded-full bg-teal-300/15 blur-2xl" aria-hidden />
+        <div className="contents">
+          <div className="contents">
+            <div className="relative order-1 flex min-w-0 flex-1 items-center gap-2.5">
+              <BrandMark className="size-10 shrink-0 sm:size-11" />
               <div className="min-w-0">
-                <span className="block font-display text-lg font-bold leading-tight tracking-tight text-ink">
+                <span className="block truncate font-display text-xl font-extrabold leading-tight tracking-tight text-white sm:text-2xl">
                   שיבוצון
                 </span>
-                <p className="mt-1 flex flex-wrap items-center gap-1.5 break-words text-[13px] text-ink-soft sm:text-sm">
-                  <span>
+                <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-white/85 sm:text-[13px]">
+                  <span className="min-w-0 truncate">
                     {isManagersModule
                       ? 'ניהול מנהלים והרשאות מודולים'
                       : module === 'rostering'
@@ -601,7 +603,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     <img
                       src={orgProfile.logo}
                       alt={orgProfile.name || 'לוגו הארגון'}
-                      className="size-7 rounded-md object-contain"
+                      className="size-6 shrink-0 rounded-md bg-white/90 object-contain p-0.5"
                     />
                   ) : null}
                 </p>
@@ -613,7 +615,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 user.modules.security ||
                 user.modules.rostering) && (
                 <div
-                  className="inline-flex h-8 items-center rounded-full border border-line/80 bg-surface/70 p-0.5 shadow-sm"
+                  className="relative order-3 flex w-full flex-wrap items-center gap-1.5"
                   role="group"
                   aria-label={
                     user.isOrgManager
@@ -643,10 +645,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
                               setView('home')
                             }
                           }}
-                          className={`h-7 rounded-full px-2.5 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:px-3 sm:text-xs ${
+                          className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                             active
-                              ? 'bg-brand text-white shadow-sm'
-                              : 'text-ink-soft hover:bg-card/80 hover:text-ink'
+                              ? 'bg-white text-[#0b2a6b] shadow-sm'
+                              : 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
                           }`}
                         >
                           {label}
@@ -658,10 +660,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       type="button"
                       aria-pressed={view === 'managers'}
                       onClick={() => setView('managers')}
-                      className={`h-7 rounded-full px-2.5 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:px-3 sm:text-xs ${
+                      className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                         view === 'managers'
-                          ? 'bg-brand text-white shadow-sm'
-                          : 'text-ink-soft hover:bg-card/80 hover:text-ink'
+                          ? 'bg-white text-[#0b2a6b] shadow-sm'
+                          : 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
                       }`}
                     >
                       מנהלים
@@ -673,20 +675,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
 
         <div
-          className="ms-auto inline-flex min-h-9 max-w-full flex-wrap items-center justify-end gap-1.5 rounded-full border border-line/80 bg-card/80 p-0.5 pe-0.5 ps-1 shadow-sm backdrop-blur-md sm:gap-2 sm:pe-1 sm:ps-1.5"
+          className="relative order-2 ms-auto inline-flex shrink-0 items-center justify-end gap-1.5 sm:gap-2"
           aria-label="סטטוס וחשבון"
         >
           <div
-            className="hidden h-7 items-center gap-1.5 rounded-full bg-surface/75 px-2.5 text-[11px] text-ink-soft lg:inline-flex"
+            className="hidden h-8 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 text-[11px] text-white/85 lg:inline-flex"
             title={loading ? 'טוען נתונים…' : refreshing ? 'מרענן נתונים ברקע…' : statusText}
           >
             <Circle
               className={`size-2 fill-current ${
                 loading || refreshing
-                  ? 'animate-pulse text-brand'
+                  ? 'animate-pulse text-sky-300'
                   : online
-                    ? 'text-ok'
-                    : 'animate-pulse text-warn'
+                    ? 'text-emerald-300'
+                    : 'animate-pulse text-amber-300'
               }`}
               aria-hidden
             />
@@ -695,8 +697,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </span>
           </div>
 
-          <ManagerBell />
-          <ThemeToggle className="shrink-0" />
+          <ManagerBell onDark />
+          <ThemeToggle className="shrink-0" onDark />
 
           {user && (
             <div className="relative" ref={profileRef}>
@@ -707,18 +709,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 aria-expanded={profileOpen}
                 aria-haspopup="menu"
                 aria-label="תפריט משתמש"
-                className="group inline-flex h-8 items-center gap-1.5 rounded-full border border-transparent bg-transparent py-0 pe-2 ps-0.5 transition hover:border-line/80 hover:bg-surface/80"
+                className="group inline-flex h-10 items-center gap-1.5 rounded-full border border-white/25 bg-white/10 py-0 pe-2.5 ps-1 text-white transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 <UserAvatar
                   name={user.fullName}
                   avatarUrl={user.avatarUrl}
                   size="sm"
                 />
-                <span className="max-w-[7.5rem] truncate text-xs font-semibold text-ink sm:max-w-[9rem]">
+                <span className="max-w-[4.25rem] truncate text-[13px] font-bold text-white min-[420px]:max-w-[7rem] sm:max-w-[9rem]">
                   {user.fullName}
                 </span>
                 <ChevronDown
-                  className={`size-3.5 text-ink-soft transition group-hover:text-ink ${
+                  className={`size-3.5 shrink-0 text-white/80 transition group-hover:text-white ${
                     profileOpen ? 'rotate-180' : ''
                   }`}
                   aria-hidden
@@ -882,7 +884,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <div className="flex w-full min-w-0 flex-1 flex-col px-4 pb-28 pt-5 sm:px-6 lg:pb-10">
+      <div className="flex w-full min-w-0 flex-1 flex-col px-3 pb-28 pt-4 sm:px-6 lg:pb-10">
       <nav
         className="relative z-30 mb-6 hidden rounded-xl border border-line/80 bg-card/85 p-1 shadow-[var(--shadow-sm)] backdrop-blur-md lg:block no-print"
         aria-label="ניווט ראשי"

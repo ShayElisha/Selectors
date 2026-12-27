@@ -9,7 +9,7 @@ const OPTIONS: { id: ThemeMode; label: string; hint: string; icon: typeof Sun }[
   { id: 'warm', label: 'חם', hint: 'חום ובז׳', icon: Coffee },
 ]
 
-export function ThemeToggle({ className = '' }: { className?: string }) {
+export function ThemeToggle({ className = '', onDark = false }: { className?: string; onDark?: boolean }) {
   const { theme, setTheme } = useTheme()
   const [open, setOpen] = useState(false)
   const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(
@@ -79,7 +79,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
         aria-expanded={open}
         aria-label={`ערכת צבעים: ${current.label}. ${current.hint}`}
         title={`${current.label} · ${current.hint}`}
-        className="inline-flex size-9 items-center justify-center rounded-full border border-line/80 bg-card/90 text-ink shadow-sm transition hover:border-brand/30 hover:bg-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        className={`inline-flex size-10 items-center justify-center rounded-full border shadow-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${onDark ? 'border-white/25 bg-white/10 text-white hover:bg-white/20' : 'border-line/80 bg-card/90 text-ink hover:border-brand/30 hover:bg-card'}`}
       >
         <CurrentIcon className="size-4" aria-hidden />
       </button>
