@@ -1809,7 +1809,7 @@ html.kiosk-immersive body {
   inset: 0;
   z-index: 4100;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   padding: calc(env(safe-area-inset-top, 0px) + clamp(4.5rem, 10dvh, 6.5rem))
     max(0.75rem, env(safe-area-inset-right, 0px))
