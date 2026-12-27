@@ -2047,12 +2047,12 @@ describe('afternoon handoff — swap seat stays with the morning occupant', () =
     const note = result.explanations.find(
       (item) => item.workerId === 'yossi' && item.laneId === 'hard',
     )
-    expect(note?.reasons.some((reason) => reason.includes('נבדק מי ישב אחרון'))).toBe(
+    expect(note?.reasons.some((reason) => reason.includes('האחרון מבין הנוכחים שישב'))).toBe(
       true,
     )
     expect(note?.reasons.some((reason) => reason.includes('דנה'))).toBe(true)
     expect(
-      note?.reasons.some((reason) => reason.includes('אינו האדם האחרון')),
+      note?.reasons.some((reason) => reason.includes('אינו האחרון מבין הנוכחים')),
     ).toBe(true)
     expect(note?.reasons.some((reason) => reason.includes('מספרים מול'))).toBe(true)
     expect(note?.reasons.some((reason) => reason.includes('לילה'))).toBe(true)
@@ -2284,7 +2284,7 @@ describe('afternoon handoff — swap seat stays with the morning occupant', () =
     ])
     expect(result.warnings.some((warning) => warning.includes('נדרשו'))).toBe(true)
     const note = result.explanations.find((item) => item.workerId === 'dana')
-    expect(note?.reasons.some((reason) => reason.includes('האדם האחרון בנתיב'))).toBe(
+    expect(note?.reasons.some((reason) => reason.includes('האחרון מבין הנוכחים שישב בנתיב'))).toBe(
       true,
     )
   })

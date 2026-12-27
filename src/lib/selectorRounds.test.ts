@@ -263,7 +263,7 @@ describe('assignSelectorRounds', () => {
     expect(
       explanations.some((item) =>
         item.reasons.some(
-          (reason) => reason.includes('אביב') && reason.includes('האחרון בנתיב'),
+          (reason) => reason.includes('אביב') && reason.includes('האחרון מבין הנוכחים בנתיב'),
         ),
       ),
     ).toBe(true)

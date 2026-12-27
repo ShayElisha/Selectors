@@ -3473,6 +3473,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               d.date,
               d.shiftType,
               [{ laneId, workerId: workerId || prevId }],
+              d.presentWorkerIds,
             )}`,
           )
         }
@@ -3600,6 +3601,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               d.date,
               d.shiftType,
               [{ laneId, workerId: workerId || prevId }],
+              d.presentWorkerIds,
             )}`,
           )
         }
@@ -3703,6 +3705,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               { laneId: a.laneId, workerId: idB },
               { laneId: b.laneId, workerId: idA },
             ],
+            d.presentWorkerIds,
           )}`,
         )
 
@@ -3882,6 +3885,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             d.date,
             d.shiftType,
             [{ laneId: laneId || '', workerId: replacementId }],
+            d.presentWorkerIds,
           )}`,
         )
         return withGateManagerSync(

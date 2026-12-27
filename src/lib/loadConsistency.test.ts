@@ -143,6 +143,65 @@ describe('last occupant ordering', () => {
     expect(seating.has('gate')).toBe(false)
     expect(seating.get('hard')?.workerIds).toEqual(['a'])
   })
+
+  it('last among present: absent actual last is skipped, earlier present counts', () => {
+    const history = [
+      shift('earlier', '2026-03-12', 'morning', [
+        { laneId: 'hard', workerIds: ['present-earlier'] },
+      ]),
+      shift('actual-last', '2026-03-14', 'morning', [
+        { laneId: 'hard', workerIds: ['absent-last'] },
+      ]),
+    ]
+    const seating = buildLaneLastSeatings(
+      history,
+      '2026-03-15',
+      'morning',
+      28,
+      lanes,
+      ['present-earlier', 'someone-else'],
+    )
+    expect(seating.get('hard')?.workerIds).toEqual(['present-earlier'])
+    expect(seating.get('hard')?.date).toBe('2026-03-12')
+  })
+
+  it('last among present: no present worker sat the lane, no last occupant', () => {
+    const history = [
+      shift('actual-last', '2026-03-14', 'morning', [
+        { laneId: 'hard', workerIds: ['absent-last'] },
+      ]),
+    ]
+    const seating = buildLaneLastSeatings(
+      history,
+      '2026-03-15',
+      'morning',
+      28,
+      lanes,
+      ['present-a', 'present-b'],
+    )
+    expect(seating.has('hard')).toBe(false)
+  })
+
+  it('last among present: present actual last stays the last occupant', () => {
+    const history = [
+      shift('earlier', '2026-03-12', 'morning', [
+        { laneId: 'hard', workerIds: ['earlier'] },
+      ]),
+      shift('actual-last', '2026-03-14', 'morning', [
+        { laneId: 'hard', workerIds: ['present-last'] },
+      ]),
+    ]
+    const seating = buildLaneLastSeatings(
+      history,
+      '2026-03-15',
+      'morning',
+      28,
+      lanes,
+      ['earlier', 'present-last'],
+    )
+    expect(seating.get('hard')?.workerIds).toEqual(['present-last'])
+    expect(seating.get('hard')?.date).toBe('2026-03-14')
+  })
 })
 
 describe('load consistency fixes', () => {

@@ -472,6 +472,12 @@ function sameSeatingMoment(a: SeatingRecency, b: SeatingRecency): boolean {
 /**
  * Who sat each lane last, from saved boards and from selector rounds.
  * Same-day shifts that already happened are included as daysSince = 0.5.
+ *
+ * When `presentWorkerIds` is given, "last" is determined only among the
+ * workers present in the current shift: if the actual last occupant is
+ * absent today, we walk further back to the most recent occupant who is
+ * present. If no present worker sat the lane in the window, the lane has
+ * no last occupant at all.
  */
 export function buildLaneLastSeatings(
   history: ShiftSchedule[],
@@ -479,7 +485,9 @@ export function buildLaneLastSeatings(
   currentShiftType: ShiftType,
   lookbackDays: number = LAST_OCCUPANT_WINDOW_DAYS,
   lanes?: Lane[],
+  presentWorkerIds?: Iterable<string>,
 ): Map<string, LaneLastSeating> {
+  const present = presentWorkerIds ? new Set(presentWorkerIds) : null
   const gateLaneIds = new Set(
     (lanes ?? []).filter(isGateManagerLane).map((lane) => lane.id),
   )
@@ -497,6 +505,7 @@ export function buildLaneLastSeatings(
     if (!Number.isFinite(daysSince) || daysSince > windowDays) return
     for (const placement of shiftPlacements(shift)) {
       if (!placement.workerId || !placement.laneId) continue
+      if (present && !present.has(placement.workerId)) continue
       if (gateLaneIds.has(placement.laneId)) continue
       const key: SeatingRecency = {
         date: shift.date,
@@ -2741,7 +2750,7 @@ function lastOccupantReasons(
 ): string[] {
   if (!seating) {
     return [
-      `נבדק מי ישב אחרון ב«${lane.name}»: אין שיבוץ קודם ב־${LAST_OCCUPANT_WINDOW_DAYS} הימים האחרונים, כולל בוקר, צהריים, לילה וסבבים.`,
+      `נבדק מי ישב אחרון מבין הנוכחים ב«${lane.name}»: אף אחד מהנוכחים לא ישב בנתיב ב־${LAST_OCCUPANT_WINDOW_DAYS} הימים האחרונים, כולל בוקר, צהריים, לילה וסבבים.`,
     ]
   }
   const names = seating.workerIds.map((id) => personName(id, roster))
@@ -2750,16 +2759,16 @@ function lastOccupantReasons(
       ? names[0]!
       : `${names.slice(0, -1).join(', ')} ו${names[names.length - 1]}`
   const round = seating.roundLabel ? `, בסבב ${seating.roundLabel}` : ''
-  const fact = `נבדק מי ישב אחרון ב«${lane.name}»: ${who}, במשמרת ${SHIFT_TYPE_LABELS[seating.shiftType]} בתאריך ${formatShiftDate(seating.date)}${round} (${daysAgoPhrase(seating.daysSince)}).`
+  const fact = `האחרון מבין הנוכחים שישב ב«${lane.name}»: ${who}, במשמרת ${SHIFT_TYPE_LABELS[seating.shiftType]} בתאריך ${formatShiftDate(seating.date)}${round} (${daysAgoPhrase(seating.daysSince)}).`
   if (seating.workerIds.includes(worker.id)) {
     return [
       fact,
-      `${worker.fullName} הוא האדם האחרון בנתיב הזה. ההתאמה נכשלה, והוא שובץ רק כי לא נשאר מועמד מוסמך אחר שממלא את התקן בלי לשבור כלל קשיח.`,
+      `${worker.fullName} הוא האחרון מבין הנוכחים שישב בנתיב הזה. ההתאמה נכשלה, והוא שובץ רק כי לא נשאר מועמד מוסמך אחר שממלא את התקן בלי לשבור כלל קשיח.`,
     ]
   }
   return [
     fact,
-    `ההתאמה עברה: ${worker.fullName} אינו האדם האחרון בנתיב, ולכן הועדף על פני מי שחזר לאותו מקום.`,
+    `ההתאמה עברה: ${worker.fullName} אינו האחרון מבין הנוכחים שישב בנתיב, ולכן הועדף על פני מי שחזר לאותו מקום.`,
   ]
 }
 
@@ -2997,7 +3006,7 @@ function buildPlacementReasons(
       !isLastLaneOccupant(worker.id, lane.id, lastSeatings)
     ) {
       diffs.push(
-        `${rival.fullName} ישב/ה אחרון בנתיב הזה, ולכן לא חזר/ה כל עוד יש מועמד אחר`,
+        `${rival.fullName} ישב/ה אחרון מבין הנוכחים בנתיב הזה, ולכן לא חזר/ה כל עוד יש מועמד אחר`,
       )
     }
     const rs = rotationScoreFor(rp, lane.id)
@@ -3788,6 +3797,7 @@ export function explainSavedBoard(input: {
     shiftType,
     lookbackDays,
     allLanes,
+    presentWorkers.map((worker) => worker.id),
   )
 
   return buildFinalBoardExplanations(
@@ -3903,6 +3913,7 @@ function runAssignmentAlgorithmInternal(
     currentShiftType,
     lookbackDays,
     allLanes,
+    presentWorkers.map((worker) => worker.id),
   )
 
   const recoveringIds = new Set<string>()
@@ -4276,7 +4287,14 @@ function comparisonEvalContext(
     currentShiftType: shiftType,
     objective,
     weights: weightsForObjective(objective),
-    lastSeatings: buildLaneLastSeatings(history, date, shiftType, lookbackDays, allLanes),
+    lastSeatings: buildLaneLastSeatings(
+      history,
+      date,
+      shiftType,
+      lookbackDays,
+      allLanes,
+      presentWorkers.map((worker) => worker.id),
+    ),
   }
 }
 

@@ -596,6 +596,8 @@ export function assignSelectorRounds(
         args.date,
         args.shiftType,
         LAST_OCCUPANT_WINDOW_DAYS,
+        args.lanes,
+        [...workers, ...partners].map((worker) => worker.id),
       )
     : new Map<string, LaneLastSeating>()
 
@@ -713,12 +715,12 @@ export function assignSelectorRounds(
           laneId: lane.id,
           workerId: pick.id,
           reasons: [
-            `סבב ${w.label}: נבדק מי ישב אחרון ב«${lane.name}», וגם שהאדם לא חוזר על הנתיב של הסבב הקודם.`,
+            `סבב ${w.label}: נבדק מי ישב אחרון מבין הנוכחים ב«${lane.name}», וגם שהאדם לא חוזר על הנתיב של הסבב הקודם.`,
             seating
               ? matched
-                ? `האחרון בנתיב היה ${lastNames}. ${pick.fullName} הוא אותו אדם, ושובץ כי לא נשאר מועמד אחר בלי רצף באותו נתיב.`
-                : `האחרון בנתיב היה ${lastNames}. ${pick.fullName} אינו אותו אדם, ולכן הועדף.`
-              : `אין שיבוץ קודם שמור ל«${lane.name}» ב־${LAST_OCCUPANT_WINDOW_DAYS} הימים האחרונים.`,
+                ? `האחרון מבין הנוכחים בנתיב היה ${lastNames}. ${pick.fullName} הוא אותו אדם, ושובץ כי לא נשאר מועמד אחר בלי רצף באותו נתיב.`
+                : `האחרון מבין הנוכחים בנתיב היה ${lastNames}. ${pick.fullName} אינו אותו אדם, ולכן הועדף.`
+              : `אף אחד מהנוכחים לא ישב ב«${lane.name}» ב־${LAST_OCCUPANT_WINDOW_DAYS} הימים האחרונים.`,
             `בסבבים של המשמרת הזו ישב/ה בנתיב ${visitCount(visits, pick.id, lane.id)} פעמים עד הסבב הזה, כולל אותו.`,
           ],
         })
@@ -903,6 +905,8 @@ function countLastHits(
     args.date,
     args.shiftType,
     LAST_OCCUPANT_WINDOW_DAYS,
+    args.lanes,
+    [...args.workers, ...(args.nightPartners ?? [])].map((worker) => worker.id),
   )
   let hits = 0
   for (const round of rounds) {

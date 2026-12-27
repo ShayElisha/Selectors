@@ -240,6 +240,9 @@ function planLaneRemoval(
     args.history,
     args.draft.date,
     args.draft.shiftType,
+    undefined,
+    args.lanes,
+    presentWorkerIds,
   )
   // Afternoon handoff lanes (e.g. מכס) must keep their morning→afternoon
   // rules during a real-time refill: prefer a certified afternoon arrival,

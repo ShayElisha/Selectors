@@ -212,8 +212,16 @@ export function fixTagForSeats(
   date: string,
   shiftType: ShiftType,
   seats: { laneId: string; workerId: string }[],
+  presentWorkerIds?: Iterable<string>,
 ): string {
-  const last = buildLaneLastSeatings(history, date, shiftType)
+  const last = buildLaneLastSeatings(
+    history,
+    date,
+    shiftType,
+    undefined,
+    lanes,
+    presentWorkerIds ?? seats.map((seat) => seat.workerId).filter(Boolean),
+  )
   const kinds = seats.map((seat) => {
     const lane = lanes.find((item) => item.id === seat.laneId)
     return assignmentFixKind({
