@@ -1146,8 +1146,8 @@ export function HistoryPage() {
   const dangerRef = useRef<HTMLDivElement>(null)
 
   const { fromDate, toDate } = useMemo(() => {
-    if (range === '14') return { fromDate: daysAgoISO(14), toDate: todayISO() }
-    if (range === '30') return { fromDate: daysAgoISO(30), toDate: todayISO() }
+    if (range === '14') return { fromDate: daysAgoISO(13), toDate: todayISO() }
+    if (range === '30') return { fromDate: daysAgoISO(29), toDate: todayISO() }
     if (range === 'custom') {
       const from = customFrom || undefined
       const to = customTo || undefined

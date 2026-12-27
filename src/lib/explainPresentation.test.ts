@@ -43,7 +43,7 @@ describe('explainStatTiles', () => {
     ).toEqual([
       { value: '17 ימים', label: 'מאז ביקור אחרון בנתיב' },
       { value: '96', label: 'ציון רוטציה' },
-      { value: '2', label: 'עומס ב־14 ימים' },
+      { value: '2', label: 'עומס המשמרת · 14 ימים לפני היום' },
     ])
     expect(explainStatTiles(undefined)).toEqual([])
     expect(

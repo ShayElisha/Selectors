@@ -18,6 +18,7 @@ import type { RangePresetId } from '../components/RangeBar'
 import { LoadExplainer } from '../components/LoadExplainer'
 import { SHIFT_TYPE_LABELS } from '../constants'
 import { useApp } from '../context/AppContext'
+import { isGateManagerLane } from '../lib/gateManager'
 import { formatShiftDate } from '../lib/hebrew'
 import { downloadTrackingExcel } from '../lib/trackingExport'
 import {
@@ -58,7 +59,7 @@ const SORT_OPTIONS: { id: TrackingSortKey; label: string }[] = [
   { id: 'name', label: 'שם' },
   { id: 'total', label: 'סה״כ ימים' },
   { id: 'hard', label: 'קשה' },
-  { id: 'load', label: 'עומס' },
+  { id: 'load', label: 'עומס כולל' },
 ]
 
 const INTENSITY_BAR: Record<Intensity, string> = {
@@ -238,8 +239,8 @@ export function TrackingPage() {
   )
 
   const { fromDate, toDate } = useMemo(() => {
-    if (range === '14') return { fromDate: daysAgoISO(14), toDate: todayISO() }
-    if (range === '30') return { fromDate: daysAgoISO(30), toDate: todayISO() }
+    if (range === '14') return { fromDate: daysAgoISO(13), toDate: todayISO() }
+    if (range === '30') return { fromDate: daysAgoISO(29), toDate: todayISO() }
     if (range === 'custom') {
       const from = customFrom || undefined
       const to = customTo || undefined
@@ -354,10 +355,18 @@ export function TrackingPage() {
         rows: rows.filter((r) => r.lane.intensity === intensity),
       }))
       .filter((g) => g.rows.length > 0)
-    const split = workerShiftSplit(data.history, w.id, { fromDate, toDate })
+    const gateLaneIds = new Set(
+      lanes.filter(isGateManagerLane).map((lane) => lane.id),
+    )
+    const split = workerShiftSplit(data.history, w.id, {
+      fromDate,
+      toDate,
+      gateLaneIds,
+    })
     const trend = workerMonthlyTrend(data.history, w.id, laneIntensity, {
       months: 6,
       endDate: toDate,
+      gateLaneIds,
     })
     const trendMax = Math.max(...trend.map((t) => t.total), 0)
 
@@ -509,7 +518,7 @@ export function TrackingPage() {
             ))}
           </div>
           <p className="mt-2 text-[12px] text-ink-soft">
-            עומס מאזן 14 יום: בוקר{' '}
+            עומס כולל הוא סכום שלושת המאזנים, כל אחד 14 ימים עד סוף הטווח: בוקר{' '}
             <Ltr className="font-semibold text-ink">
               {formatLoadOneDecimal(s.morningLoad)}
             </Ltr>{' '}
@@ -591,7 +600,7 @@ export function TrackingPage() {
               unit="ימים"
             />
             <CompareTag
-              label="עומס"
+              label="עומס כולל"
               value={s.effectiveLoad}
               average={averages.load}
               unit="נק׳"

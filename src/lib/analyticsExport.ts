@@ -77,7 +77,7 @@ export function buildAnalyticsCsv(
 
   const workerHeader = [
     'בודק',
-    'עומס אפקטיבי',
+    'עומס כולל (בוקר+צהריים+לילה)',
     'סה״כ שיבוצים',
     'משמרות',
     'קשה',

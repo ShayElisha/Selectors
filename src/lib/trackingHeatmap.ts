@@ -1,4 +1,9 @@
-import { daysBetweenLocal } from '../algorithm'
+import {
+  countablePlacements,
+  daysBetweenLocal,
+  dedupeShiftsByDateAndType,
+  todayLocalISO,
+} from '../algorithm'
 import { shiftPlacements } from './shiftPlacements'
 import type { Intensity, ShiftSchedule, ShiftType, Worker } from '../types'
 import type { WorkerLaneStats } from '../algorithm'
@@ -191,9 +196,7 @@ export function listWorkerLaneVisits(
     })()
 
   const visits: LaneVisit[] = []
-  for (const shift of history) {
-    if (options?.fromDate && shift.date < options.fromDate) continue
-    if (options?.toDate && shift.date > options.toDate) continue
+  for (const shift of shiftsInRange(history, options)) {
     const rounds: string[] = []
     const indexes: number[] = []
     let share = 0
@@ -232,9 +235,7 @@ export function workerLaneReturnKeys(
   options?: { fromDate?: string; toDate?: string },
 ): Set<string> {
   const keys = new Set<string>()
-  for (const shift of history) {
-    if (options?.fromDate && shift.date < options.fromDate) continue
-    if (options?.toDate && shift.date > options.toDate) continue
+  for (const shift of shiftsInRange(history, options)) {
     const indexes = new Map<string, number[]>()
     for (const placement of shiftPlacements(shift)) {
       if (placement.roundIndex == null) continue
@@ -252,8 +253,24 @@ export function workerLaneReturnKeys(
 
 function shiftTypeOrder(t: ShiftType): number {
   if (t === 'night') return 3
-  if (t === 'afternoon') return 2
-  return 1
+  if (t === 'afternoonB') return 2
+  if (t === 'afternoon' || t === 'afternoonA') return 1
+  return 0
+}
+
+/** Deduplicated shifts in range; future excluded without explicit end. */
+function shiftsInRange(
+  history: ShiftSchedule[],
+  options?: { fromDate?: string; toDate?: string },
+): ShiftSchedule[] {
+  const toCap = options?.toDate ?? todayLocalISO()
+  return dedupeShiftsByDateAndType(
+    history.filter((shift) => {
+      if (options?.fromDate && shift.date < options.fromDate) return false
+      if (shift.date > toCap) return false
+      return true
+    }),
+  )
 }
 
 /** Hebrew relative day label for a visit. */
@@ -309,7 +326,7 @@ export function workerMonthlyTrend(
   history: ShiftSchedule[],
   workerId: string,
   laneIntensity: Map<string, Intensity>,
-  options?: { months?: number; endDate?: string },
+  options?: { months?: number; endDate?: string; gateLaneIds?: Set<string> },
 ): WorkerMonthLoad[] {
   const months = options?.months ?? 6
   const end = options?.endDate
@@ -324,10 +341,21 @@ export function workerMonthlyTrend(
     buckets.push(bucket)
     byMonth.set(key, bucket)
   }
-  for (const shift of history) {
+  const laneMap = new Map(
+    [...laneIntensity].map(([id, intensity]) => [
+      id,
+      {
+        name: options?.gateLaneIds?.has(id) ? 'מנהל שער' : id,
+        intensity,
+      },
+    ]),
+  )
+  for (const shift of shiftsInRange(history, {
+    toDate: options?.endDate,
+  })) {
     const bucket = byMonth.get(shift.date.slice(0, 7))
     if (!bucket) continue
-    for (const placement of shiftPlacements(shift)) {
+    for (const placement of countablePlacements(shift, laneMap)) {
       if (placement.workerId !== workerId) continue
       bucket.total += placement.weight
       if (laneIntensity.get(placement.laneId) === 'hard') {
@@ -346,12 +374,10 @@ export function workerMonthlyTrend(
 export function workerShiftSplit(
   history: ShiftSchedule[],
   workerId: string,
-  options?: { fromDate?: string; toDate?: string },
+  options?: { fromDate?: string; toDate?: string; gateLaneIds?: Set<string> },
 ): { morning: number; afternoon: number; night: number } {
   const split = { morning: 0, afternoon: 0, night: 0 }
-  for (const shift of history) {
-    if (options?.fromDate && shift.date < options.fromDate) continue
-    if (options?.toDate && shift.date > options.toDate) continue
+  for (const shift of shiftsInRange(history, options)) {
     const family =
       shift.shiftType === 'morning'
         ? 'morning'
@@ -359,6 +385,7 @@ export function workerShiftSplit(
           ? 'night'
           : 'afternoon'
     for (const placement of shiftPlacements(shift)) {
+      if (options?.gateLaneIds?.has(placement.laneId)) continue
       if (placement.workerId === workerId) split[family] += placement.weight
     }
   }

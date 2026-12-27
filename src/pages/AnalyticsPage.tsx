@@ -440,9 +440,9 @@ export function AnalyticsPage() {
   )
 
   const { fromDate, toDate } = useMemo(() => {
-    if (range === '7') return { fromDate: daysAgoISO(7), toDate: todayISO() }
-    if (range === '14') return { fromDate: daysAgoISO(14), toDate: todayISO() }
-    if (range === '30') return { fromDate: daysAgoISO(30), toDate: todayISO() }
+    if (range === '7') return { fromDate: daysAgoISO(6), toDate: todayISO() }
+    if (range === '14') return { fromDate: daysAgoISO(13), toDate: todayISO() }
+    if (range === '30') return { fromDate: daysAgoISO(29), toDate: todayISO() }
     if (range === 'custom') {
       const from = customFrom || undefined
       const to = customTo || undefined
@@ -702,7 +702,7 @@ export function AnalyticsPage() {
 
             <div className="rounded-[22px] bg-card px-4 py-3.5 shadow-[0_8px_24px_rgb(15_42_107/0.08)] ring-1 ring-line/60">
               <div className="mb-1 flex items-center gap-1 text-ink-soft">
-                <span className="text-[13px] font-medium">עומס ממוצע לבודק</span>
+                <span className="text-[13px] font-medium">עומס כולל ממוצע לבודק</span>
                 <InfoTip label="הסבר עומס ממוצע">
                   הממוצע של מי שעבד לפחות פעם אחת בטווח, לפי 14 הימים האחרונים שבו.
                   פירוט הנקודות נמצא ב«איך מחושב העומס».
@@ -711,7 +711,7 @@ export function AnalyticsPage() {
               <p className="font-display text-xl font-bold tabular-nums text-brand-deep sm:text-2xl">
                 <Ltr>{formatLoadOneDecimal(analytics.avgLoad)}</Ltr>
               </p>
-              <p className="mt-1 text-[13px] text-ink-soft">נקודות עומס, מי שעבד בטווח</p>
+              <p className="mt-1 text-[13px] text-ink-soft">סכום מאזני בוקר+צהריים+לילה, כל אחד 14 ימים עד סוף הטווח. מי שעבד בטווח</p>
             </div>
 
             <div className="rounded-[22px] bg-card px-4 py-3.5 shadow-[0_8px_24px_rgb(15_42_107/0.08)] ring-1 ring-line/60">
@@ -812,7 +812,7 @@ export function AnalyticsPage() {
                   עומס גבוה יחסית לצוות. אלה הראשונים להקל עליהם בנתיבים קשים.
                   <InfoTip label="מקרא הקלה">
                     לראש הרשימה עולה מי שהעומס האחרון שלו גבוה, ישב בהרבה נתיבים
-                    קשים, ומעט בנתיבים קלים ביום. המספר בעמודה הוא העומס עצמו.
+                    קשים, ומעט בנתיבים קלים ביום. המספר בעמודה הוא העומס הכולל, סכום שלושת מאזני 14 הימים.
                   </InfoTip>
                 </span>
               }
@@ -867,7 +867,7 @@ export function AnalyticsPage() {
           </div>
 
           <SectionCard
-            title="התפלגות עומס"
+            title="התפלגות עומס כולל"
             subtitle="כל נקודה היא בודק. הקו הכחול הוא ממוצע הצוות."
             className="!rounded-[22px] shadow-[0_8px_24px_rgb(15_42_107/0.08)]"
           >
@@ -916,7 +916,7 @@ export function AnalyticsPage() {
                       {(
                         [
                           { key: 'name' as const, label: 'בודק' },
-                          { key: 'load' as const, label: 'עומס' },
+                          { key: 'load' as const, label: 'עומס כולל' },
                           { key: 'hard' as const, label: 'קשה' },
                           { key: 'dayEasy' as const, label: 'קל יום' },
                         ] as const

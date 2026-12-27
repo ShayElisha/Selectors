@@ -1,9 +1,11 @@
 import {
   LOAD_BALANCE_FLOOR,
+  countablePlacements,
   computeWorkerLaneStats,
+  dedupeShiftsByDateAndType,
+  todayLocalISO,
   workerCompletedShift,
 } from '../algorithm'
-import { shiftPlacements } from './shiftPlacements'
 import type { Lane, ShiftSchedule, ShiftType, Worker } from '../types'
 
 export interface WorkerAnalyticsRow {
@@ -154,11 +156,15 @@ function filterHistory(
   fromDate?: string,
   toDate?: string,
 ): ShiftSchedule[] {
-  return history.filter((h) => {
-    if (fromDate && h.date < fromDate) return false
-    if (toDate && h.date > toDate) return false
-    return true
-  })
+  // Without an explicit end date, future shifts are not statistics yet.
+  const toCap = toDate ?? todayLocalISO()
+  return dedupeShiftsByDateAndType(
+    history.filter((h) => {
+      if (fromDate && h.date < fromDate) return false
+      if (h.date > toCap) return false
+      return true
+    }),
+  )
 }
 
 /** Chronological: date asc, then morning → afternoon → night */
@@ -198,6 +204,12 @@ function collectHardAfterNight(
   laneIntensity: Map<string, Lane['intensity']>,
   laneNames: Map<string, string>,
 ): { count: number; events: HardAfterNightEvent[] } {
+  const laneMap = new Map(
+    [...laneIntensity].map(([id, intensity]) => [
+      id,
+      { name: laneNames.get(id) ?? id, intensity },
+    ]),
+  )
   const nightDates: string[] = []
   /** date → first hard lane + shift type that day for this worker */
   const hardOnDate = new Map<
@@ -208,7 +220,7 @@ function collectHardAfterNight(
   for (const shift of historyAsc) {
     let placed = false
     let hardLaneId: string | null = null
-    for (const placement of shiftPlacements(shift)) {
+    for (const placement of countablePlacements(shift, laneMap)) {
       if (placement.workerId !== workerId) continue
       placed = true
       if (laneIntensity.get(placement.laneId) === 'hard' && !hardLaneId) {
@@ -287,7 +299,7 @@ export function computeTeamAnalytics(
     let shiftsCount = 0
 
     for (const shift of filtered) {
-      const placed = shiftPlacements(shift).some(
+      const placed = countablePlacements(shift, laneMap).some(
         (p) => p.workerId === s.workerId,
       )
       if (!placed) continue
@@ -359,8 +371,7 @@ export function computeTeamAnalytics(
   const laneWorkerCounts = new Map<string, Map<string, number>>()
   for (const shift of filtered) {
     const seen = new Set<string>()
-    for (const placement of shiftPlacements(shift)) {
-      if (!laneMap.has(placement.laneId)) continue
+    for (const placement of countablePlacements(shift, laneMap)) {
       const visit = `${placement.workerId}\0${placement.laneId}`
       if (seen.has(visit)) continue
       seen.add(visit)

@@ -1,4 +1,9 @@
-import { placementBalancePoints } from '../algorithm'
+import {
+  countablePlacements,
+  dedupeShiftsByDateAndType,
+  placementBalancePoints,
+  todayLocalISO,
+} from '../algorithm'
 import { shiftPlacements } from './shiftPlacements'
 import type { AuditLogEntry } from '../api'
 import type { Lane, ShiftSchedule } from '../types'
@@ -42,8 +47,20 @@ export interface OverrideReport {
 
 function inRange(date: string, from?: string, to?: string): boolean {
   if (from && date < from) return false
-  if (to && date > to) return false
+  // Without an explicit end date, future shifts are not statistics yet.
+  if (date > (to ?? todayLocalISO())) return false
   return true
+}
+
+/** Deduplicated shifts inside the range (one per date + shift type). */
+function shiftsInRange(
+  history: ShiftSchedule[],
+  from?: string,
+  to?: string,
+): ShiftSchedule[] {
+  return dedupeShiftsByDateAndType(
+    history.filter((shift) => inRange(shift.date, from, to)),
+  )
 }
 
 function weekdayOf(date: string): number {
@@ -57,13 +74,12 @@ export function hardLoadByWeekday(
   from?: string,
   to?: string,
 ): WeekdayHardLoad[] {
-  const intensity = new Map(lanes.map((lane) => [lane.id, lane.intensity]))
+  const laneMap = new Map(lanes.map((lane) => [lane.id, lane]))
   const hard = Array.from({ length: 7 }, () => 0)
-  for (const shift of history) {
-    if (!inRange(shift.date, from, to)) continue
+  for (const shift of shiftsInRange(history, from, to)) {
     const day = weekdayOf(shift.date)
-    for (const placement of shiftPlacements(shift)) {
-      if (intensity.get(placement.laneId) !== 'hard') continue
+    for (const placement of countablePlacements(shift, laneMap)) {
+      if (laneMap.get(placement.laneId)?.intensity !== 'hard') continue
       hard[day] = (hard[day] ?? 0) + placement.weight
     }
   }
@@ -90,19 +106,22 @@ export function laneUtilization(
   from?: string,
   to?: string,
 ): LaneUse[] {
+  const laneMap = new Map(lanes.map((lane) => [lane.id, lane]))
   const filled = new Map<string, number>()
   const shifts = new Map<string, number>()
-  for (const shift of history) {
-    if (!inRange(shift.date, from, to)) continue
+  for (const shift of shiftsInRange(history, from, to)) {
     const seen = new Set<string>()
-    for (const placement of shiftPlacements(shift)) {
+    for (const placement of countablePlacements(shift, laneMap)) {
       filled.set(
         placement.laneId,
         (filled.get(placement.laneId) ?? 0) + placement.weight,
       )
       seen.add(placement.laneId)
     }
-    for (const laneId of shift.activeLaneIds) seen.add(laneId)
+    for (const laneId of shift.activeLaneIds) {
+      const lane = laneMap.get(laneId)
+      if (lane && lane.name.trim() !== 'מנהל שער') seen.add(laneId)
+    }
     for (const laneId of seen) {
       shifts.set(laneId, (shifts.get(laneId) ?? 0) + 1)
     }
@@ -133,8 +152,9 @@ export function monthlyLoadTrend(
   lanes: Lane[],
 ): MonthLoad[] {
   const byId = new Map(lanes.map((lane) => [lane.id, lane]))
+  const relevant = shiftsInRange(history)
   const morningIds = new Map<string, Set<string>>()
-  for (const shift of history) {
+  for (const shift of relevant) {
     if (shift.shiftType !== 'morning') continue
     const set = morningIds.get(shift.date) ?? new Set<string>()
     for (const placement of shiftPlacements(shift)) set.add(placement.workerId)
@@ -143,12 +163,12 @@ export function monthlyLoadTrend(
     morningIds.set(shift.date, set)
   }
   const totals = new Map<string, number>()
-  for (const shift of history) {
+  for (const shift of relevant) {
     const month = shift.date.slice(0, 7)
     if (!/^\d{4}-\d{2}$/.test(month)) continue
     const continued = morningIds.get(shift.date)
     let delta = 0
-    for (const placement of shiftPlacements(shift)) {
+    for (const placement of countablePlacements(shift, byId)) {
       const lane = byId.get(placement.laneId)
       if (!lane) continue
       delta +=
@@ -268,5 +288,5 @@ export function completedShiftCount(
   from?: string,
   to?: string,
 ): number {
-  return history.filter((shift) => inRange(shift.date, from, to)).length
+  return shiftsInRange(history, from, to).length
 }

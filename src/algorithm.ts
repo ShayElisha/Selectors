@@ -13,8 +13,11 @@ import {
   MAIN_SHIFT_BOUNDS,
 } from './lib/shiftCatalog'
 import {
+  safePlacementWeight,
   shiftPlacements,
+  type ShiftPlacement,
 } from './lib/shiftPlacements'
+import { isGateManagerLane } from './lib/gateManager'
 import {
   assignmentsTrainingLegal,
   filterAutoAssignPool,
@@ -233,6 +236,50 @@ export function dedupeShiftsByDateAndType(
   return [...best.values()]
 }
 
+/** Local calendar today as YYYY-MM-DD. */
+export function todayLocalISO(now = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+/**
+ * Placements that count toward load and statistics for one shift.
+ * - The מנהל שער lane never counts (fixed role; the manager still blocks
+ *   the rest-day drop via gateManagerWorkerId / presence on the board).
+ * - A worker placed twice on the same board (or twice in one round) counts
+ *   once: the placement worth the most load points wins. Rounds and
+ *   mid-shift segments are separate cells and still sum to one shift.
+ * - Weights are sanitized, so load can never become NaN.
+ */
+export function countablePlacements(
+  shift: ShiftSchedule,
+  laneMap: Map<string, Pick<Lane, 'name' | 'intensity'>>,
+): ShiftPlacement[] {
+  const best = new Map<string, ShiftPlacement>()
+  const out: ShiftPlacement[] = []
+  for (const placement of shiftPlacements(shift)) {
+    const lane = laneMap.get(placement.laneId)
+    if (!lane || isGateManagerLane(lane)) continue
+    const clean = { ...placement, weight: safePlacementWeight(placement.weight) }
+    if (clean.segment) {
+      out.push(clean)
+      continue
+    }
+    const key = `${clean.workerId}\0${clean.roundIndex ?? 'board'}`
+    const prev = best.get(key)
+    if (!prev) {
+      best.set(key, clean)
+      continue
+    }
+    const prevLane = laneMap.get(prev.laneId)!
+    const prevPoints =
+      shiftBalanceDelta(prevLane.intensity, shift.shiftType) * prev.weight
+    const points =
+      shiftBalanceDelta(lane.intensity, shift.shiftType) * clean.weight
+    if (points > prevPoints) best.set(key, clean)
+  }
+  return [...out, ...best.values()]
+}
+
 /** Worker must hold every required certification for the lane */
 export function isQualified(worker: Worker, lane: Lane): boolean {
   const required = lane.requiredCertifications ?? []
@@ -431,7 +478,11 @@ export function buildLaneLastSeatings(
   currentDate: string,
   currentShiftType: ShiftType,
   lookbackDays: number = LAST_OCCUPANT_WINDOW_DAYS,
+  lanes?: Lane[],
 ): Map<string, LaneLastSeating> {
+  const gateLaneIds = new Set(
+    (lanes ?? []).filter(isGateManagerLane).map((lane) => lane.id),
+  )
   const windowDays = Math.max(lookbackDays, LAST_OCCUPANT_WINDOW_DAYS)
   type Acc = {
     key: SeatingRecency
@@ -446,6 +497,7 @@ export function buildLaneLastSeatings(
     if (!Number.isFinite(daysSince) || daysSince > windowDays) return
     for (const placement of shiftPlacements(shift)) {
       if (!placement.workerId || !placement.laneId) continue
+      if (gateLaneIds.has(placement.laneId)) continue
       const key: SeatingRecency = {
         date: shift.date,
         seq: SHIFT_SEQUENCE[shift.shiftType],
@@ -666,7 +718,7 @@ export function dayPlacementLoadSummary(
     if (filter?.onlyShiftType && shift.shiftType !== filter.onlyShiftType) {
       continue
     }
-    for (const placement of shiftPlacements(shift)) {
+    for (const placement of countablePlacements(shift, laneMap)) {
       if (placement.workerId !== workerId) continue
       const lane = laneMap.get(placement.laneId)
       if (!lane) continue
@@ -803,7 +855,7 @@ export function accumulateLoadBalance(
       if (filter?.onlyShiftType && shift.shiftType !== filter.onlyShiftType) {
         continue
       }
-      for (const placement of shiftPlacements(shift)) {
+      for (const placement of countablePlacements(shift, laneMap)) {
         if (placement.workerId !== workerId) continue
         const lane = laneMap.get(placement.laneId)
         if (!lane) continue
@@ -878,29 +930,43 @@ export function needsAfternoonNightRecovery(
   )
 }
 
+/**
+ * Total load = sum of the three family balances (morning + afternoon +
+ * night), each over its own 14-day window ending at `asOfDate` (default:
+ * the latest shift date, never in the future). Same definition as
+ * computeWorkerLaneStats.effectiveLoad, so profile and tracking agree.
+ */
 export function computeWorkerLoad(
   workerId: string,
   history: ShiftSchedule[],
   lanes: Lane[],
-  lookbackDays = DEFAULT_LOOKBACK_DAYS,
+  lookbackDays = LOAD_BALANCE_DAYS,
   asOfDate?: string,
 ): number {
   const laneMap = new Map(lanes.map((l) => [l.id, l]))
-  const end =
-    asOfDate ??
-    [...history].sort((a, b) => b.date.localeCompare(a.date))[0]?.date
+  const today = todayLocalISO()
+  const pastDates = history
+    .map((h) => h.date)
+    .filter((d) => d <= today)
+    .sort()
+  const latest = pastDates[pastDates.length - 1]
+  const end = asOfDate ?? latest
   if (!end) return 0
-  const start = addLocalDaysISO(end, -lookbackDays)
+  const days = Math.max(1, Math.min(lookbackDays, LOAD_BALANCE_DAYS))
+  const start = addLocalDaysISO(end, -(days - 1))
   const windowShifts = dedupeShiftsByDateAndType(
     history.filter((h) => h.date >= start && h.date <= end),
   )
-  return accumulateLoadWithRestDecay(
-    workerId,
-    groupShiftsByDate(windowShifts),
-    laneMap,
-    start,
-    end,
-  )
+  const byDate = groupShiftsByDate(windowShifts)
+  const total = (['morning', 'afternoon', 'night'] as LoadShiftFamily[])
+    .map(
+      (family) =>
+        accumulateLoadBalance(workerId, byDate, laneMap, start, end, {
+          family,
+        }).net,
+    )
+    .reduce((sum, n) => sum + n, 0)
+  return roundLoad(total)
 }
 
 /** Same-day morning shift context for afternoon handoff lanes */
@@ -1120,7 +1186,7 @@ export function buildWorkerProfile(
     }
 
     const seenLanes = new Set<string>()
-    for (const placement of shiftPlacements(shift)) {
+    for (const placement of countablePlacements(shift, laneMap)) {
       if (placement.workerId !== workerId) continue
       const lane = laneMap.get(placement.laneId)
       if (!lane || seenLanes.has(lane.id)) continue
@@ -1204,7 +1270,7 @@ export function buildWorkerProfile(
   for (const shift of sameDayEarlier) {
     const placements: Lane[] = []
     const seenLanes = new Set<string>()
-    for (const placement of shiftPlacements(shift)) {
+    for (const placement of countablePlacements(shift, laneMap)) {
       if (placement.workerId !== workerId) continue
       const lane = laneMap.get(placement.laneId)
       if (!lane) continue
@@ -2697,6 +2763,11 @@ function lastOccupantReasons(
   ]
 }
 
+function familyLoadLabel(shiftType: ShiftType): string {
+  const family = shiftLoadFamily(shiftType)
+  return family === 'morning' ? 'בוקר' : family === 'night' ? 'לילה' : 'צהריים'
+}
+
 function buildPlacementReasons(
   worker: Worker,
   lane: Lane,
@@ -2816,7 +2887,7 @@ function buildPlacementReasons(
     }, 0)
     if (highestLoad - p.load >= IDLE_HARD_LOAD_GAP) {
       reasons.push(
-        `עומס ${fmtLoad(p.load)} ב־${LOAD_BALANCE_DAYS} הימים האחרונים, נמוך משאר הנוכחים — עדיפות לעמדה קשה`,
+        `עומס ${familyLoadLabel(currentShiftType)} ${fmtLoad(p.load)} (מאזן ${LOAD_BALANCE_DAYS} הימים שלפני היום), נמוך משאר הנוכחים — עדיפות לעמדה קשה`,
       )
     }
     reasons.push(
@@ -2832,7 +2903,7 @@ function buildPlacementReasons(
     )
   } else {
     reasons.push(
-      `עמדה ${intensityHe} — לפי איזון עומס מול שאר הנוכחים (עומס כולל ${fmtLoad(p.load)})`,
+      `עמדה ${intensityHe} — לפי איזון עומס מול שאר הנוכחים (עומס ${familyLoadLabel(currentShiftType)} ${fmtLoad(p.load)}, מאזן ${LOAD_BALANCE_DAYS} הימים שלפני היום)`,
     )
   }
 
@@ -2909,7 +2980,7 @@ function buildPlacementReasons(
       rp.load - p.load >= IDLE_HARD_LOAD_GAP
     ) {
       diffs.push(
-        `עומס נמוך יותר (${fmtLoad(p.load)} מול ${fmtLoad(rp.load)} של ${rival.fullName})`,
+        `עומס ${familyLoadLabel(currentShiftType)} נמוך יותר (${fmtLoad(p.load)} מול ${fmtLoad(rp.load)} של ${rival.fullName})`,
       )
     }
     const rivalVisits = rp.rotationLaneCounts.get(lane.id) ?? 0
@@ -2919,7 +2990,7 @@ function buildPlacementReasons(
     const dayText = (days: number | undefined) =>
       days == null ? 'לא ישב/ה בנתיב בחלון' : daysAgoPhrase(days)
     diffs.push(
-      `מספרים מול ${rival.fullName}: מרווח ${dayText(chosenDays)} מול ${dayText(rivalDays)}, ביקורים ${chosenVisits} מול ${rivalVisits}, עומס ${fmtLoad(p.load)} מול ${fmtLoad(rp.load)}, עמדות קשות ${p.hardCount} מול ${rp.hardCount}`,
+      `מספרים מול ${rival.fullName}: מרווח ${dayText(chosenDays)} מול ${dayText(rivalDays)}, ביקורים ${chosenVisits} מול ${rivalVisits}, עומס ${familyLoadLabel(currentShiftType)} ${fmtLoad(p.load)} מול ${fmtLoad(rp.load)}, עמדות קשות ${p.hardCount} מול ${rp.hardCount}`,
     )
     if (
       isLastLaneOccupant(rival.id, lane.id, lastSeatings) &&
@@ -3716,6 +3787,7 @@ export function explainSavedBoard(input: {
     date,
     shiftType,
     lookbackDays,
+    allLanes,
   )
 
   return buildFinalBoardExplanations(
@@ -3830,6 +3902,7 @@ function runAssignmentAlgorithmInternal(
     currentDate,
     currentShiftType,
     lookbackDays,
+    allLanes,
   )
 
   const recoveringIds = new Set<string>()
@@ -4203,7 +4276,7 @@ function comparisonEvalContext(
     currentShiftType: shiftType,
     objective,
     weights: weightsForObjective(objective),
-    lastSeatings: buildLaneLastSeatings(history, date, shiftType, lookbackDays),
+    lastSeatings: buildLaneLastSeatings(history, date, shiftType, lookbackDays, allLanes),
   }
 }
 
@@ -4389,11 +4462,15 @@ export function computeWorkerLaneStats(
   options?: { fromDate?: string; toDate?: string },
 ): WorkerLaneStats[] {
   const laneMap = new Map(lanes.map((l) => [l.id, l]))
-  const filtered = history.filter((h) => {
-    if (options?.fromDate && h.date < options.fromDate) return false
-    if (options?.toDate && h.date > options.toDate) return false
-    return true
-  })
+  // Without an explicit end date, future-dated shifts are not statistics yet.
+  const toCap = options?.toDate ?? todayLocalISO()
+  const filtered = dedupeShiftsByDateAndType(
+    history.filter((h) => {
+      if (options?.fromDate && h.date < options.fromDate) return false
+      if (h.date > toCap) return false
+      return true
+    }),
+  )
 
   return workers.map((w) => {
     const byLane: Record<string, number> = {}
@@ -4408,7 +4485,7 @@ export function computeWorkerLaneStats(
     const hardByShift: Record<ShiftType, number> = { ...EMPTY_HARD_BY_SHIFT }
 
     for (const shift of filtered) {
-      for (const placement of shiftPlacements(shift)) {
+      for (const placement of countablePlacements(shift, laneMap)) {
         if (placement.workerId !== w.id) continue
         const share = placement.weight
         byLane[placement.laneId] = addShare(
@@ -4439,8 +4516,8 @@ export function computeWorkerLaneStats(
 
     const dates = filtered.map((h) => h.date).sort()
     const from = options?.fromDate ?? dates[0]
-    const to = options?.toDate ?? dates[dates.length - 1]
-    const shiftsByDate = groupShiftsByDate(dedupeShiftsByDateAndType(filtered))
+    const to = toCap
+    const shiftsByDate = groupShiftsByDate(filtered)
     const balanceOf = (family: LoadShiftFamily) =>
       from && to
         ? accumulateLoadBalance(w.id, shiftsByDate, laneMap, from, to, { family })

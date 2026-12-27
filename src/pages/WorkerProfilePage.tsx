@@ -85,13 +85,7 @@ export function WorkerProfilePage() {
   const shifts = workerShiftHistoryCount(data.history, worker.id)
   const gateShifts = data.history.filter((shift) => shift.gateManagerWorkerId === worker.id)
     .length
-  const currentLoad = computeWorkerLoad(
-    worker.id,
-    data.history,
-    data.lanes,
-    14,
-    data.history[0]?.date,
-  )
+  const currentLoad = computeWorkerLoad(worker.id, data.history, data.lanes, 14)
   const experiencedLaneIds = new Set(history.flatMap((shift) => laneIdsFor(shift, worker.id)))
   const relatedOpenIncidents = (data.incidents ?? []).filter(
     (incident) =>
@@ -190,7 +184,7 @@ export function WorkerProfilePage() {
             <dd className="font-semibold text-ink">{shifts}</dd>
           </div>
           <div>
-            <dt className="text-ink-soft">עומס ב־14 הימים האחרונים</dt>
+            <dt className="text-ink-soft">עומס כולל (בוקר+צהריים+לילה), מאזן 14 ימים</dt>
             <dd className="font-semibold tabular-nums text-ink">{currentLoad.toFixed(1)}</dd>
           </div>
           <div>

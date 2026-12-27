@@ -203,7 +203,7 @@ export function computeBoardScore(input: BoardScoreInput): BoardScore {
     recoveringIds,
     morning: input.morning ?? null,
     currentShiftType: shiftType,
-    lastSeatings: buildLaneLastSeatings(history, date, shiftType),
+    lastSeatings: buildLaneLastSeatings(history, date, shiftType, undefined, lanes),
   })
 
   const understaffedSlots = Number.isFinite(evaluation.understaffedSlots)

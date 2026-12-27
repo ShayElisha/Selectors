@@ -223,7 +223,7 @@ export function OrgHealthPanel({
 
       <div className="grid gap-4 lg:grid-cols-2">
         <SectionCard
-          title="עומס קשה לפי יום בשבוע"
+          title="ימי־משמרת משוקללים בנתיבים קשים לפי יום בשבוע"
           subtitle="סך שיבוצי הנתיב הקשה באותו יום בטווח. גבוה = יום קשה יותר לצוות."
           className="!rounded-[22px] shadow-[0_8px_24px_rgb(15_42_107/0.08)]"
         >
@@ -312,9 +312,9 @@ export function OrgHealthPanel({
           )}
 
           <div className="mt-5 border-t border-line/70 pt-4">
-            <h3 className="text-[15px] font-extrabold text-ink">מגמת עומס חודשית</h3>
+            <h3 className="text-[15px] font-extrabold text-ink">מגמת נקודות עומס גולמיות בחודש</h3>
             <p className="mt-0.5 text-[13px] text-ink-soft">
-              נקודות עומס בכל חודש. החודש הנוכחי חלקי, עד היום.
+              נקודות גולמיות בכל חודש, בלי ירידת מנוחה ובלי רצפה, ולכן לא אותו מספר כמו מאזן 14 הימים. החודש הנוכחי חלקי, עד היום.
             </p>
             {months.length === 0 ? (
               <p className="mt-2 text-[13px] text-ink-soft">אין משמרות לבניית מגמה.</p>

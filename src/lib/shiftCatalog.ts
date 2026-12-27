@@ -586,9 +586,29 @@ export function boardHoursWeight(opts: {
   lateMinutes?: number | null
   earlyMinutes?: number | null
   catalog?: WorkerWindowPreset[] | null
+  /**
+   * Actual shift clock when known (custom model / saved seatSpan), on the
+   * same minutes-from-midnight scale as MAIN_SHIFT_BOUNDS (end may exceed
+   * 24h). Falls back to the built-in bounds for the shift type.
+   */
+  bounds?: ClockRange | null
+  /**
+   * Clock minute the worker actually left (earlyLeaveAt). The worked
+   * interval ends there; it is an overlap cap, not an extra multiplier on
+   * top of a personal window that already ends at the same time.
+   */
+  earlyLeaveMinutes?: number | null
 }): number {
-  const shift = MAIN_SHIFT_BOUNDS[opts.shiftType]
-  if (!shift) return 1
+  const fallback = MAIN_SHIFT_BOUNDS[opts.shiftType]
+  if (!fallback) return 1
+  const rawBounds =
+    opts.bounds &&
+    Number.isFinite(opts.bounds.start) &&
+    Number.isFinite(opts.bounds.end) &&
+    opts.bounds.end > opts.bounds.start
+      ? opts.bounds
+      : fallback
+  const shift = rawBounds
   const late = clampWindowStep(opts.lateMinutes)
   const early = clampWindowStep(opts.earlyMinutes)
   const preset = workerWindowById(opts.windowId ?? undefined, opts.catalog)
@@ -596,10 +616,17 @@ export function boardHoursWeight(opts: {
     ? windowInterval(preset, opts.shiftType)
     : { start: shift.start, end: shift.end }
   const start = Math.max(personal.start + late, shift.start)
-  const end = Math.min(personal.end - early, shift.end)
+  let end = Math.min(personal.end - early, shift.end)
+  const leave = opts.earlyLeaveMinutes
+  if (leave != null && Number.isFinite(leave)) {
+    const cutoff =
+      shift.end > 24 * 60 && leave < 12 * 60 ? leave + 24 * 60 : leave
+    end = Math.min(end, cutoff)
+  }
   const worked = Math.max(0, end - start)
   const full = Math.max(1, shift.end - shift.start)
-  return Math.min(1, worked / full)
+  const weight = worked / full
+  return Number.isFinite(weight) ? Math.min(1, Math.max(0, weight)) : 0
 }
 
 /**

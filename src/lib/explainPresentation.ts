@@ -91,7 +91,7 @@ export function explainStatTiles(
       label: 'מאז ביקור אחרון בנתיב',
     },
     { value: String(Math.round(stats.rotationScore)), label: 'ציון רוטציה' },
-    { value: load, label: 'עומס ב־14 ימים' },
+    { value: load, label: 'עומס המשמרת · 14 ימים לפני היום' },
   ]
 }
 
