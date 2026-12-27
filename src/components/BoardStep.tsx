@@ -1233,9 +1233,9 @@ export function BoardStep({
 
   return (
     <section className="board-print-root space-y-4 touch-pan-y pb-24 sm:space-y-5 lg:pb-20">
-      <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-l from-[#0b1e4b] via-brand-button to-[#0891b2] p-4 text-white shadow-[0_18px_38px_rgb(29_78_216/0.32)] no-print sm:p-5">
+      <div className="relative overflow-hidden rounded-[26px] hero-gradient p-4 text-white no-print sm:p-5">
         <div aria-hidden className="pointer-events-none absolute -left-12 -top-16 size-44 rounded-full bg-white/10 blur-2xl" />
-        <div aria-hidden className="pointer-events-none absolute -bottom-20 right-16 size-44 rounded-full bg-teal-300/25 blur-2xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-20 right-16 size-44 rounded-full hero-glow-b blur-2xl" />
         <div className="relative flex flex-wrap items-start gap-2">
           <div className="min-w-0 flex-1">
             <p className="text-[12px] font-semibold text-white/85">
@@ -1269,7 +1269,7 @@ export function BoardStep({
             onClick={() => setBoardLayout('cards')}
             className={`inline-flex h-10 items-center gap-1.5 rounded-[10px] px-2.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
               boardLayout === 'cards'
-                ? 'bg-white text-brand-deep shadow-sm'
+                ? 'bg-white hero-ink shadow-sm'
                 : 'text-white/85 hover:text-white'
             }`}
             aria-pressed={boardLayout === 'cards'}
@@ -1283,7 +1283,7 @@ export function BoardStep({
             onClick={() => setBoardLayout('table')}
             className={`inline-flex h-10 items-center gap-1.5 rounded-[10px] px-2.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
               boardLayout === 'table'
-                ? 'bg-white text-brand-deep shadow-sm'
+                ? 'bg-white hero-ink shadow-sm'
                 : 'text-white/85 hover:text-white'
             }`}
             aria-pressed={boardLayout === 'table'}
@@ -2459,7 +2459,7 @@ export function BoardStep({
                   ? 'אין שינויים לשמירה'
                   : (saveBlockedReason ?? undefined)
               }
-              className={`ui-btn !h-12 flex-1 gap-1.5 !rounded-[17px] bg-gradient-to-l from-brand-button to-[#0891b2] text-[15px] font-extrabold text-white shadow-[0_12px_24px_rgb(37_99_235/0.35)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+              className={`ui-btn !h-12 flex-1 gap-1.5 !rounded-[17px] brand-gradient text-[15px] font-extrabold text-white shadow-[0_12px_24px_var(--hero-shadow)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
                 saveBlocked || isSaved ? 'cursor-not-allowed opacity-40' : ''
               } ${saveFlash ? '!bg-ok hover:!bg-ok' : ''}`}
             >

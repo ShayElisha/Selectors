@@ -577,9 +577,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh w-full min-w-0 flex-col overflow-x-clip">
       <header className="sticky top-0 z-40 w-full px-2 pt-2 no-print sm:px-6 sm:pt-4">
-        <div className="relative flex w-full min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-2 overflow-hidden rounded-[20px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] px-3 py-2.5 sm:gap-x-3 sm:gap-y-3 sm:rounded-[26px] sm:px-5 sm:py-3.5 text-white shadow-[0_14px_34px_rgba(11,42,107,0.30)]">
-          <div className="pointer-events-none absolute -left-12 -top-16 size-44 rounded-full bg-sky-400/20 blur-2xl" aria-hidden />
-          <div className="pointer-events-none absolute -bottom-20 right-1/4 size-40 rounded-full bg-teal-300/15 blur-2xl" aria-hidden />
+        <div className="relative flex w-full min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-2 overflow-hidden rounded-[20px] hero-gradient px-3 py-2.5 sm:gap-x-3 sm:gap-y-3 sm:rounded-[26px] sm:px-5 sm:py-3.5 text-white shadow-[0_14px_34px_rgba(11,42,107,0.30)]">
+          <div className="pointer-events-none absolute -left-12 -top-16 size-44 rounded-full hero-glow-a blur-2xl" aria-hidden />
+          <div className="pointer-events-none absolute -bottom-20 right-1/4 size-40 rounded-full hero-glow-b blur-2xl" aria-hidden />
         <div className="contents">
           <div className="contents">
             <div className="relative order-1 flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
@@ -657,7 +657,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                           }}
                           className={`shrink-0 whitespace-nowrap rounded-full px-2 py-1 text-xs font-bold sm:px-3.5 sm:py-1.5 sm:text-[13px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                             active
-                              ? 'bg-white text-[#0b2a6b] shadow-sm'
+                              ? 'bg-white hero-ink shadow-sm'
                               : 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
                           }`}
                         >
@@ -672,7 +672,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       onClick={() => setView('managers')}
                       className={`shrink-0 whitespace-nowrap rounded-full px-2 py-1 text-xs font-bold sm:px-3.5 sm:py-1.5 sm:text-[13px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                         view === 'managers'
-                          ? 'bg-white text-[#0b2a6b] shadow-sm'
+                          ? 'bg-white hero-ink shadow-sm'
                           : 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
                       }`}
                     >

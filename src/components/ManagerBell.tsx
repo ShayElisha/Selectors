@@ -316,7 +316,7 @@ export function ManagerBell({ onDark = false }: { onDark?: boolean } = {}) {
       >
         <Bell className="size-[18px] sm:size-5" aria-hidden />
         {unread > 0 ? (
-          <span className={`absolute -end-0.5 -top-0.5 inline-flex min-w-5 items-center justify-center rounded-full bg-warn px-1 text-[10px] font-extrabold leading-5 text-white ring-2 ${onDark ? 'ring-[#0b2a6b]' : 'ring-card'}`}>{unread > 9 ? '9+' : unread}</span>
+          <span className={`absolute -end-0.5 -top-0.5 inline-flex min-w-5 items-center justify-center rounded-full bg-warn px-1 text-[10px] font-extrabold leading-5 text-white ring-2 ${onDark ? 'ring-[var(--hero-via)]' : 'ring-card'}`}>{unread > 9 ? '9+' : unread}</span>
         ) : null}
       </button>
       {open && panelPos

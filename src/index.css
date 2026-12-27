@@ -65,6 +65,15 @@
   --primary: var(--color-brand);
   --primary-hover: var(--color-brand-deep);
   --primary-soft: var(--color-brand-soft);
+  /* Dark hero/navbar gradient + ink for white buttons on it (per theme). */
+  --hero-from: #050d24;
+  --hero-via: #0b2a6b;
+  --hero-to: #0f766e;
+  --hero-ink: #0b2a6b;
+  --hero-shadow: rgb(11 42 107 / 0.35);
+  --hero-glow-a: rgb(56 189 248 / 0.25);
+  --hero-glow-b: rgb(45 212 191 / 0.25);
+  --brand-grad-to: #0f766e;
   --ok: var(--color-ok);
   --ok-soft: var(--color-ok-soft);
   --warn: var(--color-warn);
@@ -198,12 +207,21 @@ html.warm {
   --color-bg: #e8d7c4;
   --color-surface: #f0e3d4;
   --color-card: #fffaf4;
-  --color-line: #d0b79f;
-  --color-brand: #6b3e24;
-  --color-brand-deep: #4a2a18;
-  --color-brand-soft: #edd4c0;
-  --color-brand-button: #6b3e24;
-  --color-brand-button-hover: #4a2a18;
+  --color-line: #cdb2bd;
+  /* Eggplant brand on the warm brown background (שי's pick). */
+  --color-brand: #5b2a6e;
+  --color-brand-deep: #431d54;
+  --color-brand-soft: #e9d5f2;
+  --color-brand-button: #5b2a6e;
+  --color-brand-button-hover: #431d54;
+  --hero-from: #1d0b26;
+  --hero-via: #4a1f5c;
+  --hero-to: #7c3a8c;
+  --hero-ink: #431d54;
+  --hero-shadow: rgb(67 29 84 / 0.35);
+  --hero-glow-a: rgb(216 140 255 / 0.22);
+  --hero-glow-b: rgb(255 170 205 / 0.18);
+  --brand-grad-to: #7c3a8c;
   --color-info: #a45c34;
   --color-info-soft: #edd8c6;
   --color-ok: #345c3b;
@@ -236,11 +254,11 @@ html.warm {
   --avatar-ink-7: #634679;
   --primary-soft: var(--color-brand-soft);
   --shadow-panel:
-    0 1px 2px rgb(74 42 24 / 0.08),
-    0 8px 22px rgb(74 42 24 / 0.12);
+    0 1px 2px rgb(67 29 84 / 0.08),
+    0 8px 22px rgb(67 29 84 / 0.12);
   --shadow-panel-hover:
-    0 2px 4px rgb(74 42 24 / 0.1),
-    0 12px 28px rgb(74 42 24 / 0.16);
+    0 2px 4px rgb(67 29 84 / 0.1),
+    0 12px 28px rgb(67 29 84 / 0.16);
   color-scheme: light;
 }
 
@@ -363,6 +381,41 @@ textarea {
   border-radius: var(--radius-panel);
   background: var(--color-card);
   box-shadow: var(--shadow-panel);
+}
+
+/* Dark hero headers + navbar: gradient follows the theme (eggplant in warm). */
+.hero-gradient {
+  background-image: linear-gradient(to left, var(--hero-from), var(--hero-via), var(--hero-to));
+  color: #fff;
+  box-shadow: 0 20px 40px var(--hero-shadow);
+}
+
+/* Headings inside a hero stay white in every theme (base h1-h4 use --color-ink). */
+.hero-gradient :where(h1, h2, h3, h4) {
+  color: #fff;
+}
+
+/* Soft glow blobs inside hero headers. */
+.hero-glow-a {
+  background-color: var(--hero-glow-a);
+}
+
+.hero-glow-b {
+  background-color: var(--hero-glow-b);
+}
+
+/* Text on white buttons/pills sitting on the hero gradient. */
+.hero-ink {
+  color: var(--hero-ink);
+}
+
+/* Active pills / primary gradient buttons: brand color into the hero end color. */
+.brand-gradient {
+  background-image: linear-gradient(to left, var(--color-brand-button), var(--brand-grad-to));
+}
+
+.brand-gradient-br {
+  background-image: linear-gradient(to bottom right, var(--color-brand-button), var(--brand-grad-to));
 }
 
 /* —— Controls —— */

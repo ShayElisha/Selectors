@@ -557,14 +557,14 @@ export function AnalyticsPage() {
 
   return (
     <div className="analytics-print-root min-w-0 max-w-full space-y-4 overflow-x-clip">
-      <section className="relative overflow-hidden rounded-[26px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] p-4 text-white shadow-[0_20px_40px_rgb(11_42_107/0.35)] sm:p-5">
+      <section className="relative overflow-hidden rounded-[26px] hero-gradient p-4 text-white sm:p-5">
         <div
           aria-hidden
-          className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full bg-sky-400/25 blur-3xl"
+          className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full hero-glow-a blur-3xl"
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full bg-teal-300/25 blur-3xl"
+          className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full hero-glow-b blur-3xl"
         />
         <div className="relative">
           <h2 className="font-display text-[27px] font-extrabold leading-tight tracking-tight">
@@ -616,7 +616,7 @@ export function AnalyticsPage() {
                   ? 'אין נתונים לייצוא בטווח'
                   : 'ייצוא הסטטיסטיקות של הטווח לאקסל (CSV)'
               }
-              className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] bg-white px-3 py-2.5 text-[13px] font-bold text-[#0b2a6b] transition hover:bg-white/90 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:flex-none sm:px-4"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] bg-white px-3 py-2.5 text-[13px] font-bold hero-ink transition hover:bg-white/90 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:flex-none sm:px-4"
             >
               <Download className="size-3.5" aria-hidden />
               ייצוא לאקסל

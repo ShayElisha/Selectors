@@ -67,7 +67,7 @@ const CARD_CLASS =
   'rounded-[22px] border border-line/80 bg-card p-4 shadow-[0_8px_24px_rgb(15_42_107/0.08)] sm:p-5'
 
 const SAVE_BTN_CLASS =
-  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-l from-brand-button to-[#0f766e] px-5 text-sm font-extrabold text-white shadow-[0_10px_24px_rgb(11_42_107/0.3)] transition hover:brightness-105 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
+  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl brand-gradient px-5 text-sm font-extrabold text-white shadow-[0_10px_24px_var(--hero-shadow)] transition hover:brightness-105 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
 
 const SECONDARY_BTN_CLASS =
   'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl bg-surface px-4 text-sm font-bold text-brand-deep ring-1 ring-line transition hover:ring-brand/30 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
@@ -241,9 +241,9 @@ export function OrgSettingsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] p-4 text-white shadow-[0_20px_40px_rgb(11_42_107/0.35)] sm:p-5">
-        <div aria-hidden className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full bg-sky-400/25 blur-3xl" />
-        <div aria-hidden className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full bg-teal-300/25 blur-3xl" />
+      <div className="relative overflow-hidden rounded-[26px] hero-gradient p-4 text-white sm:p-5">
+        <div aria-hidden className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full hero-glow-a blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full hero-glow-b blur-3xl" />
         <div className="relative">
           <p className="text-[12px] font-semibold text-white/85">
             {orgProfile.name || user.orgName || 'הארגון'} · מנהל ארגון
@@ -266,7 +266,7 @@ export function OrgSettingsPage() {
             onClick={() => jumpTo(jump.id)}
             className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
               activeJump === jump.id
-                ? 'bg-gradient-to-l from-brand-button to-[#0f766e] text-white shadow-[0_10px_24px_rgb(11_42_107/0.3)]'
+                ? 'brand-gradient text-white shadow-[0_10px_24px_var(--hero-shadow)]'
                 : 'bg-card text-ink-soft shadow-sm ring-1 ring-line hover:text-ink'
             }`}
           >
@@ -520,7 +520,7 @@ export function OrgSettingsPage() {
                                     }
                                     className={`min-h-10 rounded-full px-4 text-[13px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
                                       active
-                                        ? 'bg-gradient-to-l from-brand-button to-[#0f766e] text-white shadow-[0_8px_20px_rgb(11_42_107/0.3)]'
+                                        ? 'brand-gradient text-white shadow-[0_8px_20px_var(--hero-shadow)]'
                                         : 'bg-card text-ink-soft ring-1 ring-line hover:text-ink'
                                     }`}
                                   >

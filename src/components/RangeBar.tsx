@@ -52,7 +52,7 @@ export function RangeBar({
               aria-pressed={selected}
               className={`inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full px-3 py-2 font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:flex-none ${
                 selected
-                  ? 'bg-gradient-to-l from-brand-button to-[#0f766e] text-white shadow-[0_6px_16px_rgb(11_42_107/0.3)]'
+                  ? 'brand-gradient text-white shadow-[0_6px_16px_var(--hero-shadow)]'
                   : 'bg-card text-ink-soft shadow-[0_4px_14px_rgb(15_42_107/0.08)] ring-1 ring-line/70 hover:text-ink'
               }`}
             >

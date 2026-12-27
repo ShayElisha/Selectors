@@ -81,9 +81,9 @@ export function BriefingsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] p-4 text-white shadow-[0_20px_40px_rgb(11_42_107/0.35)] sm:p-5">
-        <div aria-hidden className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full bg-sky-400/25 blur-3xl" />
-        <div aria-hidden className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full bg-teal-300/25 blur-3xl" />
+      <div className="relative overflow-hidden rounded-[26px] hero-gradient p-4 text-white sm:p-5">
+        <div aria-hidden className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full hero-glow-a blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full hero-glow-b blur-3xl" />
         <div className="relative flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-[12px] font-semibold text-white/85">סעיפי תדריך ושאלות לבודקים — כל המנהלים עורכים יחד</p>
@@ -99,7 +99,7 @@ export function BriefingsPage() {
                 setAddingSection(true)
                 setEditingSectionId(null)
               }}
-              className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-3 text-sm font-extrabold text-brand-deep shadow-[0_12px_24px_rgb(0_0_0/0.22)] transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-3 text-sm font-extrabold hero-ink shadow-[0_12px_24px_rgb(0_0_0/0.22)] transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <Plus className="size-4" aria-hidden />
               הוספת סעיף
@@ -111,7 +111,7 @@ export function BriefingsPage() {
                 setAddingQuestion(true)
                 setEditingQuestionId(null)
               }}
-              className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-3 text-sm font-extrabold text-brand-deep shadow-[0_12px_24px_rgb(0_0_0/0.22)] transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-3 text-sm font-extrabold hero-ink shadow-[0_12px_24px_rgb(0_0_0/0.22)] transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <Plus className="size-4" aria-hidden />
               הוספת שאלה
@@ -135,7 +135,7 @@ export function BriefingsPage() {
             onClick={() => switchTab(t.id)}
             className={`min-h-11 flex-1 rounded-full px-3 text-sm font-bold tabular-nums transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
               tab === t.id
-                ? 'bg-gradient-to-l from-brand-button to-[#0f766e] text-white shadow-[0_10px_24px_rgb(11_42_107/0.3)]'
+                ? 'brand-gradient text-white shadow-[0_10px_24px_var(--hero-shadow)]'
                 : 'bg-card text-ink-soft shadow-sm ring-1 ring-line hover:text-ink'
             }`}
           >
@@ -245,7 +245,7 @@ export function BriefingsPage() {
                           className={`flex size-9 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold tabular-nums text-white shadow-sm ${
                             s.starred
                               ? 'bg-gradient-to-br from-amber-500 to-red-600'
-                              : 'bg-gradient-to-br from-brand-button to-[#0f766e]'
+                              : 'brand-gradient-br'
                           }`}
                         >
                           {idx + 1}
@@ -605,7 +605,7 @@ function QuestionRow({
   return (
     <div className="rounded-[22px] border border-line/80 bg-card p-3.5 shadow-[0_8px_24px_rgb(15_42_107/0.08)] sm:p-4">
       <div className="flex gap-2">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-button to-[#0f766e] text-sm font-extrabold tabular-nums text-white shadow-sm">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl brand-gradient-br text-sm font-extrabold tabular-nums text-white shadow-sm">
           {index + 1}
         </span>
         <div className="min-w-0 flex-1">

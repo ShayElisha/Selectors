@@ -1413,9 +1413,9 @@ export function WorkersPage() {
   return (
     <div className="workers-print-root space-y-4">
       <section className="print-shift-root">
-        <div className="relative mb-4 overflow-hidden rounded-[26px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] p-4 text-white shadow-[0_20px_40px_rgb(11_42_107/0.35)] no-print sm:p-5">
-          <div aria-hidden className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full bg-sky-400/25 blur-3xl" />
-          <div aria-hidden className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full bg-teal-300/25 blur-3xl" />
+        <div className="relative mb-4 overflow-hidden rounded-[26px] hero-gradient p-4 text-white no-print sm:p-5">
+          <div aria-hidden className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full hero-glow-a blur-3xl" />
+          <div aria-hidden className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full hero-glow-b blur-3xl" />
           <div className="relative flex flex-wrap items-start gap-3">
             <div className="min-w-0 flex-1">
               <p className="text-[12px] font-semibold text-white/85">ניהול בודקים, הסמכות והרשאות</p>
@@ -1427,7 +1427,7 @@ export function WorkersPage() {
             <button
               type="button"
               onClick={openCreate}
-              className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-3 text-sm font-extrabold text-brand-deep shadow-[0_12px_24px_rgb(0_0_0/0.22)] transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-3 text-sm font-extrabold hero-ink shadow-[0_12px_24px_rgb(0_0_0/0.22)] transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <Plus className="size-4" aria-hidden />
               הוספת בודק
@@ -1528,7 +1528,7 @@ export function WorkersPage() {
                     onClick={() => setStatusTab(tab.id)}
                     className={`min-h-10 rounded-full px-3.5 text-[13px] font-bold tabular-nums transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
                       statusTab === tab.id
-                        ? 'bg-gradient-to-l from-brand-button to-[#0891b2] text-white shadow-[0_9px_19px_rgb(29_78_216/0.32)]'
+                        ? 'brand-gradient text-white shadow-[0_9px_19px_var(--hero-shadow)]'
                         : 'bg-card text-ink-soft ring-1 ring-line hover:text-ink'
                     }`}
                   >
@@ -1564,7 +1564,7 @@ export function WorkersPage() {
                       }
                       className={`inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-[12.5px] font-bold tabular-nums transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
                         on
-                          ? 'bg-gradient-to-l from-brand-button to-[#0891b2] text-white shadow-[0_8px_18px_rgb(29_78_216/0.3)]'
+                          ? 'brand-gradient text-white shadow-[0_8px_18px_var(--hero-shadow)]'
                           : 'bg-card text-ink-soft ring-1 ring-line hover:text-ink'
                       }`}
                     >
@@ -1593,7 +1593,7 @@ export function WorkersPage() {
                     onClick={() => setRoleFilter(r.id)}
                     className={`min-h-9 rounded-full px-3 text-[12.5px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
                       roleFilter === r.id
-                        ? 'bg-gradient-to-l from-brand-button to-[#0891b2] text-white shadow-[0_8px_18px_rgb(29_78_216/0.3)]'
+                        ? 'brand-gradient text-white shadow-[0_8px_18px_var(--hero-shadow)]'
                         : 'bg-card text-ink-soft ring-1 ring-line hover:text-ink'
                     }`}
                   >

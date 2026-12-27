@@ -169,9 +169,9 @@ export function OpenShiftsPage() {
 
   return (
     <div className="space-y-3">
-      <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] p-4 text-white shadow-[0_20px_40px_rgb(11_42_107/0.35)] sm:p-5">
-        <div aria-hidden className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full bg-sky-400/25 blur-3xl" />
-        <div aria-hidden className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full bg-teal-300/25 blur-3xl" />
+      <div className="relative overflow-hidden rounded-[26px] hero-gradient p-4 text-white sm:p-5">
+        <div aria-hidden className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full hero-glow-a blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full hero-glow-b blur-3xl" />
         <div className="relative">
           <p className="text-[12px] font-semibold text-white/85">
             סמנו משמרות פתוחות ונעלו אותן יחד — אחרי הנעילה הלוח לא ניתן לעריכה
@@ -222,7 +222,7 @@ export function OpenShiftsPage() {
             onClick={() => setStatus(option.id)}
             className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-bold tabular-nums transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
               status === option.id
-                ? 'bg-gradient-to-l from-brand-button to-[#0f766e] text-white shadow-[0_10px_24px_rgb(11_42_107/0.3)]'
+                ? 'brand-gradient text-white shadow-[0_10px_24px_var(--hero-shadow)]'
                 : 'bg-card text-ink-soft shadow-sm ring-1 ring-line hover:text-ink'
             }`}
           >
@@ -391,7 +391,7 @@ export function OpenShiftsPage() {
       )}
 
       {selectedCount > 0 ? (
-        <div className="sticky bottom-3 z-10 flex items-center justify-between gap-3 rounded-[20px] bg-brand-deep px-4 py-3 text-white shadow-[0_12px_28px_rgb(11_42_107/0.35)]">
+        <div className="sticky bottom-3 z-10 flex items-center justify-between gap-3 rounded-[20px] bg-brand-deep px-4 py-3 text-white shadow-[0_12px_28px_var(--hero-shadow)]">
           <span className="text-sm font-semibold tabular-nums">
             {selectedCount === 1
               ? 'נבחרה משמרת אחת'
@@ -399,7 +399,7 @@ export function OpenShiftsPage() {
           </span>
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-2.5 text-sm font-extrabold text-brand-deep transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-2.5 text-sm font-extrabold hero-ink transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
             disabled={syncing}
             onClick={() => setConfirmOpen(true)}
           >

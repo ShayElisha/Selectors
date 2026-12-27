@@ -1577,16 +1577,16 @@ export function HomePage() {
       ) : null}
       {shownIsCurrent || displayedShift ? (
         <section
-          className="relative flex flex-col gap-4 overflow-hidden rounded-[26px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] px-5 py-5 text-white shadow-[0_20px_40px_rgb(11_42_107/0.35)] sm:px-6"
+          className="relative flex flex-col gap-4 overflow-hidden rounded-[26px] hero-gradient px-5 py-5 text-white sm:px-6"
           aria-label="פעולות ליצירה ועריכת משמרת"
         >
           <div
             aria-hidden
-            className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full bg-sky-400/25 blur-3xl"
+            className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full hero-glow-a blur-3xl"
           />
           <div
             aria-hidden
-            className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full bg-teal-300/25 blur-3xl"
+            className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full hero-glow-b blur-3xl"
           />
           <div className="relative flex min-w-0 items-start gap-3">
             <span className="mt-0.5 inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-white ring-1 ring-white/30">
@@ -1663,7 +1663,7 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={resumeShift}
-                  className="ui-btn gap-2 bg-white font-bold text-[#0b2a6b] shadow-sm hover:bg-white/90"
+                  className="ui-btn gap-2 bg-white font-bold hero-ink shadow-sm hover:bg-white/90"
                 >
                   <RefreshCw className="size-4" aria-hidden />
                   המשך שיבוץ
@@ -1697,7 +1697,7 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={editDisplayedShift}
-                  className="ui-btn gap-2 bg-white font-bold text-[#0b2a6b] shadow-sm hover:bg-white/90"
+                  className="ui-btn gap-2 bg-white font-bold hero-ink shadow-sm hover:bg-white/90"
                 >
                   <Pencil className="size-4" aria-hidden />
                   {currentShift.signOff?.signedAt ? 'צפייה בשיבוץ' : 'עריכת שיבוץ'}
@@ -1716,7 +1716,7 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={() => startShift()}
-                className="ui-btn gap-2 bg-white font-bold text-[#0b2a6b] shadow-sm hover:bg-white/90"
+                className="ui-btn gap-2 bg-white font-bold hero-ink shadow-sm hover:bg-white/90"
               >
                 <Plus className="size-4" aria-hidden />
                 התחלת משמרת
@@ -1725,7 +1725,7 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={editDisplayedShift}
-                className="ui-btn gap-2 bg-white font-bold text-[#0b2a6b] shadow-sm hover:bg-white/90"
+                className="ui-btn gap-2 bg-white font-bold hero-ink shadow-sm hover:bg-white/90"
               >
                 <Pencil className="size-4" aria-hidden />
                 {displayedShift.signOff?.signedAt ? 'צפייה בשיבוץ' : 'עריכת שיבוץ'}
