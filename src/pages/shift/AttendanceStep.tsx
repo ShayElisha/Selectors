@@ -22,8 +22,11 @@ import {
   isGateManagerLane,
 } from '../../lib/gateManager'
 import {
+  Ltr,
   TraineeBadge,
 } from '../../components/ui'
+import { SHIFT_TYPE_LABELS } from '../../constants'
+import { avatarColor } from '../../lib/avatarColor'
 import {
   AttendanceWorkerExtras,
 } from '../../components/AttendanceWorkerExtras'
@@ -35,6 +38,7 @@ import {
 } from '../../lib/shiftCatalog'
 import {
   computeFeasibilityPreview,
+  formatSetupDateLine,
   orderedCertChips,
   presentIdsFromShift,
 } from '../../lib/shiftWizard'
@@ -73,10 +77,17 @@ export interface AttendanceStepProps {
   guestIdSet: Set<string>
 }
 
+function workerInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0]!.slice(0, 2)
+  return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`
+}
+
 export function AttendanceStep(props: AttendanceStepProps) {
   const {
     data, draft, people, module, attendanceWorkers, attendanceQuery,
-    setAttendanceQuery, lastSameType, morningShift,
+    setAttendanceQuery, feasibility, lastSameType, morningShift,
     loadGuestCatalog, applyPresentSelection, setAllActiveWorkers,
     setGateManager, setManualPlacement, setTrainingPair, setView,
     setWindowAdjustment, setWorkerWindow, toggleWorker,
@@ -85,8 +96,9 @@ export function AttendanceStep(props: AttendanceStepProps) {
     shiftRoster, guestIdSet,
   } = props
   return (
-<section className="ui-panel-solid rounded-2xl border-brand/10 p-4 shadow-[var(--shadow-panel)] sm:p-5">
+<section aria-label="סימון נוכחות">
   {attendanceWorkers.length === 0 ? (
+    <div className="ui-panel-solid rounded-[26px] border-brand/10 p-4 shadow-[var(--shadow-panel)] sm:p-5">
     <div className="ui-empty">
       <p className="ui-empty-title">אין {people.plural} פעילים</p>
       <p className="ui-empty-text">
@@ -100,24 +112,74 @@ export function AttendanceStep(props: AttendanceStepProps) {
         למאגר {people.plural}
       </button>
     </div>
+    </div>
   ) : (
     <>
-      <div className="mb-3 space-y-2.5 border-b border-line/70 pb-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="ui-title">סימון נוכחות</h2>
-          <p className="inline-flex rounded-full bg-brand/8 px-2.5 py-1 text-[12px] font-bold text-brand-deep tabular-nums">
-            נוכחים: {draft.presentWorkerIds.length} מתוך{' '}
-            {attendanceWorkers.length}
-            {draft.gateManagerWorkerId
-              ? ' · כולל מנהל משמרת'
+      <div className="relative mb-3 overflow-hidden rounded-[26px] hero-gradient p-4 text-white no-print sm:p-5">
+        <div aria-hidden className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full hero-glow-a blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full hero-glow-b blur-3xl" />
+        <div className="relative">
+          <p className="text-[12px] font-semibold text-white/85">
+            {formatSetupDateLine(draft.date)}
+            {SHIFT_TYPE_LABELS[draft.shiftType]
+              ? ` · משמרת ${SHIFT_TYPE_LABELS[draft.shiftType]}`
               : ''}
           </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-1">
+          <h2 className="mt-0.5 font-display text-[27px] font-extrabold leading-tight tracking-tight">
+            סימון נוכחות
+          </h2>
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            <div className="rounded-2xl border border-white/20 bg-white/[0.13] px-3 py-2.5 text-center">
+              <p className="font-display text-[22px] font-extrabold leading-none">
+                <Ltr>
+                  {draft.presentWorkerIds.length}/{attendanceWorkers.length}
+                </Ltr>
+              </p>
+              <p className="mt-1 text-[11.5px] text-white/90">
+                נוכחים{draft.gateManagerWorkerId ? ' · כולל מנהל משמרת' : ''}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-white/20 bg-white/[0.13] px-3 py-2.5 text-center">
+              <p className="font-display text-[22px] font-extrabold leading-none tabular-nums">
+                {feasibility.totalStandard}
+              </p>
+              <p className="mt-1 text-[11.5px] text-white/90">תקן עמדות</p>
+            </div>
+            <div
+              className={`rounded-2xl border px-3 py-2.5 text-center ${
+                feasibility.insufficientCount > 0
+                  ? 'border-hard/50 bg-hard/25'
+                  : feasibility.tightCount > 0
+                    ? 'border-amber-300/50 bg-amber-400/[0.18]'
+                    : 'border-white/20 bg-white/[0.13]'
+              }`}
+            >
+              <p
+                className={`font-display text-[22px] font-extrabold leading-none ${
+                  feasibility.insufficientCount > 0
+                    ? 'text-red-200'
+                    : feasibility.tightCount > 0
+                      ? 'text-amber-300'
+                      : ''
+                }`}
+              >
+                {feasibility.insufficientCount > 0
+                  ? 'חוסר'
+                  : feasibility.tightCount > 0
+                    ? 'הדוק'
+                    : draft.activeLaneIds.length > 0 &&
+                        draft.presentWorkerIds.length > 0
+                      ? 'תקין'
+                      : '—'}
+              </p>
+              <p className="mt-1 text-[11.5px] text-white/90">בדיקה מקדימה</p>
+            </div>
+          </div>
+        <div className="mt-3.5 flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setAllActiveWorkers(true)}
-            className="ui-btn ui-btn-secondary min-h-9 !px-2.5 !py-1 text-xs"
+            className="rounded-full bg-white px-4 py-2 text-[13px] font-extrabold hero-ink shadow-[0_10px_22px_rgb(0_0_0/0.2)] transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             כל הפעילים
           </button>
@@ -136,7 +198,7 @@ export function AttendanceStep(props: AttendanceStepProps) {
                   lastSameType.gateManagerWorkerId ?? null,
               })
             }}
-            className="ui-btn ui-btn-ghost min-h-9 !px-2.5 !py-1 text-xs disabled:opacity-60"
+            className="rounded-full bg-white/[0.14] px-4 py-2 text-[13px] font-bold text-white ring-1 ring-white/25 transition hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-40"
           >
             כמו במשמרת הקודמת
           </button>
@@ -167,7 +229,7 @@ export function AttendanceStep(props: AttendanceStepProps) {
                   `סומנו ${continuingPreview.workerIds.length} ממשיכים מהמשמרת הקודמת`,
                 )
               }}
-              className="ui-btn ui-btn-ghost min-h-9 !px-2.5 !py-1 text-xs"
+              className="rounded-full bg-white/[0.08] px-4 py-2 text-[13px] font-bold text-white ring-1 ring-white/20 transition hover:bg-white/[0.16] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               title="סמן מי שהשעות האישיות שלו ממשיכות למשמרת הזו"
             >
               ממשיכים מהבוקר
@@ -177,7 +239,7 @@ export function AttendanceStep(props: AttendanceStepProps) {
             </button>
           ) : morningShift && !continuingPreview.sourceHadWindows ? (
             <span
-              className="text-[11px] font-medium text-ink-soft"
+              className="text-[11px] font-medium text-white/80"
               title="שמרו שוב את משמרת הבוקר אחרי בחירת שעות אישיות"
             >
               אין שעות שמורות בבוקר להמשך
@@ -191,7 +253,7 @@ export function AttendanceStep(props: AttendanceStepProps) {
               onClick={() =>
                 setGateManager(morningShift.gateManagerWorkerId!)
               }
-              className="ui-btn ui-btn-ghost min-h-9 !px-2.5 !py-1 text-xs"
+              className="rounded-full bg-white/[0.08] px-4 py-2 text-[13px] font-bold text-white ring-1 ring-white/20 transition hover:bg-white/[0.16] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               title="המשך מנהל המשמרת מהבוקר"
             >
               מנהל משמרת מהבוקר
@@ -247,7 +309,7 @@ export function AttendanceStep(props: AttendanceStepProps) {
                     : `נמשכו ${matched.length} עובדים מסידור העבודה`,
                 )
               }}
-              className="ui-btn ui-btn-primary min-h-9 !px-2.5 !py-1 text-xs"
+              className="rounded-full bg-white px-4 py-2 text-[13px] font-extrabold hero-ink shadow-[0_10px_22px_rgb(0_0_0/0.2)] transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               title="משוך את כל העובדים ששובצו בסידור העבודה ושעותיהם חופפות למשמרת זו (כולל ממשיכים)"
             >
               מהסידור ({rosterOverlap.workers.length})
@@ -256,7 +318,7 @@ export function AttendanceStep(props: AttendanceStepProps) {
           <button
             type="button"
             onClick={() => setAllActiveWorkers(false)}
-            className="ui-btn ui-btn-ghost min-h-9 !px-2.5 !py-1 text-xs"
+            className="rounded-full bg-white/[0.08] px-4 py-2 text-[13px] font-bold text-white ring-1 ring-white/20 transition hover:bg-white/[0.16] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             ניקוי
           </button>
@@ -267,15 +329,15 @@ export function AttendanceStep(props: AttendanceStepProps) {
               setGuestPickerOpen(true)
               void loadGuestCatalog()
             }}
-            className="ui-btn ui-btn-ghost min-h-9 !px-2.5 !py-1 text-xs"
+            className="rounded-full bg-white/[0.08] px-4 py-2 text-[13px] font-bold text-white ring-1 ring-white/20 transition hover:bg-white/[0.16] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             title="הוסף מאורח ממחלקה אחרת"
           >
             הוסף מאורח
           </button>
         </div>
-        <div className="relative">
+        <div className="relative mt-3">
           <Search
-            className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-soft"
+            className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-500"
             aria-hidden
           />
           <input
@@ -284,11 +346,12 @@ export function AttendanceStep(props: AttendanceStepProps) {
             onChange={(e) => setAttendanceQuery(e.target.value)}
             placeholder="חיפוש לפי שם"
             aria-label={`חיפוש ${people.plural}`}
-            className="ui-field min-h-10 w-full pe-3 ps-10"
+            className="min-h-11 w-full rounded-2xl border border-white/40 bg-white/[0.96] pe-3 ps-10 text-[15px] text-slate-900 shadow-sm outline-none placeholder:text-slate-500 focus-visible:ring-2 focus-visible:ring-white"
           />
         </div>
+        </div>
       </div>
-      <ul className="grid items-start gap-2 sm:grid-cols-2">
+      <ul className="grid items-start gap-2.5 sm:grid-cols-2">
         {filteredAttendance.map((w) => {
           const on = draft.presentWorkerIds.includes(w.id)
           const isGate = draft.gateManagerWorkerId === w.id
@@ -312,10 +375,10 @@ export function AttendanceStep(props: AttendanceStepProps) {
           return (
             <li key={w.id} className="min-w-0">
               <div
-                className={`flex w-full flex-col rounded-2xl border transition-colors duration-150 ${
+                className={`flex w-full flex-col rounded-[22px] border shadow-[0_8px_24px_rgb(15_42_107/0.07)] transition-colors duration-150 ${
                   on || isGate
-                    ? 'border-brand/40 bg-brand/[0.045] shadow-sm ring-2 ring-brand/10'
-                    : 'border-line/80 bg-card hover:border-brand/25 hover:shadow-sm'
+                    ? 'border-brand bg-card ring-2 ring-brand/25'
+                    : 'border-line/80 bg-card hover:border-brand/25'
                 }`}
               >
                 <div className="flex min-h-[4.25rem] items-stretch gap-1 sm:gap-1.5">
@@ -345,7 +408,7 @@ export function AttendanceStep(props: AttendanceStepProps) {
                   }`}
                 >
                   <span
-                    className={`flex size-6 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                    className={`flex size-8 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
                       on || (managerOnly && isGate)
                         ? 'border-brand bg-brand text-white shadow-sm'
                         : 'border-line bg-surface'
@@ -353,8 +416,14 @@ export function AttendanceStep(props: AttendanceStepProps) {
                     aria-hidden
                   >
                     {on || (managerOnly && isGate) ? (
-                      <Check className="size-3" />
+                      <Check className="size-4" />
                     ) : null}
+                  </span>
+                  <span
+                    className={`flex size-11 shrink-0 items-center justify-center rounded-2xl text-[14px] font-extrabold ring-1 ring-black/5 ${avatarColor(w.fullName)}`}
+                    aria-hidden
+                  >
+                    {workerInitials(w.fullName)}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-1.5">
@@ -365,28 +434,28 @@ export function AttendanceStep(props: AttendanceStepProps) {
                         <TraineeBadge />
                       ) : null}
                       {guestIdSet.has(w.id) ? (
-                        <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-bold text-accent">
+                        <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent">
                           אורח
                         </span>
                       ) : null}
                       {w.isManager ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-surface px-1.5 py-0.5 text-[10px] font-bold text-ink-soft ring-1 ring-line">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand-deep ring-1 ring-brand/20">
                           מנהל
                         </span>
                       ) : null}
                       {nightRec ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-warn-soft px-1.5 py-0.5 text-[10px] font-bold text-warn ring-1 ring-warn/20">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-warn-soft px-2 py-0.5 text-[10px] font-bold text-warn ring-1 ring-warn/20">
                           <Moon className="size-3" aria-hidden />
                           יצא מלילה אתמול
                         </span>
                       ) : null}
                       {wasMorningGate ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-brand/10 px-1.5 py-0.5 text-[10px] font-bold text-brand ring-1 ring-brand/25">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-bold text-brand ring-1 ring-brand/25">
                           <Shield className="size-3" aria-hidden />
                           מנהל משמרת בבוקר
                         </span>
                       ) : wasMorning ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-bold text-accent ring-1 ring-accent/20">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent ring-1 ring-accent/20">
                           <Sun className="size-3" aria-hidden />
                           היה בבוקר היום
                         </span>
@@ -404,7 +473,7 @@ export function AttendanceStep(props: AttendanceStepProps) {
                                 : 'bg-surface text-ink-soft ring-line'
                         return (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ring-1 ${cls}`}
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${cls}`}
                             title={`סידור עבודה: ${ro.shiftModelName} (${ro.assignedStart}–${ro.assignedEnd}) · חופף ${ro.overlapStart}–${ro.overlapEnd}`}
                           >
                             {ro.badge}
@@ -415,14 +484,14 @@ export function AttendanceStep(props: AttendanceStepProps) {
                     {w.isInspector ? (
                       <span className="mt-0.5 flex flex-wrap gap-1">
                         {certs.length === 0 ? (
-                          <span className="rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-medium text-ink-soft ring-1 ring-line">
+                          <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-soft ring-1 ring-line">
                             ללא הסמכה
                           </span>
                         ) : (
                           certs.map((c) => (
                             <span
                               key={c}
-                              className="rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-medium text-ink-soft ring-1 ring-line"
+                              className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-soft ring-1 ring-line"
                             >
                               {c}
                             </span>
@@ -444,9 +513,9 @@ export function AttendanceStep(props: AttendanceStepProps) {
                       e.stopPropagation()
                       setGateManager(isGate ? null : w.id)
                     }}
-                    className={`m-1.5 flex min-h-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[10px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+                    className={`m-2 flex min-h-11 shrink-0 flex-col items-center justify-center gap-0.5 self-center rounded-2xl px-3 py-2 text-[11px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
                       isGate
-                        ? 'bg-brand text-white shadow-sm'
+                        ? 'brand-gradient text-white shadow-sm'
                         : 'bg-surface text-ink-soft ring-1 ring-line hover:bg-brand/10 hover:text-brand'
                     }`}
                     title={

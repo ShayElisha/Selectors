@@ -105,6 +105,16 @@ import { useApp } from '../context/AppContext'
 import type { AppData, LaneAssignment, ShiftType, Worker } from '../types'
 import { mergeShiftRoster } from '../lib/guestWorkers'
 import { WorkerCombobox } from './WorkerCombobox'
+import {
+  buildBoardScoreProfiles,
+  computeBoardScore,
+} from '../lib/boardScore'
+import {
+  BoardScoreBreakdown,
+  BoardScoreRing,
+  scoreColor,
+  useScoreDelta,
+} from './BoardScore'
 
 export interface BoardStepProps {
   draft: ShiftDraft
@@ -940,6 +950,72 @@ export function BoardStep({
     return { full, total: orderedActiveLaneIds.length, missing, firstMissingLaneName }
   }, [orderedActiveLaneIds, data.lanes, draft.staffingOverrides, draft.assignments])
 
+  // Live board score: history profiles are built once per present roster,
+  // then each board edit only re-runs the cheap evaluation.
+  const scoreWorkers = useMemo(
+    () =>
+      rosterWorkers.filter(
+        (worker) =>
+          draft.presentWorkerIds.includes(worker.id) &&
+          worker.id !== draft.gateManagerWorkerId,
+      ),
+    [rosterWorkers, draft.presentWorkerIds, draft.gateManagerWorkerId],
+  )
+  const scoreProfiles = useMemo(
+    () =>
+      buildBoardScoreProfiles({
+        workers: scoreWorkers,
+        history: data.history,
+        date: draft.date,
+        shiftType: draft.shiftType,
+        allLanes: data.lanes,
+      }),
+    [scoreWorkers, data.history, draft.date, draft.shiftType, data.lanes],
+  )
+  const boardScore = useMemo(() => {
+    const frozen = new Set(draft.frozenLaneIds ?? [])
+    const lanes = data.lanes
+      .filter(
+        (lane) =>
+          draft.activeLaneIds.includes(lane.id) &&
+          !isGateManagerLane(lane) &&
+          !frozen.has(lane.id),
+      )
+      .map((lane) => ({
+        ...lane,
+        staffingStandard: effectiveStaffingStandard(
+          lane,
+          draft.staffingOverrides,
+        ),
+      }))
+    return computeBoardScore({
+      assignments: draft.assignments,
+      lanes,
+      workers: scoreWorkers,
+      history: data.history,
+      date: draft.date,
+      shiftType: draft.shiftType,
+      morning: morningCtx,
+      profiles: scoreProfiles,
+    })
+  }, [
+    draft.assignments,
+    draft.activeLaneIds,
+    draft.frozenLaneIds,
+    draft.staffingOverrides,
+    draft.date,
+    draft.shiftType,
+    data.lanes,
+    data.history,
+    scoreWorkers,
+    scoreProfiles,
+    morningCtx,
+  ])
+  const scoreDelta = useScoreDelta(
+    boardScore.score,
+    `${draft.date}|${draft.shiftType}|${baselineKey}`,
+  )
+
   const renderWorkerSelect = (
     lane: (typeof data.lanes)[number],
     laneId: string,
@@ -1253,6 +1329,7 @@ export function BoardStep({
               {pluralizeHe(draft.presentWorkerIds.length, { one: 'נוכח אחד', two: 'שני נוכחים', many: 'נוכחים' })}
             </p>
           </div>
+          <BoardScoreRing score={boardScore.score} delta={scoreDelta} />
           {gateManagerName ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/35 bg-white/15 px-3 py-1.5 text-[12px] font-bold">
               <Shield className="size-3.5" aria-hidden />
@@ -1461,6 +1538,8 @@ export function BoardStep({
           />
         </div>
       </div>
+
+      <BoardScoreBreakdown data={boardScore} />
 
       <div
         className={`rounded-[22px] border px-3.5 py-3 shadow-[var(--shadow-panel)] sm:px-4 ${
@@ -2440,6 +2519,28 @@ export function BoardStep({
           <span className="hidden text-[11px] font-semibold sm:inline">
             {isSaved ? 'נשמר' : 'לא נשמר'}
           </span>
+        </div>
+
+        <div
+          className="shrink-0 px-1 text-center"
+          role="status"
+          aria-label={`ציון שיבוץ ${boardScore.score} מתוך 100`}
+          title={boardScore.mainReason ?? 'ציון שיבוץ'}
+        >
+          <p
+            className="font-display text-[20px] font-extrabold leading-none tabular-nums"
+            style={{ color: scoreColor(boardScore.score) }}
+          >
+            {boardScore.score}
+            {scoreDelta != null && scoreDelta !== 0 ? (
+              <span className="ms-1 text-[11px] font-bold">
+                {scoreDelta > 0 ? `▲+${scoreDelta}` : `▼${scoreDelta}`}
+              </span>
+            ) : null}
+          </p>
+          <p className="mt-0.5 text-[9px] font-semibold text-ink-soft">
+            ציון שיבוץ
+          </p>
         </div>
 
         {locked ? (

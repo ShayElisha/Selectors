@@ -159,6 +159,16 @@ import {
 } from '../lib/shiftWizard'
 import type { ShiftType } from '../types'
 import {
+  buildBoardScoreProfiles,
+  computeBoardScore,
+  type BoardScore,
+} from '../lib/boardScore'
+import {
+  BoardScoreBreakdown,
+  scoreColor,
+  useScoreDelta,
+} from '../components/BoardScore'
+import {
   LanesStep,
 } from './shift/LanesStep'
 import {
@@ -618,6 +628,91 @@ export function ShiftPage() {
   const guestIdSet = useMemo(
     () => new Set(draft?.guestWorkerIds ?? []),
     [draft?.guestWorkerIds],
+  )
+
+  // Live score for the rounds board: average of the per-round board scores,
+  // recomputed on every manual cell edit. Profiles are built once per roster.
+  const roundsScoreWorkers = useMemo(
+    () =>
+      draft && usesRounds(draft)
+        ? selectorStaff(
+            shiftRoster,
+            draft.presentWorkerIds,
+            draft.gateManagerWorkerId,
+          )
+        : [],
+    [draft, shiftRoster],
+  )
+  const roundsScoreProfiles = useMemo(
+    () =>
+      draft
+        ? buildBoardScoreProfiles({
+            workers: roundsScoreWorkers,
+            history: data.history,
+            date: draft.date,
+            shiftType: draft.shiftType,
+            allLanes: data.lanes,
+          })
+        : new Map(),
+    [draft, roundsScoreWorkers, data.history, data.lanes],
+  )
+  const roundsScore = useMemo<BoardScore | null>(() => {
+    if (!draft || !usesRounds(draft) || !(draft.rounds?.length)) return null
+    const lanes = selectorLanes(data.lanes, draft.activeLaneIds).map(
+      (lane) => ({
+        ...lane,
+        staffingStandard: effectiveStaffingStandard(
+          lane,
+          draft.staffingOverrides,
+        ),
+      }),
+    )
+    const perRound = draft.rounds.map((round) =>
+      computeBoardScore({
+        assignments: round.assignments,
+        lanes,
+        workers: roundsScoreWorkers,
+        history: data.history,
+        date: draft.date,
+        shiftType: draft.shiftType,
+        morning: morningCtx,
+        profiles: roundsScoreProfiles,
+      }),
+    )
+    const worst = perRound.reduce((a, b) => (b.score < a.score ? b : a))
+    const average = (values: number[]) =>
+      values.reduce((sum, value) => sum + value, 0) / values.length
+    return {
+      score: Math.round(average(perRound.map((entry) => entry.score))),
+      legal: perRound.every((entry) => entry.legal),
+      components: worst.components.map((component, index) => ({
+        ...component,
+        value: Math.round(
+          average(perRound.map((entry) => entry.components[index]?.value ?? 0)),
+        ),
+        points:
+          Math.round(
+            average(
+              perRound.map((entry) => entry.components[index]?.points ?? 0),
+            ) * 10,
+          ) / 10,
+      })),
+      reasons: worst.reasons,
+      mainReason: worst.mainReason,
+      understaffedSlots: perRound.reduce(
+        (sum, entry) => sum + entry.understaffedSlots,
+        0,
+      ),
+      filledSlots: perRound.reduce((sum, entry) => sum + entry.filledSlots, 0),
+      requiredSlots: perRound.reduce(
+        (sum, entry) => sum + entry.requiredSlots,
+        0,
+      ),
+    }
+  }, [draft, data.lanes, data.history, roundsScoreWorkers, roundsScoreProfiles, morningCtx])
+  const roundsScoreDelta = useScoreDelta(
+    roundsScore?.score ?? 0,
+    draft ? `rounds|${draft.date}|${draft.shiftType}` : 'rounds',
   )
 
   const feasibility = useMemo(() => {
@@ -1178,7 +1273,7 @@ export function ShiftPage() {
       )}
 
       {shiftStep !== 'board' ? (
-      <ol className="flex gap-1.5 sm:gap-2" aria-label="שלבי שיבוץ">
+      <ol className="flex gap-2" aria-label="שלבי שיבוץ">
         {STEPS.map((s, i) => {
           const done = i < stepIndex
           const active = i === stepIndex
@@ -1222,11 +1317,11 @@ export function ShiftPage() {
                   if (s.id === 'board' && (!lanesOk || !attOk)) return
                   setShiftStep(s.id)
                 }}
-                className={`flex w-full flex-col items-center gap-0.5 rounded-xl px-1 py-2 text-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:gap-1 sm:px-2 sm:py-2.5 ${
+                className={`flex w-full flex-col items-center gap-0.5 rounded-full px-2 py-2.5 text-center shadow-[0_8px_24px_rgb(15_42_107/0.07)] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:px-3 ${
                   active
-                    ? 'bg-brand text-white shadow-md ring-2 ring-brand/15 ring-offset-2 ring-offset-card'
+                    ? 'brand-gradient text-white shadow-[0_12px_28px_var(--hero-shadow)]'
                     : done
-                      ? 'bg-ok-soft text-ok ring-1 ring-ok/15'
+                      ? 'bg-ok-soft text-ok ring-1 ring-ok/20'
                       : blocked
                         ? 'bg-card text-ink-soft/50 ring-1 ring-line/80'
                       : 'bg-card text-ink-soft ring-1 ring-line/80 hover:border-brand/20 hover:text-ink'
@@ -1317,7 +1412,7 @@ export function ShiftPage() {
 
       {/* Sticky feasibility + actions (steps 1–2) */}
       {(shiftStep === 'lanes' || shiftStep === 'attendance') && (
-        <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[45] border-t border-line/80 bg-card/95 px-3 py-2.5 shadow-[0_-8px_24px_rgb(15_28_46/0.08)] backdrop-blur-md no-print sm:px-4 lg:bottom-0">
+        <div className="fixed inset-x-2 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] z-[45] rounded-[22px] border border-line/70 bg-card/95 px-3 py-3 shadow-[0_16px_40px_rgb(15_28_46/0.22)] backdrop-blur-md no-print sm:inset-x-4 sm:px-4 lg:bottom-3">
           <div className="flex w-full flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-3">
@@ -1640,6 +1735,31 @@ export function ShiftPage() {
                 שיבוץ {roleName}
               </h2>
             </div>
+            {roundsScore ? (
+              <div
+                className="shrink-0 px-1 text-center"
+                role="status"
+                aria-label={`ציון שיבוץ ${roundsScore.score} מתוך 100`}
+                title={roundsScore.mainReason ?? 'ציון שיבוץ'}
+              >
+                <p
+                  className="font-display text-[20px] font-extrabold leading-none tabular-nums"
+                  style={{ color: scoreColor(roundsScore.score) }}
+                >
+                  {roundsScore.score}
+                  {roundsScoreDelta != null && roundsScoreDelta !== 0 ? (
+                    <span className="ms-1 text-[11px] font-bold">
+                      {roundsScoreDelta > 0
+                        ? `▲+${roundsScoreDelta}`
+                        : `▼${roundsScoreDelta}`}
+                    </span>
+                  ) : null}
+                </p>
+                <p className="mt-0.5 text-[9px] font-semibold text-ink-soft">
+                  ציון שיבוץ
+                </p>
+              </div>
+            ) : null}
             <div
               className="inline-flex shrink-0 rounded-xl border border-line/80 bg-card p-0.5"
               role="group"
@@ -1856,6 +1976,8 @@ export function ShiftPage() {
               </div>
             </div>
           ) : null}
+
+          {roundsScore ? <BoardScoreBreakdown data={roundsScore} /> : null}
 
           {draft.quality ? (
             <section
