@@ -932,22 +932,29 @@ export function BoardStep({
           ? `נשמר · ${lastSavedAt.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}`
           : 'טרם נשמר'
   const isSaved = !draftDirty && !boardDirty && Boolean(lastSavedAt)
+  // Staffing is measured against the standard (תקן), not lane count:
+  // a lane with standard 2 and one worker is one missing, and the tiles
+  // and progress bar count filled slots out of the total standard.
   const boardStats = useMemo(() => {
     let full = 0
     let missing = 0
+    let filledSlots = 0
+    let standardTotal = 0
     let firstMissingLaneName: string | null = null
     for (const laneId of orderedActiveLaneIds) {
       const lane = data.lanes.find((l) => l.id === laneId)
       if (!lane) continue
       const std = effectiveStaffingStandard(lane, draft.staffingOverrides)
       const filled = (draft.assignments.find((a) => a.laneId === laneId)?.workerIds ?? []).filter(Boolean).length
+      standardTotal += std
+      filledSlots += Math.min(filled, std)
       if (filled >= std) full += 1
       else {
         missing += std - filled
         if (!firstMissingLaneName) firstMissingLaneName = lane.name
       }
     }
-    return { full, total: orderedActiveLaneIds.length, missing, firstMissingLaneName }
+    return { full, total: orderedActiveLaneIds.length, missing, filledSlots, standardTotal, firstMissingLaneName }
   }, [orderedActiveLaneIds, data.lanes, draft.staffingOverrides, draft.assignments])
 
   // Live board score: history profiles are built once per present roster,
@@ -1511,10 +1518,10 @@ export function BoardStep({
         <div className="relative mt-3 grid grid-cols-3 gap-2">
           <div className="rounded-2xl border border-white/20 bg-white/[0.13] px-3 py-2.5">
             <p className="font-display text-[21px] font-extrabold leading-none tabular-nums">
-              {boardStats.full}
-              <span className="text-[13px] font-bold text-white/80">/{boardStats.total}</span>
+              {boardStats.filledSlots}
+              <span className="text-[13px] font-bold text-white/80">/{boardStats.standardTotal}</span>
             </p>
-            <p className="mt-1 text-[11.5px] text-white/90">נתיבים מלאים</p>
+            <p className="mt-1 text-[11.5px] text-white/90">מאויש לפי תקן</p>
           </div>
           <div className={`rounded-2xl border px-3 py-2.5 ${boardStats.missing > 0 ? 'border-amber-300/50 bg-amber-400/20' : 'border-white/20 bg-white/[0.13]'}`}>
             <p className={`font-display text-[21px] font-extrabold leading-none tabular-nums ${boardStats.missing > 0 ? 'text-amber-200' : ''}`}>
@@ -1522,8 +1529,8 @@ export function BoardStep({
             </p>
             <p className="mt-1 truncate text-[11.5px] text-white/90">
               {boardStats.missing > 0
-                ? `${people.plural} חסרים${boardStats.firstMissingLaneName ? ` · ${boardStats.firstMissingLaneName}` : ''}`
-                : 'אין חוסרים'}
+                ? `${people.plural} חסרים לפי תקן${boardStats.firstMissingLaneName ? ` · ${boardStats.firstMissingLaneName}` : ''}`
+                : 'אין חוסרים לפי תקן'}
             </p>
           </div>
           <button
@@ -1542,7 +1549,7 @@ export function BoardStep({
         <div className="relative mt-3 h-2 overflow-hidden rounded-full bg-white/25" aria-hidden>
           <div
             className="h-full rounded-full bg-gradient-to-l from-amber-400 to-emerald-400 transition-[width] duration-300"
-            style={{ width: `${boardStats.total > 0 ? Math.round((boardStats.full / boardStats.total) * 100) : 0}%` }}
+            style={{ width: `${boardStats.standardTotal > 0 ? Math.round((boardStats.filledSlots / boardStats.standardTotal) * 100) : 0}%` }}
           />
         </div>
       </div>
