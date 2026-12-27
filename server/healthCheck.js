@@ -1,5 +1,6 @@
 import { getDb, operationalDbTargets } from './db.js'
 import { notifyOpsAlert } from './alerts.js'
+import { lastPiiMigrationRuns } from './piiMigration.js'
 
 /**
  * Daily self-check run by cron: verifies every operational database answers
@@ -34,6 +35,28 @@ export async function runHealthCheck() {
       targets.push({ target, db: 'error', deadJobs: null })
     }
   }
+  // PII migration must record a run at least every 48h; a missing or stale
+  // record means the cron is not running or not finishing.
+  const piiMigration = await lastPiiMigrationRuns().catch(() => [])
+  for (const { target, lastRun } of piiMigration) {
+    const ageMs = lastRun?.finishedAt
+      ? Date.now() - new Date(lastRun.finishedAt).getTime()
+      : Infinity
+    if (ageMs > 48 * 60 * 60 * 1000) {
+      ok = false
+      console.error(
+        `ALERT [health-check] no PII migration run recorded for ${target} in 48h`,
+      )
+    }
+  }
+  const piiSummary = piiMigration.map(({ target, lastRun }) => ({
+    target,
+    lastRunAt: lastRun?.finishedAt || null,
+    complete: Boolean(lastRun?.complete),
+    changedWorkers: lastRun?.changedWorkers ?? null,
+    changedAudit: lastRun?.changedAudit ?? null,
+  }))
+  console.log(`[health-check] piiMigration ${JSON.stringify(piiSummary)}`)
   if (ok) {
     console.log('[health-check] all databases ok, no dead jobs')
   } else {
@@ -45,5 +68,5 @@ export async function runHealthCheck() {
       ),
     )
   }
-  return { ok, targets }
+  return { ok, targets, piiMigration: piiSummary }
 }

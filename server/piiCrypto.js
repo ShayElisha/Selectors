@@ -72,8 +72,29 @@ function activeKeyId(keys) {
   return Object.keys(keys)[0] || ''
 }
 
+const keyMaterialCache = new Map()
 function keyMaterial(secret, purpose) {
-  return scryptSync(secret, `getin-pii-${purpose}-v2`, 32)
+  // scrypt is deliberately expensive; deriving on every encrypt/decrypt made
+  // bulk work (PII migration, worker lists) take seconds per record.
+  const cacheKey = `${purpose}:${secret}`
+  let material = keyMaterialCache.get(cacheKey)
+  if (!material) {
+    material = scryptSync(secret, `getin-pii-${purpose}-v2`, 32)
+    if (keyMaterialCache.size > 16) keyMaterialCache.clear()
+    keyMaterialCache.set(cacheKey, material)
+  }
+  return material
+}
+
+const legacyKeyCache = new Map()
+function legacyKeyMaterial(secret) {
+  let material = legacyKeyCache.get(secret)
+  if (!material) {
+    material = scryptSync(secret, 'getin-pii-v1', 32)
+    if (legacyKeyCache.size > 16) legacyKeyCache.clear()
+    legacyKeyCache.set(secret, material)
+  }
+  return material
 }
 
 function keyRing() {
@@ -134,7 +155,7 @@ export function piiLookupCandidates(value) {
   const keys = configuredKeys()
   const hashes = new Set([piiLookupHash(value)])
   for (const secret of Object.values(keys)) {
-    const legacyKey = scryptSync(secret, 'getin-pii-v1', 32)
+    const legacyKey = legacyKeyMaterial(secret)
     hashes.add(createHmac('sha256', legacyKey).update(normalized).digest('hex'))
   }
   return [...hashes]
@@ -152,7 +173,7 @@ function decryptVersionOne(text) {
   if (!legacySecret || legacySecret.length < 16) {
     throw new Error('Legacy PII key is required to decrypt enc:v1 data')
   }
-  const key = scryptSync(legacySecret, 'getin-pii-v1', 32)
+  const key = legacyKeyMaterial(legacySecret)
   const decipher = createDecipheriv(
     'aes-256-gcm',
     key,
@@ -251,12 +272,16 @@ export function sealWorkerPii(worker) {
     'apartment',
   ]) {
     if (next[field]) {
-      const clear = isPiiEncrypted(next[field])
-        ? decryptPii(next[field])
-        : String(next[field])
+      const value = String(next[field])
+      const activeId = activeKeyId(configuredKeys())
+      const alreadySealed =
+        activeId && value.startsWith(`${PREFIX}${activeId}.`)
+      const clear = isPiiEncrypted(value) ? decryptPii(value) : value
       if (field === 'email') next.emailLookup = piiLookupHash(clear)
       if (field === 'phone') next.phoneLookup = piiLookupHash(clear)
-      next[field] = encryptPii(clear)
+      // Already encrypted with the active key: keep the ciphertext as-is.
+      // Re-encrypting on every save/migration churns writes for no gain.
+      if (!alreadySealed) next[field] = encryptPii(clear)
     }
   }
   delete next.phoneSealed
