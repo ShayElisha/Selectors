@@ -576,20 +576,30 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-dvh w-full min-w-0 flex-col overflow-x-clip">
-      <header className="sticky top-0 z-40 w-full px-3 pt-3 no-print sm:px-6 sm:pt-4">
-        <div className="relative flex w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-3 overflow-hidden rounded-[26px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] px-4 py-3.5 text-white shadow-[0_14px_34px_rgba(11,42,107,0.30)] sm:px-5">
+      <header className="sticky top-0 z-40 w-full px-2 pt-2 no-print sm:px-6 sm:pt-4">
+        <div className="relative flex w-full min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-2 overflow-hidden rounded-[20px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] px-3 py-2.5 sm:gap-x-3 sm:gap-y-3 sm:rounded-[26px] sm:px-5 sm:py-3.5 text-white shadow-[0_14px_34px_rgba(11,42,107,0.30)]">
           <div className="pointer-events-none absolute -left-12 -top-16 size-44 rounded-full bg-sky-400/20 blur-2xl" aria-hidden />
           <div className="pointer-events-none absolute -bottom-20 right-1/4 size-40 rounded-full bg-teal-300/15 blur-2xl" aria-hidden />
         <div className="contents">
           <div className="contents">
-            <div className="relative order-1 flex min-w-0 flex-1 items-center gap-2.5">
-              <BrandMark className="size-10 shrink-0 sm:size-11" />
+            <div className="relative order-1 flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
+              <BrandMark className="size-8 shrink-0 sm:size-11" />
               <div className="min-w-0">
-                <span className="block truncate font-display text-xl font-extrabold leading-tight tracking-tight text-white sm:text-2xl">
+                <span className="block truncate font-display text-lg font-extrabold leading-tight tracking-tight text-white sm:text-2xl">
                   שיבוצון
                 </span>
-                <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-white/85 sm:text-[13px]">
-                  <span className="min-w-0 truncate">
+                <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-white/85 sm:text-[13px]">
+                  <span className="whitespace-nowrap sm:hidden">
+                    {isManagersModule
+                      ? 'מנהלים'
+                      : module === 'rostering'
+                        ? 'סידור'
+                        : MODULE_LABELS[module]}
+                    {(orgProfile.name || user?.orgName)
+                      ? ` · ${orgProfile.name || user?.orgName}`
+                      : ''}
+                  </span>
+                  <span className="hidden min-w-0 truncate sm:inline">
                     {isManagersModule
                       ? 'ניהול מנהלים והרשאות מודולים'
                       : module === 'rostering'
@@ -603,7 +613,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     <img
                       src={orgProfile.logo}
                       alt={orgProfile.name || 'לוגו הארגון'}
-                      className="size-6 shrink-0 rounded-md bg-white/90 object-contain p-0.5"
+                      className="size-5 shrink-0 rounded-md bg-white/90 object-contain p-0.5 sm:size-6"
                     />
                   ) : null}
                 </p>
@@ -615,7 +625,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 user.modules.security ||
                 user.modules.rostering) && (
                 <div
-                  className="relative order-3 flex w-full flex-wrap items-center gap-1.5"
+                  className="relative order-3 flex w-full flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-1.5 sm:overflow-visible sm:pb-0"
                   role="group"
                   aria-label={
                     user.isOrgManager
@@ -645,7 +655,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                               setView('home')
                             }
                           }}
-                          className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                          className={`shrink-0 whitespace-nowrap rounded-full px-2 py-1 text-xs font-bold sm:px-3.5 sm:py-1.5 sm:text-[13px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                             active
                               ? 'bg-white text-[#0b2a6b] shadow-sm'
                               : 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
@@ -660,7 +670,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       type="button"
                       aria-pressed={view === 'managers'}
                       onClick={() => setView('managers')}
-                      className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                      className={`shrink-0 whitespace-nowrap rounded-full px-2 py-1 text-xs font-bold sm:px-3.5 sm:py-1.5 sm:text-[13px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                         view === 'managers'
                           ? 'bg-white text-[#0b2a6b] shadow-sm'
                           : 'border border-white/25 bg-white/10 text-white hover:bg-white/20'
@@ -675,7 +685,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
 
         <div
-          className="relative order-2 ms-auto inline-flex shrink-0 items-center justify-end gap-1.5 sm:gap-2"
+          className="relative order-2 ms-auto inline-flex shrink-0 items-center justify-end gap-1 sm:gap-2"
           aria-label="סטטוס וחשבון"
         >
           <div
@@ -709,14 +719,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 aria-expanded={profileOpen}
                 aria-haspopup="menu"
                 aria-label="תפריט משתמש"
-                className="group inline-flex h-10 items-center gap-1.5 rounded-full border border-white/25 bg-white/10 py-0 pe-2.5 ps-1 text-white transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                className="group inline-flex h-9 items-center gap-1 rounded-full border border-white/25 bg-white/10 py-0 pe-1.5 ps-1 sm:h-10 sm:gap-1.5 sm:pe-2.5 text-white transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 <UserAvatar
                   name={user.fullName}
                   avatarUrl={user.avatarUrl}
                   size="sm"
                 />
-                <span className="max-w-[4.25rem] truncate text-[13px] font-bold text-white min-[420px]:max-w-[7rem] sm:max-w-[9rem]">
+                <span className="hidden max-w-[9rem] truncate text-[13px] font-bold text-white sm:block">
                   {user.fullName}
                 </span>
                 <ChevronDown
