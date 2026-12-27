@@ -81,21 +81,28 @@ export function BriefingsPage() {
 
   return (
     <div className="space-y-4">
-      <SectionCard
-        title="תדריכים"
-        subtitle="סעיפי תדריך ושאלות לבודקים — כל המנהלים עורכים יחד"
-        actions={
-          tab === 'briefing' ? (
+      <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] p-4 text-white shadow-[0_20px_40px_rgb(11_42_107/0.35)] sm:p-5">
+        <div aria-hidden className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full bg-sky-400/25 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full bg-teal-300/25 blur-3xl" />
+        <div className="relative flex flex-wrap items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[12px] font-semibold text-white/85">סעיפי תדריך ושאלות לבודקים — כל המנהלים עורכים יחד</p>
+            <h2 className="mt-0.5 font-display text-[27px] font-extrabold leading-tight tracking-tight">תדריכים</h2>
+            <p className="mt-0.5 text-[13px] text-white/90 tabular-nums">
+              {sections.length} סעיפי תדריך · {questions.length} שאלות
+            </p>
+          </div>
+          {tab === 'briefing' ? (
             <button
               type="button"
               onClick={() => {
                 setAddingSection(true)
                 setEditingSectionId(null)
               }}
-              className="ui-btn ui-btn-primary !px-2.5 !py-1.5 text-xs sm:!px-3 sm:!py-2 sm:text-sm"
+              className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-3 text-sm font-extrabold text-brand-deep shadow-[0_12px_24px_rgb(0_0_0/0.22)] transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <Plus className="size-4" aria-hidden />
-              הוספה
+              הוספת סעיף
             </button>
           ) : (
             <button
@@ -104,48 +111,40 @@ export function BriefingsPage() {
                 setAddingQuestion(true)
                 setEditingQuestionId(null)
               }}
-              className="ui-btn ui-btn-primary !px-2.5 !py-1.5 text-xs sm:!px-3 sm:!py-2 sm:text-sm"
+              className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-3 text-sm font-extrabold text-brand-deep shadow-[0_12px_24px_rgb(0_0_0/0.22)] transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <Plus className="size-4" aria-hidden />
-              הוספה
+              הוספת שאלה
             </button>
-          )
-        }
-      >
-        <div
-          className="mb-4 flex gap-1 rounded-xl bg-surface p-1 ring-1 ring-line"
-          role="tablist"
-          aria-label="תדריך או שאלות"
-        >
-          {(
-            [
-              {
-                id: 'briefing' as const,
-                label: `תדריך (${sections.length})`,
-              },
-              {
-                id: 'questions' as const,
-                label: `שאלות (${questions.length})`,
-              },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => switchTab(t.id)}
-              className={`min-h-10 flex-1 rounded-lg px-3 text-[13px] font-semibold tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
-                tab === t.id
-                  ? 'bg-card text-ink shadow-sm ring-1 ring-line'
-                  : 'text-ink-soft hover:text-ink'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+          )}
         </div>
+      </div>
 
+      <div className="flex gap-2" role="tablist" aria-label="תדריך או שאלות">
+        {(
+          [
+            { id: 'briefing' as const, label: `תדריך · ${sections.length}` },
+            { id: 'questions' as const, label: `שאלות · ${questions.length}` },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => switchTab(t.id)}
+            className={`min-h-11 flex-1 rounded-full px-3 text-sm font-bold tabular-nums transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+              tab === t.id
+                ? 'bg-gradient-to-l from-brand-button to-[#0f766e] text-white shadow-[0_10px_24px_rgb(11_42_107/0.3)]'
+                : 'bg-card text-ink-soft shadow-sm ring-1 ring-line hover:text-ink'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <SectionCard title={tab === 'briefing' ? 'סעיפי תדריך' : 'שאלות לבודקים'}>
         {tab === 'briefing' ? (
           <>
             {addingSection ? (
@@ -181,7 +180,7 @@ export function BriefingsPage() {
                 <p className="mb-3 text-[12px] text-ink-soft">
                   כוכבית מעלה את הסעיף לראש הרשימה.
                 </p>
-                <ul className="divide-y divide-line/80">
+                <ul className="space-y-2.5">
                 {sections.map((s, idx) => {
                   const prev = sections[idx - 1]
                   const next = sections[idx + 1]
@@ -192,7 +191,11 @@ export function BriefingsPage() {
                   return (
                   <li
                     key={s.id}
-                    className="py-3 first:pt-0 last:pb-0 sm:py-3.5"
+                    className={`rounded-[22px] border p-3.5 shadow-[0_8px_24px_rgb(15_42_107/0.08)] sm:p-4 ${
+                      s.starred
+                        ? 'border-amber-400/70 bg-gradient-to-b from-warn-soft/50 to-card'
+                        : 'border-line/80 bg-card'
+                    }`}
                   >
                     {editingSectionId === s.id ? (
                       <SectionEditor
@@ -238,13 +241,27 @@ export function BriefingsPage() {
                             aria-hidden
                           />
                         </button>
-                        <span className="mt-1 w-6 shrink-0 text-center text-sm font-bold tabular-nums text-ink-soft">
-                          {idx + 1}.
+                        <span
+                          className={`flex size-9 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold tabular-nums text-white shadow-sm ${
+                            s.starred
+                              ? 'bg-gradient-to-br from-amber-500 to-red-600'
+                              : 'bg-gradient-to-br from-brand-button to-[#0f766e]'
+                          }`}
+                        >
+                          {idx + 1}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <h3 className="font-display text-[15px] font-bold text-ink sm:text-base">
-                            {s.title}
-                          </h3>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-display text-[15px] font-bold text-ink sm:text-base">
+                              {s.title}
+                            </h3>
+                            {s.starred ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-warn-soft px-2 py-0.5 text-[11px] font-bold text-warn">
+                                <Star className="size-3 fill-current" aria-hidden />
+                                מועדף
+                              </span>
+                            ) : null}
+                          </div>
                           {s.body ? (
                             <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink-soft">
                               {s.body}
@@ -441,7 +458,7 @@ function SectionEditor({
   const err = touched && !title.trim() ? 'נא להזין כותרת' : null
 
   return (
-    <div className="space-y-3 rounded-xl border border-line bg-surface/60 p-3 sm:p-4">
+    <div className="space-y-3 rounded-[22px] border border-line bg-surface/60 p-3.5 sm:p-4">
       <div>
         <FieldLabel htmlFor="brief-title">כותרת</FieldLabel>
         <input
@@ -512,7 +529,7 @@ function QuestionEditor({
   const [error, setError] = useState<string | null>(null)
 
   return (
-    <div className="space-y-3 rounded-xl border border-line bg-surface/60 p-3 sm:p-4">
+    <div className="space-y-3 rounded-[22px] border border-line bg-surface/60 p-3.5 sm:p-4">
       <div>
         <FieldLabel htmlFor="q-prompt">שאלה</FieldLabel>
         <textarea
@@ -586,10 +603,10 @@ function QuestionRow({
   onDelete: () => void
 }) {
   return (
-    <div className="rounded-xl border border-line/80 bg-surface/40 p-3 sm:p-3.5">
+    <div className="rounded-[22px] border border-line/80 bg-card p-3.5 shadow-[0_8px_24px_rgb(15_42_107/0.08)] sm:p-4">
       <div className="flex gap-2">
-        <span className="mt-0.5 w-5 shrink-0 text-sm font-bold tabular-nums text-ink-soft">
-          {index + 1}.
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-button to-[#0f766e] text-sm font-extrabold tabular-nums text-white shadow-sm">
+          {index + 1}
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-semibold text-ink">{question.prompt}</p>

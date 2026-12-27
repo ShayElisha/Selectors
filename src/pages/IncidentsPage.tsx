@@ -169,7 +169,7 @@ export function IncidentsPage() {
     activeKind === 'fault' &&
     (statusFilter === 'all' || statusFilter === 'resolved')
 
-  const openEditor = (item?: IncidentRecord) => {
+  const openEditor = (item?: IncidentRecord, kindOverride?: IncidentKind) => {
     setEditingId(item?.id)
     setEditor(
       item
@@ -187,7 +187,7 @@ export function IncidentsPage() {
             shiftType: item.shiftType ?? '',
             handlingNotes: item.handlingNotes ?? '',
           }
-        : { ...EMPTY_DRAFT, kind: activeKind },
+        : { ...EMPTY_DRAFT, kind: kindOverride ?? activeKind },
     )
   }
 
@@ -210,46 +210,92 @@ export function IncidentsPage() {
   }
 
   const kindIncidents = incidents.filter((item) => item.kind === activeKind)
-  const openCount = kindIncidents.filter((item) => item.status === 'open').length
-  const workingCount = kindIncidents.filter(
-    (item) => item.status === 'in_progress',
+  const kindLabel = activeKind === 'fault' ? 'תקלה' : 'אירוע'
+  const faults = incidents.filter((item) => item.kind === 'fault')
+  const openFaults = faults.filter(
+    (item) => item.status === 'open' || item.status === 'in_progress',
   ).length
-  const criticalCount = kindIncidents.filter(
+  const criticalFaults = faults.filter(
     (item) =>
       item.severity === 'critical' &&
       item.status !== 'resolved' &&
       item.status !== 'rejected' &&
       item.status !== 'pending_approval',
   ).length
-  const kindLabel = activeKind === 'fault' ? 'תקלה' : 'אירוע'
+  const resolvedFaultCount = faults.filter(
+    (item) => item.status === 'resolved',
+  ).length
+  const faultProgress = faults.length
+    ? Math.round((resolvedFaultCount / faults.length) * 100)
+    : 0
 
   return (
     <div className="space-y-4">
-      <SectionCard
-        title="יומן אירועים ותקלות"
-        subtitle="תיעוד אירועים תפעוליים, תקלות ציוד והטיפול בהם לאורך זמן. דיווחי עובדים נפתחים רק אחרי אישור מנהל."
-        actions={
-          <>
+      <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] p-4 text-white shadow-[0_20px_40px_rgb(11_42_107/0.35)] sm:p-5">
+        <div aria-hidden className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full bg-sky-400/25 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full bg-teal-300/25 blur-3xl" />
+        <div className="relative">
+          <p className="text-[12px] font-semibold text-white/85">
+            תיעוד אירועים תפעוליים, תקלות ציוד והטיפול בהם לאורך זמן. דיווחי עובדים נפתחים רק אחרי אישור מנהל.
+          </p>
+          <h2 className="mt-0.5 font-display text-[27px] font-extrabold leading-tight tracking-tight">
+            יומן אירועים ותקלות
+          </h2>
+          <p className="mt-0.5 text-[13px] text-white/90 tabular-nums">
+            {openFaults} תקלות פתוחות
+            {criticalFaults ? ` · ${criticalFaults} קריטיות דורשות טיפול` : ''}
+          </p>
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            <div className="rounded-2xl border border-white/20 bg-white/[0.13] px-3 py-2.5 text-center">
+              <p className="font-display text-[24px] font-extrabold leading-none tabular-nums">{faults.length}</p>
+              <p className="mt-1 text-[11.5px] text-white/90">כל התקלות</p>
+            </div>
+            <div className="rounded-2xl border border-amber-300/40 bg-amber-400/15 px-3 py-2.5 text-center">
+              <p className="font-display text-[24px] font-extrabold leading-none text-amber-300 tabular-nums">{openFaults}</p>
+              <p className="mt-1 text-[11.5px] text-white/90">פתוחות</p>
+            </div>
+            <div className="rounded-2xl border border-red-300/40 bg-red-400/15 px-3 py-2.5 text-center">
+              <p className="font-display text-[24px] font-extrabold leading-none text-red-300 tabular-nums">{criticalFaults}</p>
+              <p className="mt-1 text-[11.5px] text-white/90">קריטיות</p>
+            </div>
+          </div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/20" role="progressbar" aria-valuenow={faultProgress} aria-valuemin={0} aria-valuemax={100} aria-label="התקדמות טיפול בתקלות">
+            <div className="h-full rounded-full bg-gradient-to-l from-amber-300 to-emerald-400 transition-all" style={{ width: `${faultProgress}%` }} />
+          </div>
+          <p className="mt-1.5 text-[12px] text-white/85 tabular-nums">
+            טופלו {resolvedFaultCount} מתוך {faults.length}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
             <button
               type="button"
-              className="ui-btn ui-btn-secondary"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-white px-4 py-3 text-sm font-extrabold text-brand-deep shadow-[0_12px_24px_rgb(0_0_0/0.22)] transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              onClick={() => { setActiveKind('fault'); openEditor(undefined, 'fault') }}
+            >
+              <Plus className="size-4" aria-hidden /> דיווח תקלה
+            </button>
+            <button
+              type="button"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl border border-white/35 bg-white/[0.14] px-4 py-3 text-sm font-extrabold text-white transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              onClick={() => { setActiveKind('event'); openEditor(undefined, 'event') }}
+            >
+              <Plus className="size-4" aria-hidden /> דיווח אירוע
+            </button>
+            <button
+              type="button"
+              className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-white/35 bg-white/[0.14] px-4 py-3 text-sm font-bold text-white transition hover:bg-white/20 disabled:opacity-50"
               onClick={() =>
                 downloadIncidentsCsv(visible, data.lanes, {
-                  filenamePrefix:
-                    activeKind === 'fault'
-                      ? 'faults-open'
-                      : 'events-log',
+                  filenamePrefix: activeKind === 'fault' ? 'faults-open' : 'events-log',
                 })
               }
               disabled={!visible.length}
             >
-              <Download className="size-4" aria-hidden /> ייצוא{' '}
-              {activeKind === 'fault' ? 'פתוחות' : ''} ({visible.length})
+              <Download className="size-4" aria-hidden /> ייצוא ({visible.length})
             </button>
             {activeKind === 'fault' ? (
               <button
                 type="button"
-                className="ui-btn ui-btn-secondary"
+                className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-white/35 bg-white/[0.14] px-4 py-3 text-sm font-bold text-white transition hover:bg-white/20 disabled:opacity-50"
                 onClick={() =>
                   downloadIncidentsCsv(resolvedFaults, data.lanes, {
                     filenamePrefix: 'faults-resolved',
@@ -257,81 +303,53 @@ export function IncidentsPage() {
                 }
                 disabled={!resolvedFaults.length}
               >
-                <Download className="size-4" aria-hidden /> ייצוא שטופלו (
-                {resolvedFaults.length})
+                <Download className="size-4" aria-hidden /> ייצוא שטופלו ({resolvedFaults.length})
               </button>
             ) : null}
-            <button
-              type="button"
-              className="ui-btn ui-btn-primary"
-              onClick={() => openEditor()}
-            >
-              <Plus className="size-4" aria-hidden /> דיווח {kindLabel}
-            </button>
-          </>
-        }
+          </div>
+        </div>
+      </div>
+
+      <div
+        className="flex gap-2"
+        role="tablist"
+        aria-label="סוג היומן"
       >
-        <div
-          className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1"
-          role="tablist"
-          aria-label="סוג היומן"
-        >
-          {(
-            [
-              { id: 'event' as const, label: 'יומן אירועים', icon: ClipboardList },
-              { id: 'fault' as const, label: 'יומן תקלות', icon: AlertTriangle },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon
-            const count = incidents.filter((item) => item.kind === tab.id).length
-            const pending =
-              tab.id === 'fault'
-                ? incidents.filter(
-                    (item) =>
-                      item.kind === 'fault' && item.status === 'pending_approval',
-                  ).length
-                : 0
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={activeKind === tab.id}
-                onClick={() => setActiveKind(tab.id)}
-                className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${activeKind === tab.id ? 'bg-card text-ink shadow-sm ring-1 ring-line' : 'text-ink-soft hover:text-ink'}`}
-              >
-                <Icon className="size-4" aria-hidden />
-                {tab.label}
-                <span className="rounded-full bg-surface px-1.5 py-0.5 text-[11px] tabular-nums">
-                  {count}
+        {(
+          [
+            { id: 'fault' as const, label: 'יומן תקלות', icon: AlertTriangle },
+            { id: 'event' as const, label: 'יומן אירועים', icon: ClipboardList },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon
+          const count = incidents.filter((item) => item.kind === tab.id).length
+          const pending =
+            tab.id === 'fault'
+              ? incidents.filter(
+                  (item) =>
+                    item.kind === 'fault' && item.status === 'pending_approval',
+                ).length
+              : 0
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeKind === tab.id}
+              onClick={() => setActiveKind(tab.id)}
+              className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-3 text-sm font-bold tabular-nums transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${activeKind === tab.id ? 'bg-gradient-to-l from-brand-button to-[#0f766e] text-white shadow-[0_10px_24px_rgb(11_42_107/0.3)]' : 'bg-card text-ink-soft shadow-sm ring-1 ring-line hover:text-ink'}`}
+            >
+              <Icon className="size-4" aria-hidden />
+              {tab.label} · {count}
+              {pending > 0 ? (
+                <span className="rounded-full bg-warn-soft px-1.5 py-0.5 text-[11px] font-bold text-warn">
+                  {pending} לאישור
                 </span>
-                {pending > 0 ? (
-                  <span className="rounded-full bg-warn-soft px-1.5 py-0.5 text-[11px] font-bold text-warn tabular-nums">
-                    {pending} לאישור
-                  </span>
-                ) : null}
-              </button>
-            )
-          })}
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Metric
-            label={`כל ה${activeKind === 'fault' ? 'תקלות' : 'אירועים'}`}
-            value={kindIncidents.length}
-          />
-          <Metric
-            label="פתוחים"
-            value={openCount}
-            tone={openCount ? 'warn' : 'normal'}
-          />
-          <Metric label="בטיפול" value={workingCount} tone="brand" />
-          <Metric
-            label="קריטיים פתוחים"
-            value={criticalCount}
-            tone={criticalCount ? 'hard' : 'normal'}
-          />
-        </div>
-      </SectionCard>
+              ) : null}
+            </button>
+          )
+        })}
+      </div>
 
       {pendingApprovals.length > 0 ? (
         <SectionCard
@@ -349,7 +367,7 @@ export function IncidentsPage() {
               return (
                 <article
                   key={item.id}
-                  className="rounded-xl border border-warn/30 bg-warn-soft/30 p-4"
+                  className="rounded-[22px] border border-warn/30 border-s-[5px] border-s-warn bg-warn-soft/30 p-4 shadow-[0_8px_24px_rgb(15_42_107/0.08)]"
                 >
                   <div className="mb-2 flex flex-wrap items-center gap-2">
                     <span
@@ -723,7 +741,7 @@ export function IncidentsPage() {
               text="כשתקלה תסומן כ«טופל», היא תופיע כאן עם ייצוא נפרד."
             />
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-line">
+            <div className="overflow-x-auto rounded-[22px] border border-line">
               <table className="w-full min-w-[40rem] border-collapse text-start text-[13px]">
                 <thead>
                   <tr className="border-b border-line bg-brand/[0.045]">
@@ -842,52 +860,66 @@ function IncidentFilters({
   onSeverity: (value: 'all' | IncidentSeverity) => void
   statusOptions: { id: IncidentStatus; label: string }[]
 }) {
+  const chip = (active: boolean) =>
+    `inline-flex min-h-9 items-center rounded-full px-3.5 text-[13px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+      active
+        ? 'bg-gradient-to-l from-brand-button to-[#0f766e] text-white shadow-[0_8px_20px_rgb(11_42_107/0.28)]'
+        : 'bg-surface text-ink-soft ring-1 ring-line hover:text-ink'
+    }`
   return (
-    <div className="mb-4 grid gap-2 sm:grid-cols-[1fr_180px_180px]">
+    <div className="mb-4 space-y-2.5">
       <label className="relative block">
         <Search
-          className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-ink-soft"
+          className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-soft"
           aria-hidden
         />
         <input
-          className="ui-field pe-9"
+          className="ui-field !rounded-full pe-10"
           value={query}
           onChange={(e) => onQuery(e.target.value)}
           placeholder="חיפוש לפי כותרת, תיאור או עמדה"
           aria-label="חיפוש אירועים"
         />
       </label>
-      <select
-        className="ui-field"
-        value={statusFilter}
-        onChange={(e) => onStatus(e.target.value as 'all' | IncidentStatus)}
-        aria-label="סינון לפי סטטוס"
-      >
-        <option value="all">כל הסטטוסים</option>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="סינון לפי סטטוס">
+        <button type="button" className={chip(statusFilter === 'all')} onClick={() => onStatus('all')}>
+          הכול
+        </button>
         {statusOptions.map((item) => (
-          <option key={item.id} value={item.id}>
+          <button
+            key={item.id}
+            type="button"
+            className={chip(statusFilter === item.id)}
+            onClick={() => onStatus(item.id)}
+          >
             {item.label}
-          </option>
+          </button>
         ))}
         {!statusOptions.some((item) => item.id === 'resolved') ? (
-          <option value="resolved">טופל (ארכיון)</option>
+          <button
+            type="button"
+            className={chip(statusFilter === 'resolved')}
+            onClick={() => onStatus('resolved')}
+          >
+            טופל (ארכיון)
+          </button>
         ) : null}
-      </select>
-      <select
-        className="ui-field"
-        value={severityFilter}
-        onChange={(e) =>
-          onSeverity(e.target.value as 'all' | IncidentSeverity)
-        }
-        aria-label="סינון לפי חומרה"
-      >
-        <option value="all">כל רמות החומרה</option>
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="סינון לפי חומרה">
+        <button type="button" className={chip(severityFilter === 'all')} onClick={() => onSeverity('all')}>
+          כל החומרות
+        </button>
         {SEVERITIES.map((item) => (
-          <option key={item.id} value={item.id}>
+          <button
+            key={item.id}
+            type="button"
+            className={chip(severityFilter === item.id)}
+            onClick={() => onSeverity(item.id)}
+          >
             {item.label}
-          </option>
+          </button>
         ))}
-      </select>
+      </div>
     </div>
   )
 }
@@ -911,7 +943,15 @@ function IncidentList({
         return (
           <article
             key={item.id}
-            className="rounded-xl border border-line/80 bg-surface/60 p-4"
+            className={`rounded-[22px] border border-line/80 border-s-[5px] bg-card p-4 shadow-[0_8px_24px_rgb(15_42_107/0.08)] ${
+              item.status === 'resolved'
+                ? 'border-s-emerald-500 opacity-80'
+                : item.severity === 'critical'
+                  ? 'border-s-red-600 bg-gradient-to-b from-hard-soft/50 to-card'
+                  : item.severity === 'high' || item.severity === 'medium'
+                    ? 'border-s-amber-500'
+                    : 'border-s-line'
+            }`}
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
@@ -1007,30 +1047,6 @@ function IncidentList({
   )
 }
 
-function Metric({
-  label,
-  value,
-  tone = 'normal',
-}: {
-  label: string
-  value: number
-  tone?: 'normal' | 'warn' | 'hard' | 'brand'
-}) {
-  const styles = {
-    normal: 'text-ink',
-    warn: 'text-warn',
-    hard: 'text-hard',
-    brand: 'text-brand',
-  }
-  return (
-    <div className="rounded-xl border border-line/70 bg-surface/70 p-3">
-      <p className="text-xs text-ink-soft">{label}</p>
-      <p className={`mt-1 text-2xl font-bold tabular-nums ${styles[tone]}`}>
-        {value}
-      </p>
-    </div>
-  )
-}
 
 function Field({
   label,
