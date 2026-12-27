@@ -1,23 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
-  ArrowUpDown,
+  Calendar,
   CheckCircle2,
+  ChevronDown,
   Download,
-  Info,
   MinusCircle,
   Search,
-  X,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { computeWorkerLaneStats } from '../algorithm'
-import { loadScalePosition } from '../lib/analytics'
 import type { WorkerLaneStats } from '../algorithm'
-import { Ltr, SectionCard } from '../components/ui'
-import { RangeBar, type RangePresetId } from '../components/RangeBar'
+import { Ltr } from '../components/ui'
+import type { RangePresetId } from '../components/RangeBar'
 import { LoadExplainer } from '../components/LoadExplainer'
-import { INTENSITY_LABELS, SHIFT_TYPE_LABELS } from '../constants'
+import { SHIFT_TYPE_LABELS } from '../constants'
 import { useApp } from '../context/AppContext'
 import { formatShiftDate } from '../lib/hebrew'
 import { downloadTrackingExcel } from '../lib/trackingExport'
@@ -27,29 +26,45 @@ import {
   formatLoadOneDecimal,
   formatShiftShare,
   formatVisitRecency,
-  heatCellClass,
-  heatLevel,
-  inclusiveRangeDays,
   laneReturnKey,
   listWorkerLaneVisits,
-  maxLaneCount,
-  teamAverageLoad,
+  teamAverages,
   workerLaneReturnKeys,
   workerMatchesSearch,
-  type HeatLevel,
-  type LaneVisit,
+  workerMonthlyTrend,
+  workerShiftSplit,
   type SortDir,
   type TrackingSortKey,
 } from '../lib/trackingHeatmap'
-import type { Intensity } from '../types'
+import type { Intensity, Worker } from '../types'
 
 type IntensityFilter = Intensity | 'all'
 
-const TRACKING_PRESETS = ['14', '30', 'all', 'custom'] as const
+const RANGE_OPTIONS: { id: RangePresetId; label: string }[] = [
+  { id: '14', label: '14 ימים' },
+  { id: '30', label: '30 ימים' },
+  { id: 'all', label: 'הכול' },
+  { id: 'custom', label: 'טווח מותאם' },
+]
 
-interface CellKey {
-  workerId: string
-  laneId: string
+const INTENSITY_OPTIONS: { id: IntensityFilter; label: string }[] = [
+  { id: 'all', label: 'הכול' },
+  { id: 'easy', label: 'קל' },
+  { id: 'medium', label: 'בינוני' },
+  { id: 'hard', label: 'קשה' },
+]
+
+const SORT_OPTIONS: { id: TrackingSortKey; label: string }[] = [
+  { id: 'name', label: 'שם' },
+  { id: 'total', label: 'סה״כ ימים' },
+  { id: 'hard', label: 'קשה' },
+  { id: 'load', label: 'עומס' },
+]
+
+const INTENSITY_BAR: Record<Intensity, string> = {
+  hard: '#dc2626',
+  medium: '#f59e0b',
+  easy: '#10b981',
 }
 
 function daysAgoISO(days: number): string {
@@ -63,299 +78,122 @@ function todayISO(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-function CountCell({
-  value,
-  returned,
-}: {
-  value: number
-  returned?: boolean
-}) {
-  if (value <= 1e-9) {
-    return (
-      <>
-        <span className="text-line" aria-hidden>
-          ·
-        </span>
-        <span className="sr-only">0</span>
-      </>
-    )
-  }
-  return (
-    <span className="inline-flex items-center justify-center gap-1">
-      <Ltr>{formatShiftShare(value)}</Ltr>
-      {returned ? (
-        <span
-          className="size-1.5 shrink-0 rounded-full bg-accent"
-          title="יצא וחזר לנתיב באותה משמרת"
-        />
-      ) : null}
-    </span>
-  )
+function monthLabel(month: string): string {
+  const [y, m] = month.split('-').map(Number)
+  return new Date(y!, m! - 1, 1).toLocaleDateString('he-IL', {
+    month: 'short',
+  })
 }
 
-function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
-  if (!active) {
-    return <ArrowUpDown className="size-3 opacity-40" aria-hidden />
-  }
-  return dir === 'asc' ? (
-    <ArrowUp className="size-3" aria-hidden />
-  ) : (
-    <ArrowDown className="size-3" aria-hidden />
-  )
-}
-
-function SortButton({
-  label,
+function Pill({
   active,
-  dir,
   onClick,
-  icon,
-  center,
-  compact,
+  children,
+  label,
 }: {
-  label: string
   active: boolean
-  dir: SortDir
   onClick: () => void
-  icon?: React.ReactNode
-  center?: boolean
-  compact?: boolean
+  children: React.ReactNode
+  label?: string
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      title={label}
-      className={`inline-flex max-w-full items-center gap-0.5 rounded px-0.5 py-0.5 transition hover:bg-white/10 ${
-        center ? 'justify-center' : ''
-      } ${compact ? 'text-[10px] leading-tight' : ''}`}
+      aria-pressed={active}
+      aria-label={label}
+      className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+        active
+          ? 'bg-gradient-to-l from-brand-button to-[#0f766e] text-white shadow-[0_6px_16px_rgb(11_42_107/0.3)]'
+          : 'bg-card text-ink-soft shadow-sm ring-1 ring-line hover:text-ink'
+      }`}
     >
-      {icon}
-      <span className={compact ? 'truncate' : ''}>{label}</span>
-      <SortIcon active={active} dir={dir} />
+      {children}
     </button>
   )
 }
 
-function LoadBar({
-  value,
-  max,
-  average,
-  morning,
-  afternoon,
-  night,
-}: {
-  value: number
-  max: number
-  average: number
-  morning: number
-  afternoon: number
-  night: number
-}) {
-  const spanMax = Math.max(max, average, 0)
-  const pct = loadScalePosition(value, spanMax, -6)
-  const avgPct = loadScalePosition(average, spanMax, -6)
+function IntensityTags({ s }: { s: WorkerLaneStats }) {
   return (
-    <div className="inline-flex items-center justify-center gap-1">
-      <div
-        className="relative h-1 w-8 overflow-hidden rounded-full bg-surface ring-1 ring-line/80"
-        role="img"
-        aria-label={`עומס ${formatLoadOneDecimal(value)}, ממוצע צוות ${formatLoadOneDecimal(average)}`}
-      >
-        <div
-          className="absolute inset-y-0 start-0 rounded-full bg-brand/70"
-          style={{ width: `${pct}%` }}
-        />
-        <div
-          className="absolute inset-y-0 w-px bg-accent"
-          style={{ insetInlineStart: `${avgPct}%` }}
-          title="ממוצע צוות"
-        />
-      </div>
-      <span className="text-start text-[10px] leading-tight text-ink-soft">
-        <span className="block">
-          בוקר <Ltr className="font-medium text-ink">{formatLoadOneDecimal(morning)}</Ltr>
-        </span>
-        <span className="block">
-          צהריים <Ltr className="font-medium text-ink">{formatLoadOneDecimal(afternoon)}</Ltr>
-        </span>
-        <span className="block">
-          לילה <Ltr className="font-medium text-ink">{formatLoadOneDecimal(night)}</Ltr>
-        </span>
+    <div className="flex flex-wrap gap-1.5 text-[12px]">
+      <span className="inline-flex items-center gap-1 rounded-full bg-hard-soft px-2.5 py-1 font-semibold text-ink ring-1 ring-hard/20">
+        <AlertTriangle className="size-3.5 text-hard" aria-hidden />
+        קשה <Ltr>{formatShiftShare(s.hardCount)}</Ltr> ימים
       </span>
-    </div>
-  )
-}
-
-function IntensityMark({ intensity }: { intensity: Intensity }) {
-  const Icon =
-    intensity === 'hard'
-      ? AlertTriangle
-      : intensity === 'medium'
-        ? MinusCircle
-        : CheckCircle2
-  const tone =
-    intensity === 'hard'
-      ? 'bg-hard-soft text-hard ring-hard/25'
-      : intensity === 'medium'
-        ? 'bg-mid-soft text-mid ring-mid/25'
-        : 'bg-easy-soft text-easy ring-easy/25'
-  return (
-    <span
-      className={`inline-flex max-w-full items-center gap-0.5 rounded px-1 py-px text-[9px] font-semibold leading-tight ring-1 ${tone}`}
-      title={INTENSITY_LABELS[intensity]}
-    >
-      <Icon className="size-2.5 shrink-0" aria-hidden />
-      <span className="truncate">{INTENSITY_LABELS[intensity]}</span>
-    </span>
-  )
-}
-
-function HeatLegend() {
-  const levels: { level: HeatLevel; label: string }[] = [
-    { level: 1, label: 'מעט' },
-    { level: 2, label: 'בינוני' },
-    { level: 3, label: 'הרבה' },
-    { level: 4, label: 'ריכוז' },
-  ]
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-ink-soft sm:text-xs">
-      <span className="font-medium text-ink">מפת חום</span>
-      <span aria-hidden>פחות</span>
-      <div
-        className="flex items-center gap-1"
-        role="list"
-        aria-label="סולם ביקורים בנתיב"
-      >
-        {levels.map(({ level, label }) => (
-          <span
-            key={level}
-            role="listitem"
-            className={`inline-flex size-5 items-center justify-center rounded-md text-[10px] font-semibold ring-1 ring-line/70 ${heatCellClass(level)}`}
-            title={label}
-          >
-            {level}
-          </span>
-        ))}
-      </div>
-      <span aria-hidden>יותר זמן בנתיב</span>
-      <span className="inline-flex items-center gap-1 text-ink-soft/90">
-        <span className="size-1.5 rounded-full bg-accent" aria-hidden />
-        יצא וחזר באותה משמרת
+      <span className="inline-flex items-center gap-1 rounded-full bg-mid-soft px-2.5 py-1 font-semibold text-ink ring-1 ring-mid/20">
+        <MinusCircle className="size-3.5 text-mid" aria-hidden />
+        בינוני <Ltr>{formatShiftShare(s.mediumCount)}</Ltr>
       </span>
-    </div>
-  )
-}
-
-function DayEasyTip() {
-  return (
-    <span className="group relative inline-flex">
-      <button
-        type="button"
-        className="rounded-full p-0.5 text-white/80 transition hover:bg-white/10 hover:text-white"
-        aria-label="הסבר על קל יום"
-      >
-        <Info className="size-3.5" aria-hidden />
-      </button>
       <span
-        role="tooltip"
-        className="pointer-events-none absolute end-0 top-full z-[70] mt-1.5 hidden w-56 rounded-lg border border-line bg-card px-2.5 py-2 text-start text-[11px] font-normal leading-relaxed text-ink shadow-[var(--shadow-panel-hover)] group-focus-within:block group-hover:block"
+        className="inline-flex items-center gap-1 rounded-full bg-easy-soft px-2.5 py-1 font-semibold text-ink ring-1 ring-easy/20"
+        title="נתיב קל בבוקר או בצהריים. קל בבוקר מוסיף 1.5, קל בצהריים 0.5, קל בלילה לא נספר כאן."
       >
-        כמה פעמים האדם ישב בנתיב קל בבוקר או בצהריים. נתיב קל בבוקר מוסיף 1.5,
-        ונתיב קל בצהריים מוסיף 0.5. נתיב קל בלילה לא נספר כאן.
+        <CheckCircle2 className="size-3.5 text-easy" aria-hidden />
+        קל יום <Ltr>{formatShiftShare(s.dayEasyCount)}</Ltr>
       </span>
-    </span>
+    </div>
   )
 }
 
-function VisitPopover({
-  workerName,
-  laneName,
-  visits,
-  onClose,
-}: {
-  workerName: string
-  laneName: string
-  visits: LaneVisit[]
-  onClose: () => void
-}) {
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    const onPointer = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    document.addEventListener('mousedown', onPointer)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.removeEventListener('mousedown', onPointer)
-    }
-  }, [onClose])
-
+function LoadDistributionBar({ s }: { s: WorkerLaneStats }) {
+  const total = Math.max(s.totalAssignments, 0)
+  const rest = Math.max(
+    total - s.hardCount - s.mediumCount - s.dayEasyCount,
+    0,
+  )
+  const pct = (v: number) => (total > 0 ? (v / total) * 100 : 0)
   return (
     <div
-      ref={ref}
-      role="dialog"
-      aria-label={`ביקורים של ${workerName} ב${laneName}`}
-      className="absolute z-[80] mt-1 w-64 overflow-hidden rounded-xl border border-line/80 bg-card shadow-[var(--shadow-panel-hover)] animate-fade-up"
+      className="flex h-3 overflow-hidden rounded-full bg-surface ring-1 ring-line/70"
+      role="img"
+      aria-label={`חלוקת עומס: קשה ${formatShiftShare(s.hardCount)} ימים, בינוני ${formatShiftShare(s.mediumCount)}, קל יום ${formatShiftShare(s.dayEasyCount)} מתוך ${formatShiftShare(total)} ימים משוקללים`}
     >
-      <div className="flex items-start justify-between gap-2 border-b border-line/70 px-3 py-2.5">
-        <div className="min-w-0">
-          <p className="truncate text-xs font-semibold text-ink">{workerName}</p>
-          <p className="truncate text-[11px] text-ink-soft">{laneName}</p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-md p-1 text-ink-soft hover:bg-surface hover:text-ink"
-          aria-label="סגור"
-        >
-          <X className="size-3.5" />
-        </button>
-      </div>
-      {visits.length === 0 ? (
-        <p className="px-3 py-3 text-xs text-ink-soft">אין ביקורים בטווח</p>
-      ) : (
-        <ul className="max-h-56 overflow-y-auto py-1">
-          {visits.map((v) => (
-            <li
-              key={v.id}
-              className="px-3 py-1.5 text-[11px]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-ink">
-                  <Ltr>{formatShiftDate(v.date)}</Ltr>
-                  <span className="mx-1 text-ink-soft">·</span>
-                  {SHIFT_TYPE_LABELS[v.shiftType] ?? v.shiftType}
-                </span>
-                <span className="shrink-0 text-ink-soft">
-                  {formatVisitRecency(v.daysAgo)}
-                </span>
-              </div>
-              {v.rounds.length > 0 || v.returned ? (
-                <p className="mt-0.5 flex flex-wrap items-center gap-1 text-ink-soft">
-                  <Ltr className="font-semibold text-ink">
-                    {formatShiftShare(v.share)}
-                  </Ltr>
-                  {v.rounds.length > 0 ? (
-                    <Ltr>{v.rounds.join(' · ')}</Ltr>
-                  ) : null}
-                  {v.returned ? (
-                    <span className="rounded bg-accent-soft px-1 font-semibold text-accent">
-                      חזרה
-                    </span>
-                  ) : null}
-                </p>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
+      <div style={{ width: `${pct(s.hardCount)}%`, background: INTENSITY_BAR.hard }} />
+      <div style={{ width: `${pct(s.mediumCount)}%`, background: INTENSITY_BAR.medium }} />
+      <div style={{ width: `${pct(s.dayEasyCount)}%`, background: INTENSITY_BAR.easy }} />
+      <div style={{ width: `${pct(rest)}%`, background: '#cbd5e1' }} />
     </div>
+  )
+}
+
+function CompareTag({
+  label,
+  value,
+  average,
+  unit,
+}: {
+  label: string
+  value: number
+  average: number
+  unit: string
+}) {
+  const diff = Math.round((value - average) * 10) / 10
+  const tone =
+    diff > 0.05
+      ? 'bg-hard-soft text-ink ring-hard/20'
+      : diff < -0.05
+        ? 'bg-easy-soft text-ink ring-easy/20'
+        : 'bg-surface text-ink-soft ring-line'
+  const word = diff > 0.05 ? 'מעל' : diff < -0.05 ? 'מתחת' : 'כמו'
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold ring-1 ${tone}`}
+    >
+      {diff > 0.05 ? (
+        <ArrowUp className="size-3.5" aria-hidden />
+      ) : diff < -0.05 ? (
+        <ArrowDown className="size-3.5" aria-hidden />
+      ) : null}
+      {label}: {word} ממוצע הצוות (
+      <Ltr>
+        {formatShiftShare(value)} {unit}
+      </Ltr>{' '}
+      מול ממוצע{' '}
+      <Ltr>
+        {formatShiftShare(average)} {unit}
+      </Ltr>
+      )
+    </span>
   )
 }
 
@@ -370,9 +208,10 @@ export function TrackingPage() {
     useState<IntensityFilter>('all')
   const [sortKey, setSortKey] = useState<TrackingSortKey>('name')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
-  const [hoverRow, setHoverRow] = useState<string | null>(null)
-  const [hoverCol, setHoverCol] = useState<string | null>(null)
-  const [openCell, setOpenCell] = useState<CellKey | null>(null)
+  const [expandedWorkerId, setExpandedWorkerId] = useState<string | null>(
+    null,
+  )
+  const [openLaneId, setOpenLaneId] = useState<string | null>(null)
 
   const activeWorkers = useMemo(
     () =>
@@ -393,6 +232,11 @@ export function TrackingPage() {
     [lanes, intensityFilter],
   )
 
+  const laneIntensity = useMemo(
+    () => new Map(lanes.map((l) => [l.id, l.intensity])),
+    [lanes],
+  )
+
   const { fromDate, toDate } = useMemo(() => {
     if (range === '14') return { fromDate: daysAgoISO(14), toDate: todayISO() }
     if (range === '30') return { fromDate: daysAgoISO(30), toDate: todayISO() }
@@ -408,11 +252,6 @@ export function TrackingPage() {
     }
   }, [range, customFrom, customTo])
 
-  const rangeDays = useMemo(
-    () => inclusiveRangeDays(fromDate, toDate),
-    [fromDate, toDate],
-  )
-
   const stats = useMemo(
     () =>
       computeWorkerLaneStats(activeWorkers, lanes, data.history, {
@@ -422,12 +261,10 @@ export function TrackingPage() {
     [activeWorkers, lanes, data.history, fromDate, toDate],
   )
 
-  const statsByWorker = useMemo(() => {
-    const map = new Map<string, WorkerLaneStats>(
-      stats.map((s) => [s.workerId, s]),
-    )
-    return map
-  }, [stats])
+  const statsByWorker = useMemo(
+    () => new Map<string, WorkerLaneStats>(stats.map((s) => [s.workerId, s])),
+    [stats],
+  )
 
   const filteredWorkers = useMemo(() => {
     const matched = activeWorkers.filter((w) =>
@@ -440,42 +277,22 @@ export function TrackingPage() {
       )
   }, [activeWorkers, search, sortKey, sortDir, statsByWorker])
 
-  const shiftsInRange = useMemo(() => {
-    return data.history.filter((h) => {
-      if (fromDate && h.date < fromDate) return false
-      if (toDate && h.date > toDate) return false
-      return true
-    }).length
-  }, [data.history, fromDate, toDate])
-
-  const maxCell = useMemo(() => maxLaneCount(stats), [stats])
-  const avgLoad = useMemo(() => teamAverageLoad(stats), [stats])
-  const maxLoad = useMemo(
-    () => Math.max(...stats.map((s) => s.effectiveLoad), avgLoad, 1),
-    [stats, avgLoad],
+  const shiftsInRange = useMemo(
+    () =>
+      data.history.filter((h) => {
+        if (fromDate && h.date < fromDate) return false
+        if (toDate && h.date > toDate) return false
+        return true
+      }).length,
+    [data.history, fromDate, toDate],
   )
+
+  const averages = useMemo(() => teamAverages(stats), [stats])
 
   const returnKeys = useMemo(
     () => workerLaneReturnKeys(data.history, { fromDate, toDate }),
     [data.history, fromDate, toDate],
   )
-
-  const openVisits = useMemo(() => {
-    if (!openCell) return [] as LaneVisit[]
-    return listWorkerLaneVisits(
-      data.history,
-      openCell.workerId,
-      openCell.laneId,
-      { fromDate, toDate },
-    )
-  }, [openCell, data.history, fromDate, toDate])
-
-  const openWorker = openCell
-    ? activeWorkers.find((w) => w.id === openCell.workerId)
-    : undefined
-  const openLane = openCell
-    ? lanes.find((l) => l.id === openCell.laneId)
-    : undefined
 
   const handleExport = () => {
     downloadTrackingExcel(activeWorkers, lanes, statsByWorker, {
@@ -486,6 +303,7 @@ export function TrackingPage() {
 
   const selectPreset = (id: RangePresetId) => {
     setRange(id)
+    setWorkerPage(0)
     if (id === 'custom') {
       setCustomFrom(daysAgoISO(30))
       setCustomTo(todayISO())
@@ -501,496 +319,637 @@ export function TrackingPage() {
     }
   }
 
-  const ariaSortFor = (
-    key: TrackingSortKey,
-  ): 'ascending' | 'descending' | 'none' => {
-    if (sortKey !== key) return 'none'
-    return sortDir === 'asc' ? 'ascending' : 'descending'
-  }
+  const rangeLabel =
+    range === 'all'
+      ? 'כל ההיסטוריה'
+      : range === 'custom'
+        ? 'טווח מותאם'
+        : RANGE_OPTIONS.find((o) => o.id === range)?.label
 
   const TRACKING_PAGE = 15
-  const workerPages = Math.max(1, Math.ceil(filteredWorkers.length / TRACKING_PAGE))
+  const workerPages = Math.max(
+    1,
+    Math.ceil(filteredWorkers.length / TRACKING_PAGE),
+  )
   const safeWorkerPage = Math.min(workerPage, workerPages - 1)
   const pageWorkers = filteredWorkers.slice(
     safeWorkerPage * TRACKING_PAGE,
     safeWorkerPage * TRACKING_PAGE + TRACKING_PAGE,
   )
 
-  const cellHeat = (n: number) =>
-    heatCellClass(heatLevel(n, { maxInData: maxCell, rangeDays }))
+  const workerLaneRows = (s: WorkerLaneStats) =>
+    visibleLanes
+      .map((lane) => ({ lane, n: s.byLane[lane.id] ?? 0 }))
+      .filter((x) => x.n > 0)
+      .sort((a, b) => b.n - a.n)
 
-  const isCross = (workerId: string, colId: string) =>
-    hoverRow === workerId || hoverCol === colId
+  const renderExpanded = (w: Worker, s: WorkerLaneStats) => {
+    const rows = workerLaneRows(s)
+    const maxLane = Math.max(...rows.map((r) => r.n), 0)
+    const groups: { intensity: Intensity; rows: typeof rows }[] = (
+      ['hard', 'medium', 'easy'] as Intensity[]
+    )
+      .map((intensity) => ({
+        intensity,
+        rows: rows.filter((r) => r.lane.intensity === intensity),
+      }))
+      .filter((g) => g.rows.length > 0)
+    const split = workerShiftSplit(data.history, w.id, { fromDate, toDate })
+    const trend = workerMonthlyTrend(data.history, w.id, laneIntensity, {
+      months: 6,
+      endDate: toDate,
+    })
+    const trendMax = Math.max(...trend.map((t) => t.total), 0)
+
+    return (
+      <div className="mt-4 space-y-5 rounded-[18px] bg-surface/70 p-3.5 ring-1 ring-line/60 sm:p-4">
+        <section aria-label="פירוט לפי נתיב">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-sm font-extrabold text-ink">
+              פירוט לפי נתיב
+            </h4>
+            <span className="rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand-deep ring-1 ring-brand/15">
+              כל הנתיבים · ממוין מהעמוס לקל
+            </span>
+          </div>
+          {groups.length === 0 ? (
+            <p className="py-2 text-[13px] text-ink-soft">
+              אין שיבוצים בטווח הנבחר
+            </p>
+          ) : (
+            groups.map((group) => (
+              <div key={group.intensity} className="mt-3">
+                <p
+                  className="mb-1 text-[12px] font-extrabold"
+                  style={{ color: INTENSITY_BAR[group.intensity] }}
+                >
+                  {group.intensity === 'hard' ? '● נתיבים קשים' : group.intensity === 'medium' ? '● נתיבים בינוניים' : '● נתיבים קלים'}
+                </p>
+                <ul>
+                  {group.rows.map(({ lane, n }) => {
+                    const laneOpen = openLaneId === lane.id
+                    const visits = laneOpen
+                      ? listWorkerLaneVisits(data.history, w.id, lane.id, {
+                          fromDate,
+                          toDate,
+                        })
+                      : []
+                    return (
+                      <li
+                        key={lane.id}
+                        className="border-t border-line/60 first:border-t-0"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenLaneId(laneOpen ? null : lane.id)
+                          }
+                          aria-expanded={laneOpen}
+                          className="flex w-full items-center gap-2 py-2 text-start text-sm"
+                          title="לחצו לפירוט הביקורים והסבבים"
+                        >
+                          <span className="w-28 shrink-0 truncate font-medium text-ink">
+                            {lane.name}
+                            {returnKeys.has(laneReturnKey(w.id, lane.id)) ? (
+                              <span
+                                className="ms-1.5 inline-block size-1.5 rounded-full bg-accent align-middle"
+                                title="יצא וחזר לנתיב באותה משמרת"
+                              />
+                            ) : null}
+                          </span>
+                          <span className="h-2 flex-1 overflow-hidden rounded-full bg-line/50">
+                            <span
+                              className="block h-full rounded-full"
+                              style={{
+                                width: `${maxLane > 0 ? (n / maxLane) * 100 : 0}%`,
+                                background: INTENSITY_BAR[lane.intensity],
+                              }}
+                            />
+                          </span>
+                          <Ltr className="w-12 shrink-0 text-end font-bold tabular-nums text-ink">
+                            {formatShiftShare(n)}
+                          </Ltr>
+                          <ChevronDown
+                            className={`size-4 shrink-0 text-ink-soft transition ${laneOpen ? 'rotate-180' : ''}`}
+                            aria-hidden
+                          />
+                        </button>
+                        {laneOpen ? (
+                          visits.length === 0 ? (
+                            <p className="pb-2 ps-1 text-[12px] text-ink-soft">
+                              אין ביקורים בטווח
+                            </p>
+                          ) : (
+                            <ul className="space-y-1 pb-2.5 ps-1">
+                              {visits.map((v) => (
+                                <li
+                                  key={v.id}
+                                  className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-ink-soft"
+                                >
+                                  <span className="font-medium text-ink">
+                                    <Ltr>{formatShiftDate(v.date)}</Ltr> ·{' '}
+                                    {SHIFT_TYPE_LABELS[v.shiftType] ??
+                                      v.shiftType}
+                                  </span>
+                                  <span>{formatVisitRecency(v.daysAgo)}</span>
+                                  <Ltr className="font-semibold text-ink">
+                                    {formatShiftShare(v.share)}
+                                  </Ltr>
+                                  {v.rounds.length > 0 ? (
+                                    <Ltr>{v.rounds.join(' · ')}</Ltr>
+                                  ) : null}
+                                  {v.returned ? (
+                                    <span className="rounded bg-accent-soft px-1 font-semibold text-accent">
+                                      יצא וחזר
+                                    </span>
+                                  ) : null}
+                                </li>
+                              ))}
+                            </ul>
+                          )
+                        ) : null}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ))
+          )}
+          <p className="mt-2 text-[11px] leading-relaxed text-ink-soft">
+            הערך הוא ימים משוקללים בנתיב (1 = משמרת מלאה). נקודה כתומה מסמנת
+            יציאה וחזרה באמצע אותה משמרת. לחיצה על נתיב מציגה תאריכים
+            וסבבים.
+          </p>
+        </section>
+
+        <section aria-label="לפי סוג משמרת">
+          <h4 className="mb-2 text-sm font-extrabold text-ink">
+            לפי סוג משמרת{' '}
+            <span className="text-[11px] font-medium text-ink-soft">
+              (ימים משוקללים בטווח)
+            </span>
+          </h4>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            {(
+              [
+                { label: 'בוקר', value: split.morning },
+                { label: 'צהריים', value: split.afternoon },
+                { label: 'לילה', value: split.night },
+              ] as const
+            ).map((cell) => (
+              <div
+                key={cell.label}
+                className="rounded-2xl bg-card px-2 py-2.5 ring-1 ring-line/60"
+              >
+                <p className="text-lg font-extrabold tabular-nums text-ink">
+                  <Ltr>{formatShiftShare(cell.value)}</Ltr>
+                </p>
+                <p className="text-[11px] text-ink-soft">{cell.label}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[12px] text-ink-soft">
+            עומס מאזן 14 יום: בוקר{' '}
+            <Ltr className="font-semibold text-ink">
+              {formatLoadOneDecimal(s.morningLoad)}
+            </Ltr>{' '}
+            · צהריים{' '}
+            <Ltr className="font-semibold text-ink">
+              {formatLoadOneDecimal(s.afternoonLoad)}
+            </Ltr>{' '}
+            · לילה{' '}
+            <Ltr className="font-semibold text-ink">
+              {formatLoadOneDecimal(s.nightLoad)}
+            </Ltr>
+          </p>
+        </section>
+
+        <section aria-label="מגמה והשוואה לצוות">
+          <h4 className="mb-2 text-sm font-extrabold text-ink">
+            מגמה והשוואה לצוות
+          </h4>
+          <div
+            className="flex h-20 items-end gap-1.5 px-1"
+            role="img"
+            aria-label={`מגמה חודשית: ${trend
+              .map((t) => `${monthLabel(t.month)} ${formatShiftShare(t.total)} ימים`)
+              .join(', ')}`}
+          >
+            {trend.map((t, i) => (
+              <div
+                key={t.month}
+                className="flex flex-1 flex-col items-center justify-end gap-1"
+                title={`${monthLabel(t.month)}: ${formatShiftShare(t.total)} ימים משוקללים, מהם קשה ${formatShiftShare(t.hard)}`}
+              >
+                <span className="text-[10px] font-semibold tabular-nums text-ink-soft">
+                  <Ltr>{formatShiftShare(t.total)}</Ltr>
+                </span>
+                <div
+                  className="w-full overflow-hidden rounded-t-md bg-line/40"
+                  style={{
+                    height: `${trendMax > 0 ? Math.max((t.total / trendMax) * 48, t.total > 0 ? 4 : 2) : 2}px`,
+                  }}
+                >
+                  <div
+                    className="w-full"
+                    style={{
+                      height: `${t.total > 0 ? (t.hard / t.total) * 100 : 0}%`,
+                      background: INTENSITY_BAR.hard,
+                    }}
+                  />
+                  <div
+                    className="w-full flex-1"
+                    style={{
+                      height: `${t.total > 0 ? ((t.total - t.hard) / t.total) * 100 : 100}%`,
+                      background:
+                        i === trend.length - 1 ? '#0f766e' : '#3b82f6',
+                      opacity: 0.45 + (i / Math.max(trend.length - 1, 1)) * 0.55,
+                    }}
+                  />
+                </div>
+                <span className="text-[10px] text-ink-soft">
+                  {monthLabel(t.month)}
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-1.5 text-[11px] text-ink-soft">
+            ימים משוקללים ב־6 החודשים האחרונים. החלק האדום בעמודה הוא נתיבים
+            קשים.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            <CompareTag
+              label="סה״כ"
+              value={s.totalAssignments}
+              average={averages.total}
+              unit="ימים"
+            />
+            <CompareTag
+              label="קשה"
+              value={s.hardCount}
+              average={averages.hard}
+              unit="ימים"
+            />
+            <CompareTag
+              label="עומס"
+              value={s.effectiveLoad}
+              average={averages.load}
+              unit="נק׳"
+            />
+          </div>
+        </section>
+
+        <Link
+          to="/history"
+          className="block rounded-2xl bg-brand-deep px-4 py-3 text-center text-sm font-bold text-white shadow-sm transition hover:opacity-90"
+        >
+          כל השיבוצים בהיסטוריה
+        </Link>
+      </div>
+    )
+  }
+
+  const renderWorkerCard = (w: Worker) => {
+    const s = statsByWorker.get(w.id)!
+    const expanded = expandedWorkerId === w.id
+    const topLanes = workerLaneRows(s).slice(0, 3)
+    return (
+      <li
+        key={w.id}
+        className={`rounded-[22px] bg-card p-4 shadow-[0_8px_24px_rgb(15_42_107/0.08)] ring-1 transition ${
+          expanded ? 'ring-2 ring-brand' : 'ring-line/60'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setExpandedWorkerId(expanded ? null : w.id)
+            setOpenLaneId(null)
+          }}
+          aria-expanded={expanded}
+          className="block w-full text-start"
+        >
+          <span className="flex items-start justify-between gap-3">
+            <span className="min-w-0">
+              <span className="block truncate text-[17px] font-extrabold text-ink">
+                {w.fullName}
+              </span>
+              <span className="mt-0.5 block text-[12px] font-semibold text-brand">
+                {expanded ? 'סגירת פירוט ▴' : 'לחיצה לפירוט מלא ▾'}
+              </span>
+            </span>
+            <span className="shrink-0 text-end">
+              <span className="block text-[28px] font-extrabold leading-none tabular-nums text-brand-deep">
+                <Ltr>{formatShiftShare(s.totalAssignments)}</Ltr>
+              </span>
+              <span className="mt-1 block text-[11px] text-ink-soft">
+                ימים משוקללים
+              </span>
+            </span>
+          </span>
+          <span className="mt-3 block">
+            <LoadDistributionBar s={s} />
+          </span>
+        </button>
+        <div className="mt-2.5">
+          <IntensityTags s={s} />
+        </div>
+        {!expanded ? (
+          topLanes.length > 0 ? (
+            <ul className="mt-3 space-y-1 text-[13px] text-ink-soft">
+              {topLanes.map(({ lane, n }) => (
+                <li key={lane.id} className="flex justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ background: INTENSITY_BAR[lane.intensity] }}
+                      aria-hidden
+                    />
+                    {lane.name}
+                    {returnKeys.has(laneReturnKey(w.id, lane.id)) ? (
+                      <span
+                        className="size-1.5 rounded-full bg-accent"
+                        title="יצא וחזר לנתיב באותה משמרת"
+                      />
+                    ) : null}
+                  </span>
+                  <span className="tabular-nums">
+                    <Ltr className="font-bold text-ink">
+                      {formatShiftShare(n)}
+                    </Ltr>{' '}
+                    ימים
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-[13px] text-ink-soft">
+              אין שיבוצים בטווח הנבחר
+            </p>
+          )
+        ) : (
+          renderExpanded(w, s)
+        )}
+      </li>
+    )
+  }
 
   return (
     <div className="space-y-4">
-      <SectionCard
-        title="מעקב נתיבים"
-        subtitle="כמה כל אדם ישב בכל נתיב, וכמה העבודה האחרונה שלו שוקלת. סבב נספר כחלק מהמשמרת, לא כמשמרת שלמה."
-        actions={
-          <button
-            type="button"
-            onClick={handleExport}
-            disabled={activeWorkers.length === 0 || lanes.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-deep disabled:opacity-40 sm:text-sm"
-          >
-            <Download className="size-3.5 sm:size-4" />
-            ייצוא לאקסל
-          </button>
-        }
-      >
-        <div className="mb-4 flex flex-col gap-3">
-          <LoadExplainer />
-          <RangeBar
-            value={range}
-            onChange={selectPreset}
-            presets={TRACKING_PRESETS}
-            customFrom={customFrom}
-            customTo={customTo}
-            onCustomFromChange={setCustomFrom}
-            onCustomToChange={setCustomTo}
-            shiftsInRange={shiftsInRange}
-            fromDate={fromDate}
-            toDate={toDate}
-          />
-
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <label className="relative min-w-0 flex-1">
-              <span className="sr-only">חיפוש בודק</span>
-              <Search
-                className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-soft"
-                aria-hidden
-              />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="חיפוש בודק…"
-                className="ui-field w-full py-2 pe-3 ps-10 text-sm"
-              />
-            </label>
-            <div
-              className="flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface p-1 text-xs"
-              role="group"
-              aria-label="סינון לפי עצימות נתיב"
-            >
-              {(
-                [
-                  { id: 'all' as const, label: 'הכל' },
-                  { id: 'easy' as const, label: 'קל' },
-                  { id: 'medium' as const, label: 'בינוני' },
-                  { id: 'hard' as const, label: 'קשה' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setIntensityFilter(opt.id)}
-                  className={`rounded-lg px-2.5 py-1.5 font-medium transition ${
-                    intensityFilter === opt.id
-                      ? 'bg-brand text-white shadow-sm'
-                      : 'text-ink-soft hover:text-ink'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+      <section className="relative overflow-hidden rounded-[26px] bg-gradient-to-l from-[#050d24] via-[#0b2a6b] to-[#0f766e] p-4 text-white shadow-[0_20px_40px_rgb(11_42_107/0.35)] sm:p-5">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -left-14 -top-20 size-52 rounded-full bg-sky-400/25 blur-3xl"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -bottom-24 right-14 size-52 rounded-full bg-teal-300/25 blur-3xl"
+        />
+        <div className="relative">
+          <p className="text-[12px] font-semibold text-white/85">
+            כמה כל בודק עבד בכל נתיב
+          </p>
+          <h2 className="mt-0.5 font-display text-[27px] font-extrabold leading-tight tracking-tight">
+            מעקב נתיבים
+          </h2>
+          <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-white/90">
+            המספרים הם ימי עבודה משוקללים: סבב נספר כחלק מהמשמרת, לא כמשמרת
+            שלמה. לחיצה על בודק פותחת פירוט מלא, מגמה והשוואה לצוות.
+          </p>
+          <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
+            <div className="rounded-2xl bg-white/10 px-3 py-2.5 text-center ring-1 ring-white/20">
+              <p className="text-[22px] font-extrabold leading-none tabular-nums">
+                <Ltr>{String(shiftsInRange)}</Ltr>
+              </p>
+              <p className="mt-1 text-[11px] text-white/85">שיבוצים בטווח</p>
             </div>
+            <div className="rounded-2xl bg-white/10 px-3 py-2.5 text-center ring-1 ring-white/20">
+              <p className="truncate text-[22px] font-extrabold leading-none">
+                {rangeLabel}
+              </p>
+              <p className="mt-1 text-[11px] text-white/85">
+                {fromDate || toDate ? (
+                  <Ltr>
+                    {fromDate ? formatShiftDate(fromDate) : '…'} →{' '}
+                    {toDate ? formatShiftDate(toDate) : '…'}
+                  </Ltr>
+                ) : (
+                  'טווח נבחר'
+                )}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-white/10 px-3 py-2.5 text-center ring-1 ring-white/20">
+              <p className="text-[22px] font-extrabold leading-none tabular-nums">
+                <Ltr>{formatShiftShare(averages.total)}</Ltr>
+              </p>
+              <p className="mt-1 text-[11px] text-white/85">
+                ממוצע צוות, ימים לבודק
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleExport}
+              disabled={activeWorkers.length === 0 || lanes.length === 0}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-white px-4 py-2.5 text-sm font-bold text-[#0b2a6b] shadow-sm transition hover:bg-white/90 disabled:opacity-40 sm:flex-none"
+            >
+              <Download className="size-4" aria-hidden />
+              ייצוא לאקסל
+            </button>
+            <a
+              href="#load-explainer"
+              className="inline-flex flex-1 items-center justify-center rounded-2xl bg-white/10 px-4 py-2.5 text-sm font-bold text-white ring-1 ring-white/35 transition hover:bg-white/20 sm:flex-none"
+            >
+              איך מחושב העומס?
+            </a>
           </div>
         </div>
+      </section>
 
-        {data.history.length === 0 ? (
-          <div className="ui-empty">
-            <p className="ui-empty-title">אין שיבוצים שמורים</p>
-            <p className="ui-empty-text">
-              אחרי שמירת משמרות תופיע כאן טבלת המעקב.
-            </p>
-          </div>
-        ) : activeWorkers.length === 0 || lanes.length === 0 ? (
-          <div className="ui-empty">
-            <p className="ui-empty-title">אין מספיק נתונים להצגה</p>
-            <p className="ui-empty-text">חסרים בודקים פעילים או נתיבים.</p>
-          </div>
-        ) : (
-          <>
-            <div className="mb-3">
-              <HeatLegend />
-            </div>
+      <div id="load-explainer">
+        <LoadExplainer />
+      </div>
 
-            <ul className="space-y-2 lg:hidden">
-              {pageWorkers.map((w) => {
-                const s = statsByWorker.get(w.id)!
-                const topLanes = visibleLanes
-                  .map((lane) => ({
-                    lane,
-                    n: s.byLane[lane.id] ?? 0,
-                  }))
-                  .filter((x) => x.n > 0)
-                  .sort((a, b) => b.n - a.n)
-                  .slice(0, 3)
-                return (
-                  <li
-                    key={w.id}
-                    className="rounded-xl border border-line bg-surface px-3 py-2.5"
-                  >
-                    <div className="mb-1.5 flex items-start justify-between gap-2">
-                      <p className="text-sm font-bold text-ink">{w.fullName}</p>
-                      <p className="text-xs font-bold tabular-nums text-ink">
-                        <Ltr>{formatShiftShare(s.totalAssignments || 0)}</Ltr> סה״כ
-                      </p>
-                    </div>
-                    <div className="mb-2 flex flex-wrap gap-1.5 text-[10px]">
-                      <span className="inline-flex items-center gap-1 rounded-md bg-hard-soft px-1.5 py-0.5 font-semibold text-ink ring-1 ring-hard/15">
-                        <AlertTriangle
-                          className="size-3 text-hard"
-                          aria-hidden
-                        />
-                        קשה <Ltr>{formatShiftShare(s.hardCount || 0)}</Ltr>
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-mid-soft px-1.5 py-0.5 font-semibold text-ink ring-1 ring-mid/15">
-                        <MinusCircle className="size-3 text-mid" aria-hidden />
-                        בינוני <Ltr>{formatShiftShare(s.mediumCount || 0)}</Ltr>
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-easy-soft px-1.5 py-0.5 font-semibold text-ink ring-1 ring-easy/15">
-                        <CheckCircle2 className="size-3 text-easy" aria-hidden />
-                        קל יום <Ltr>{formatShiftShare(s.dayEasyCount || 0)}</Ltr>
-                      </span>
-                      <span className="rounded-md bg-card px-1.5 py-0.5 font-semibold text-ink ring-1 ring-line">
-                        בוקר <Ltr>{formatLoadOneDecimal(s.morningLoad)}</Ltr>
-                        {' · '}
-                        צהריים <Ltr>{formatLoadOneDecimal(s.afternoonLoad)}</Ltr>
-                        {' · '}
-                        לילה <Ltr>{formatLoadOneDecimal(s.nightLoad)}</Ltr>
-                      </span>
-                    </div>
-                    {topLanes.length > 0 ? (
-                      <ul className="space-y-1 text-[11px] text-ink-soft">
-                        {topLanes.map(({ lane, n }) => (
-                          <li
-                            key={lane.id}
-                            className="flex justify-between gap-2"
-                          >
-                            <span className="inline-flex items-center gap-1">
-                              {lane.name}
-                              {returnKeys.has(laneReturnKey(w.id, lane.id)) ? (
-                                <span
-                                  className="size-1.5 rounded-full bg-accent"
-                                  title="יצא וחזר לנתיב באותה משמרת"
-                                />
-                              ) : null}
-                            </span>
-                            <Ltr className="font-semibold text-ink">
-                              {formatShiftShare(n)}
-                            </Ltr>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-[11px] text-ink-soft">
-                        אין שיבוצים בטווח
-                      </p>
-                    )}
-                  </li>
-                )
-              })}
-              {filteredWorkers.length === 0 && (
-                <li className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-sm text-ink-soft">
-                  אין בודקים שתואמים לחיפוש
-                </li>
-              )}
-            </ul>
-
-            <div className="tracking-scroll relative hidden rounded-xl border border-line lg:block">
-              <table className="tracking-matrix text-end text-[12px]">
-                <thead className="sticky top-0 z-20">
-                  <tr className="tracking-sticky-head bg-brand-deep text-white">
-                    <th
-                      scope="col"
-                      aria-sort={ariaSortFor('name')}
-                      className="tracking-sticky-name px-2.5 py-2 text-end font-semibold"
-                    >
-                      <SortButton
-                        label="בודק"
-                        active={sortKey === 'name'}
-                        dir={sortDir}
-                        onClick={() => toggleSort('name')}
-                      />
-                    </th>
-                    {visibleLanes.map((lane) => {
-                      const key: TrackingSortKey = `lane:${lane.id}`
-                      return (
-                        <th
-                          key={lane.id}
-                          scope="col"
-                          aria-sort={ariaSortFor(key)}
-                          className={`tracking-lane-col py-2 font-medium ${
-                            hoverCol === lane.id ? 'tracking-crosshair' : ''
-                          }`}
-                          onMouseEnter={() => setHoverCol(lane.id)}
-                          onMouseLeave={() => setHoverCol(null)}
-                        >
-                          <div className="mx-auto flex flex-col items-center gap-1">
-                            <SortButton
-                              label={lane.name}
-                              active={sortKey === key}
-                              dir={sortDir}
-                              onClick={() => toggleSort(key)}
-                              center
-                            />
-                            <IntensityMark intensity={lane.intensity} />
-                          </div>
-                        </th>
-                      )
-                    })}
-                    <th
-                      scope="col"
-                      aria-sort={ariaSortFor('hard')}
-                      className="tracking-sum-col border-s border-white/20 bg-brand-deep py-2 font-semibold"
-                    >
-                      <SortButton
-                        label="קשה"
-                        active={sortKey === 'hard'}
-                        dir={sortDir}
-                        onClick={() => toggleSort('hard')}
-                        icon={
-                          <AlertTriangle
-                            className="size-3 text-hard-soft"
-                            aria-hidden
-                          />
-                        }
-                      />
-                    </th>
-                    <th
-                      scope="col"
-                      aria-sort={ariaSortFor('medium')}
-                      className="tracking-sum-col bg-brand-deep py-2 font-semibold"
-                    >
-                      <SortButton
-                        label="בינוני"
-                        active={sortKey === 'medium'}
-                        dir={sortDir}
-                        onClick={() => toggleSort('medium')}
-                        icon={
-                          <MinusCircle
-                            className="size-3 text-mid-soft"
-                            aria-hidden
-                          />
-                        }
-                      />
-                    </th>
-                    <th
-                      scope="col"
-                      aria-sort={ariaSortFor('dayEasy')}
-                      className="tracking-sum-col bg-brand-deep py-2 font-semibold"
-                    >
-                      <span className="inline-flex items-center justify-center gap-1">
-                        <SortButton
-                          label="קל יום"
-                          active={sortKey === 'dayEasy'}
-                          dir={sortDir}
-                          onClick={() => toggleSort('dayEasy')}
-                          icon={
-                            <CheckCircle2
-                              className="size-3 text-easy-soft"
-                              aria-hidden
-                            />
-                          }
-                        />
-                        <DayEasyTip />
-                      </span>
-                    </th>
-                    <th
-                      scope="col"
-                      aria-sort={ariaSortFor('load')}
-                      className="tracking-load-col bg-brand-deep py-2 font-semibold"
-                    >
-                      <SortButton
-                        label="עומס"
-                        active={sortKey === 'load'}
-                        dir={sortDir}
-                        onClick={() => toggleSort('load')}
-                      />
-                    </th>
-                    <th
-                      scope="col"
-                      aria-sort={ariaSortFor('total')}
-                      className="tracking-sum-col bg-brand-deep py-2 font-semibold"
-                    >
-                      <SortButton
-                        label="סה״כ"
-                        active={sortKey === 'total'}
-                        dir={sortDir}
-                        onClick={() => toggleSort('total')}
-                      />
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pageWorkers.map((w) => {
-                    const s = statsByWorker.get(w.id)!
-                    const rowHot = hoverRow === w.id
-                    return (
-                      <tr
-                        key={w.id}
-                        onMouseEnter={() => setHoverRow(w.id)}
-                        onMouseLeave={() => setHoverRow(null)}
-                      >
-                        <td
-                          className={`tracking-sticky-name border-b border-line px-2.5 py-2 font-semibold text-ink ${
-                            rowHot ? 'tracking-crosshair' : ''
-                          }`}
-                          title={w.fullName}
-                        >
-                          <span className="block truncate">{w.fullName}</span>
-                        </td>
-                        {visibleLanes.map((lane) => {
-                          const n = s.byLane[lane.id] ?? 0
-                          const returned = returnKeys.has(
-                            laneReturnKey(w.id, lane.id),
-                          )
-                          const open =
-                            openCell?.workerId === w.id &&
-                            openCell?.laneId === lane.id
-                          return (
-                            <td
-                              key={lane.id}
-                              className={`tracking-lane-col relative border-b border-line py-2 text-center tabular-nums ${cellHeat(n)} ${
-                                isCross(w.id, lane.id)
-                                  ? 'tracking-crosshair'
-                                  : ''
-                              }`}
-                              onMouseEnter={() => {
-                                setHoverRow(w.id)
-                                setHoverCol(lane.id)
-                              }}
-                              onMouseLeave={() => setHoverCol(null)}
-                            >
-                              <button
-                                type="button"
-                                className="mx-auto block min-h-7 min-w-7 rounded-md px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand"
-                                aria-label={`${w.fullName}, ${lane.name}: ${formatShiftShare(n)}${returned ? ', יצא וחזר באותה משמרת' : ''}`}
-                                onClick={() =>
-                                  setOpenCell(
-                                    open
-                                      ? null
-                                      : { workerId: w.id, laneId: lane.id },
-                                  )
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault()
-                                    setOpenCell(
-                                      open
-                                        ? null
-                                        : { workerId: w.id, laneId: lane.id },
-                                    )
-                                  }
-                                }}
-                                onFocus={() => {
-                                  setHoverRow(w.id)
-                                  setHoverCol(lane.id)
-                                }}
-                              >
-                                <CountCell value={n} returned={returned} />
-                              </button>
-                              {open && openWorker && openLane ? (
-                                <VisitPopover
-                                  workerName={openWorker.fullName}
-                                  laneName={openLane.name}
-                                  visits={openVisits}
-                                  onClose={() => setOpenCell(null)}
-                                />
-                              ) : null}
-                            </td>
-                          )
-                        })}
-                        <td
-                          className={`tracking-sum-col border-b border-s border-line py-2 text-center tabular-nums text-ink ${
-                            rowHot ? 'tracking-crosshair' : ''
-                          }`}
-                        >
-                          <CountCell value={s.hardCount} />
-                        </td>
-                        <td
-                          className={`tracking-sum-col border-b border-line py-2 text-center tabular-nums text-ink ${
-                            rowHot ? 'tracking-crosshair' : ''
-                          }`}
-                        >
-                          <CountCell value={s.mediumCount} />
-                        </td>
-                        <td
-                          className={`tracking-sum-col border-b border-line py-2 text-center tabular-nums text-ink ${
-                            rowHot ? 'tracking-crosshair' : ''
-                          }`}
-                        >
-                          <CountCell value={s.dayEasyCount} />
-                        </td>
-                        <td
-                          className={`tracking-load-col border-b border-line py-2 text-center ${
-                            rowHot ? 'tracking-crosshair' : ''
-                          }`}
-                        >
-                          <LoadBar
-                            value={s.effectiveLoad}
-                            max={maxLoad}
-                            average={avgLoad}
-                            morning={s.morningLoad}
-                            afternoon={s.afternoonLoad}
-                            night={s.nightLoad}
-                          />
-                        </td>
-                        <td
-                          className={`tracking-sum-col border-b border-line py-2 text-center font-bold tabular-nums text-ink ${
-                            rowHot ? 'tracking-crosshair' : ''
-                          }`}
-                        >
-                          <CountCell value={s.totalAssignments} />
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-              {filteredWorkers.length === 0 ? (
-                <p className="px-4 py-6 text-center text-sm text-ink-soft">
-                  אין בודקים שתואמים לחיפוש
-                </p>
+      <div className="space-y-2.5">
+        <div
+          className="flex flex-wrap gap-1.5"
+          role="group"
+          aria-label="בחירת טווח תאריכים"
+        >
+          {RANGE_OPTIONS.map((opt) => (
+            <Pill
+              key={opt.id}
+              active={range === opt.id}
+              onClick={() => selectPreset(opt.id)}
+            >
+              {opt.id === 'custom' ? (
+                <Calendar className="size-3.5" aria-hidden />
               ) : null}
-            </div>
-
-            <p className="mt-3 text-[11px] leading-relaxed text-ink-soft sm:text-xs">
-              המספר הוא חלקי משמרת (1 = משמרת מלאה בנתיב). נקודה כתומה בתא
-              מסמנת יציאה וחזרה באמצע אותה משמרת. לחצו על תא לשעות הסבבים.
-            </p>
-          </>
-        )}
-        {workerPages > 1 ? (
-          <div className="mt-3 flex items-center justify-between gap-2 text-[13px]">
-            <button
-              type="button"
-              className="ui-btn ui-btn-secondary"
-              disabled={safeWorkerPage === 0}
-              onClick={() => setWorkerPage((page) => Math.max(0, page - 1))}
-            >
-              הקודם
-            </button>
-            <span className="text-ink-soft">
-              עמוד <Ltr>{String(safeWorkerPage + 1)}</Ltr> מתוך{' '}
-              <Ltr>{String(workerPages)}</Ltr>
-            </span>
-            <button
-              type="button"
-              className="ui-btn ui-btn-secondary"
-              disabled={safeWorkerPage + 1 >= workerPages}
-              onClick={() =>
-                setWorkerPage((page) => Math.min(workerPages - 1, page + 1))
-              }
-            >
-              הבא
-            </button>
+              {opt.label}
+            </Pill>
+          ))}
+        </div>
+        {range === 'custom' ? (
+          <div className="flex flex-wrap items-end gap-3 rounded-[18px] bg-card px-3.5 py-3 ring-1 ring-line/60">
+            <label className="text-[13px]">
+              <span className="mb-1 block text-ink-soft">מתאריך</span>
+              <input
+                type="date"
+                className="rounded-xl border border-line bg-card px-2.5 py-1.5"
+                value={customFrom}
+                max={customTo || undefined}
+                onChange={(e) => setCustomFrom(e.target.value)}
+              />
+            </label>
+            <label className="text-[13px]">
+              <span className="mb-1 block text-ink-soft">עד תאריך</span>
+              <input
+                type="date"
+                className="rounded-xl border border-line bg-card px-2.5 py-1.5"
+                value={customTo}
+                min={customFrom || undefined}
+                onChange={(e) => setCustomTo(e.target.value)}
+              />
+            </label>
+            {customFrom && customTo ? (
+              <p className="pb-1.5 text-[13px] text-ink-soft">
+                <Ltr>
+                  {formatShiftDate(customFrom)} – {formatShiftDate(customTo)}
+                </Ltr>
+              </p>
+            ) : null}
           </div>
         ) : null}
-      </SectionCard>
+
+        <label className="relative block">
+          <span className="sr-only">חיפוש בודק</span>
+          <Search
+            className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-soft"
+            aria-hidden
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setWorkerPage(0)
+            }}
+            placeholder="חיפוש בודק…"
+            className="w-full rounded-full border border-line bg-card py-2.5 pe-4 ps-10 text-sm shadow-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/25"
+          />
+        </label>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="group"
+            aria-label="סינון לפי עצימות נתיב"
+          >
+            {INTENSITY_OPTIONS.map((opt) => (
+              <Pill
+                key={opt.id}
+                active={intensityFilter === opt.id}
+                onClick={() => setIntensityFilter(opt.id)}
+              >
+                {opt.id !== 'all' ? (
+                  <span
+                    className="size-2 rounded-full"
+                    style={{ background: INTENSITY_BAR[opt.id] }}
+                    aria-hidden
+                  />
+                ) : null}
+                {opt.label}
+              </Pill>
+            ))}
+          </div>
+          <span className="ms-auto text-[11px] text-ink-soft">
+            המספרים הם ימים משוקללים
+          </span>
+        </div>
+
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="מיון בודקים"
+        >
+          <span className="text-[12px] font-semibold text-ink-soft">
+            מיון:
+          </span>
+          {SORT_OPTIONS.map((opt) => (
+            <Pill
+              key={opt.id}
+              active={sortKey === opt.id}
+              onClick={() => toggleSort(opt.id)}
+              label={`מיון לפי ${opt.label}`}
+            >
+              {opt.label}
+              {sortKey === opt.id ? (
+                sortDir === 'asc' ? (
+                  <ArrowUp className="size-3.5" aria-hidden />
+                ) : (
+                  <ArrowDown className="size-3.5" aria-hidden />
+                )
+              ) : null}
+            </Pill>
+          ))}
+        </div>
+      </div>
+
+      {data.history.length === 0 ? (
+        <div className="ui-empty">
+          <p className="ui-empty-title">אין שיבוצים שמורים</p>
+          <p className="ui-empty-text">
+            אחרי שמירת משמרות יופיע כאן מעקב הנתיבים.
+          </p>
+        </div>
+      ) : activeWorkers.length === 0 || lanes.length === 0 ? (
+        <div className="ui-empty">
+          <p className="ui-empty-title">אין מספיק נתונים להצגה</p>
+          <p className="ui-empty-text">חסרים בודקים פעילים או נתיבים.</p>
+        </div>
+      ) : filteredWorkers.length === 0 ? (
+        <div className="ui-empty">
+          <p className="ui-empty-title">אין בודקים שתואמים לחיפוש</p>
+        </div>
+      ) : (
+        <>
+          <p className="text-center text-[12px] leading-relaxed text-ink-soft">
+            פס הצבעים מראה את חלוקת העומס: אדום קשה, כתום בינוני, ירוק קל
+            יום, אפור השאר. ככה רואים במבט אחד מי סוחב את הנתיבים הקשים.
+          </p>
+          <ul className="grid items-start gap-3 xl:grid-cols-2">
+            {pageWorkers.map(renderWorkerCard)}
+          </ul>
+        </>
+      )}
+
+      {workerPages > 1 ? (
+        <div className="flex items-center justify-between gap-2 text-[13px]">
+          <button
+            type="button"
+            className="ui-btn ui-btn-secondary"
+            disabled={safeWorkerPage === 0}
+            onClick={() => setWorkerPage((page) => Math.max(0, page - 1))}
+          >
+            הקודם
+          </button>
+          <span className="text-ink-soft">
+            עמוד <Ltr>{String(safeWorkerPage + 1)}</Ltr> מתוך{' '}
+            <Ltr>{String(workerPages)}</Ltr>
+          </span>
+          <button
+            type="button"
+            className="ui-btn ui-btn-secondary"
+            disabled={safeWorkerPage + 1 >= workerPages}
+            onClick={() =>
+              setWorkerPage((page) => Math.min(workerPages - 1, page + 1))
+            }
+          >
+            הבא
+          </button>
+        </div>
+      ) : null}
     </div>
   )
 }

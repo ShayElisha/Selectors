@@ -290,3 +290,97 @@ export function filterLanesByIntensity<T extends { intensity: Intensity }>(
   if (filter === 'all') return lanes
   return lanes.filter((l) => l.intensity === filter)
 }
+
+export interface WorkerMonthLoad {
+  /** YYYY-MM */
+  month: string
+  /** Weighted days (shift-equivalents) worked that month. */
+  total: number
+  hard: number
+}
+
+/**
+ * Monthly weighted-day totals for one worker over the last `months`
+ * calendar months ending at `endDate` (default today), computed from the
+ * same placements the lane stats use. Months with no work stay 0 so the
+ * trend bar chart keeps its shape.
+ */
+export function workerMonthlyTrend(
+  history: ShiftSchedule[],
+  workerId: string,
+  laneIntensity: Map<string, Intensity>,
+  options?: { months?: number; endDate?: string },
+): WorkerMonthLoad[] {
+  const months = options?.months ?? 6
+  const end = options?.endDate
+    ? new Date(`${options.endDate}T00:00:00`)
+    : new Date()
+  const buckets: WorkerMonthLoad[] = []
+  const byMonth = new Map<string, WorkerMonthLoad>()
+  for (let i = months - 1; i >= 0; i -= 1) {
+    const d = new Date(end.getFullYear(), end.getMonth() - i, 1)
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    const bucket = { month: key, total: 0, hard: 0 }
+    buckets.push(bucket)
+    byMonth.set(key, bucket)
+  }
+  for (const shift of history) {
+    const bucket = byMonth.get(shift.date.slice(0, 7))
+    if (!bucket) continue
+    for (const placement of shiftPlacements(shift)) {
+      if (placement.workerId !== workerId) continue
+      bucket.total += placement.weight
+      if (laneIntensity.get(placement.laneId) === 'hard') {
+        bucket.hard += placement.weight
+      }
+    }
+  }
+  for (const bucket of buckets) {
+    bucket.total = Math.round(bucket.total * 10) / 10
+    bucket.hard = Math.round(bucket.hard * 10) / 10
+  }
+  return buckets
+}
+
+/** Weighted days per shift family (morning / afternoon / night) in range. */
+export function workerShiftSplit(
+  history: ShiftSchedule[],
+  workerId: string,
+  options?: { fromDate?: string; toDate?: string },
+): { morning: number; afternoon: number; night: number } {
+  const split = { morning: 0, afternoon: 0, night: 0 }
+  for (const shift of history) {
+    if (options?.fromDate && shift.date < options.fromDate) continue
+    if (options?.toDate && shift.date > options.toDate) continue
+    const family =
+      shift.shiftType === 'morning'
+        ? 'morning'
+        : shift.shiftType === 'night'
+          ? 'night'
+          : 'afternoon'
+    for (const placement of shiftPlacements(shift)) {
+      if (placement.workerId === workerId) split[family] += placement.weight
+    }
+  }
+  split.morning = Math.round(split.morning * 10) / 10
+  split.afternoon = Math.round(split.afternoon * 10) / 10
+  split.night = Math.round(split.night * 10) / 10
+  return split
+}
+
+/** Team averages for the comparison tags in the expanded worker card. */
+export function teamAverages(stats: WorkerLaneStats[]): {
+  total: number
+  hard: number
+  load: number
+} {
+  if (stats.length === 0) return { total: 0, hard: 0, load: 0 }
+  const avg = (pick: (s: WorkerLaneStats) => number) =>
+    Math.round((stats.reduce((acc, s) => acc + pick(s), 0) / stats.length) * 10) /
+    10
+  return {
+    total: avg((s) => s.totalAssignments),
+    hard: avg((s) => s.hardCount),
+    load: avg((s) => s.effectiveLoad),
+  }
+}

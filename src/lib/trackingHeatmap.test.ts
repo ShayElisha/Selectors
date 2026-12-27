@@ -15,6 +15,9 @@ import {
   normalizeHeSearch,
   roundsAreSplit,
   teamAverageLoad,
+  teamAverages,
+  workerMonthlyTrend,
+  workerShiftSplit,
   workerLaneReturnKeys,
   workerMatchesSearch,
 } from './trackingHeatmap'
@@ -262,3 +265,46 @@ function shift(
     updatedAt: '',
   }
 }
+
+describe('workerMonthlyTrend / workerShiftSplit / teamAverages', () => {
+  const history: ShiftSchedule[] = [
+    shift('2026-11-10', 'morning', 'w1', 'hard1'),
+    shift('2026-12-03', 'morning', 'w1', 'hard1'),
+    shift('2026-12-04', 'night', 'w1', 'easy1'),
+    shift('2026-12-05', 'afternoon', 'w2', 'hard1'),
+    shift('2026-06-01', 'morning', 'w1', 'hard1'),
+  ]
+  const intensity = new Map([
+    ['hard1', 'hard' as const],
+    ['easy1', 'easy' as const],
+  ])
+
+  it('buckets weighted days by month, hard separated, empty months kept', () => {
+    const trend = workerMonthlyTrend(history, 'w1', intensity, {
+      months: 3,
+      endDate: '2026-12-27',
+    })
+    expect(trend.map((t) => t.month)).toEqual(['2026-10', '2026-11', '2026-12'])
+    expect(trend[0]).toMatchObject({ total: 0, hard: 0 })
+    expect(trend[1]).toMatchObject({ total: 1, hard: 1 })
+    expect(trend[2]).toMatchObject({ total: 2, hard: 1 })
+  })
+
+  it('splits weighted days by shift family inside the range', () => {
+    expect(
+      workerShiftSplit(history, 'w1', {
+        fromDate: '2026-12-01',
+        toDate: '2026-12-31',
+      }),
+    ).toEqual({ morning: 1, afternoon: 0, night: 1 })
+  })
+
+  it('averages total, hard and load across the team', () => {
+    const stats = [
+      stubStats({ totalAssignments: 10, hardCount: 4, effectiveLoad: 20 }),
+      stubStats({ totalAssignments: 20, hardCount: 8, effectiveLoad: 30 }),
+    ]
+    expect(teamAverages(stats)).toEqual({ total: 15, hard: 6, load: 25 })
+    expect(teamAverages([])).toEqual({ total: 0, hard: 0, load: 0 })
+  })
+})
