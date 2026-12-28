@@ -16,6 +16,7 @@ import {
   BarChart3,
   ChevronDown,
   ChevronRight,
+  ChevronLeft,
   Circle,
   Settings2,
   BookOpen,
@@ -979,18 +980,32 @@ export function Shell({ children }: { children: React.ReactNode }) {
             aria-label="סגור"
             onClick={() => setMoreOpen(false)}
           />
-          <div className="absolute inset-x-0 bottom-0 animate-fade-up rounded-t-2xl border border-line bg-card p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-panel-hover)]">
-            <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="hero-gradient absolute inset-x-0 bottom-0 max-h-[85dvh] animate-fade-up overflow-y-auto rounded-t-[26px] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-white">
+            <div
+              className="hero-glow-a pointer-events-none absolute -top-16 start-8 size-40 rounded-full blur-3xl"
+              aria-hidden
+            />
+            <div
+              className="hero-glow-b pointer-events-none absolute -bottom-20 end-4 size-44 rounded-full blur-3xl"
+              aria-hidden
+            />
+            <div className="relative mb-3 flex items-start justify-between gap-2">
               {moreSection === 'root' ? (
-                <h2 className="ui-title">עוד</h2>
+                <div className="min-w-0">
+                  <h2 className="text-xl font-extrabold leading-tight text-white">עוד</h2>
+                  <p className="mt-0.5 text-[13px] font-medium text-white/80">
+                    כל הכלים של {isRostering ? 'סידור עבודה' : MODULE_LABELS[module]},
+                    מסודרים לפי נושא
+                  </p>
+                </div>
               ) : (
                 <button
                   type="button"
                   onClick={() => setMoreSection('root')}
-                  className="inline-flex min-h-10 items-center gap-1 rounded-xl px-1.5 text-sm font-bold text-ink transition hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  className="inline-flex min-h-10 items-center gap-1 rounded-xl px-1.5 text-base font-extrabold text-white transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                   aria-label="חזרה לקטגוריות"
                 >
-                  <ChevronRight className="size-4 text-ink-soft" aria-hidden />
+                  <ChevronRight className="size-4 text-white/80" aria-hidden />
                   {moreCategories.find((category) => category.id === moreSection)
                     ?.label ?? 'עוד'}
                 </button>
@@ -998,7 +1013,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => setMoreOpen(false)}
-                className="ui-btn ui-btn-ghost !p-2"
+                className="inline-flex shrink-0 items-center justify-center rounded-xl p-2 text-white transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 aria-label="סגור"
               >
                 <X className="size-4" />
@@ -1006,50 +1021,61 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </div>
 
             {moreSection === 'root' ? (
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="relative grid grid-cols-2 gap-2.5">
                 {moreCategories.map((category) => {
                   const Icon = category.icon
                   const active = activeMoreCategory?.id === category.id
-                  const count =
-                    category.id === 'settings'
-                      ? category.items.length + 1
-                      : category.items.length
+                  const isSettings = category.id === 'settings'
+                  const count = isSettings
+                    ? category.items.length + 1
+                    : category.items.length
                   return (
                     <button
                       key={category.id}
                       type="button"
                       onClick={() => setMoreSection(category.id)}
-                      className={`flex min-h-[5.5rem] flex-col items-start justify-between gap-3 rounded-2xl border px-3.5 py-3 text-start transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
-                        active
-                          ? 'border-brand/25 bg-brand/10 text-brand'
-                          : 'border-line bg-surface text-ink hover:border-brand/20'
+                      className={`flex text-start transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                        isSettings
+                          ? 'hero-ink col-span-2 min-h-14 flex-row items-center gap-3 rounded-2xl bg-white px-3.5 py-3 shadow-[0_10px_24px_rgb(0_0_0/0.18)]'
+                          : `min-h-[5.5rem] flex-col items-start justify-between gap-3 rounded-2xl border px-3.5 py-3 backdrop-blur-md ${
+                              active
+                                ? 'border-white bg-white text-[var(--hero-ink)]'
+                                : 'border-white/25 bg-white/10 text-white hover:bg-white/15'
+                            }`
                       }`}
                     >
                       <span
-                        className={`inline-flex size-9 items-center justify-center rounded-xl ${
-                          active ? 'bg-brand text-white' : 'bg-card text-ink-soft ring-1 ring-line/80'
+                        className={`inline-flex size-9 shrink-0 items-center justify-center rounded-xl ${
+                          isSettings
+                            ? 'bg-[var(--hero-ink)]/10 text-[var(--hero-ink)]'
+                            : active
+                              ? 'bg-[var(--hero-ink)]/10 text-[var(--hero-ink)]'
+                              : 'bg-white/15 text-white ring-1 ring-white/25'
                         }`}
                       >
                         <Icon className="size-4" aria-hidden />
                       </span>
-                      <span className="min-w-0">
+                      <span className="min-w-0 flex-1">
                         <span className="block text-[15px] font-bold leading-tight">
                           {category.label}
                         </span>
                         <span
                           className={`mt-0.5 block text-[11px] font-medium leading-snug ${
-                            active ? 'text-brand/80' : 'text-ink-soft'
+                            isSettings || active ? 'opacity-70' : 'text-white/80'
                           }`}
                         >
-                          {count} פריטים · {category.hint}
+                          {category.hint} · {count} פריטים
                         </span>
                       </span>
+                      {isSettings ? (
+                        <ChevronLeft className="size-4 shrink-0 opacity-60" aria-hidden />
+                      ) : null}
                     </button>
                   )
                 })}
               </div>
             ) : (
-              <div className="grid gap-1.5">
+              <div className="relative grid gap-2">
                 {(
                   moreCategories.find((category) => category.id === moreSection)
                     ?.items ?? []
@@ -1062,14 +1088,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       type="button"
                       onClick={() => go(item.id)}
                       aria-current={active ? 'page' : undefined}
-                      className={`flex min-h-12 items-center gap-3 rounded-xl border px-3.5 py-3 text-sm font-semibold transition ${
+                      className={`flex min-h-12 items-center gap-3 rounded-2xl border px-3.5 py-3 text-sm font-semibold backdrop-blur-md transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                         active
-                          ? 'border-brand/20 bg-brand/10 text-brand'
-                          : 'border-line bg-surface text-ink hover:border-brand/20'
+                          ? 'border-white bg-white text-[var(--hero-ink)]'
+                          : 'border-white/25 bg-white/10 text-white hover:bg-white/15'
                       }`}
                     >
                       <Icon className="size-[18px] shrink-0" aria-hidden />
                       <span className="min-w-0 flex-1 text-start">{item.label}</span>
+                      <ChevronLeft
+                        className={`size-4 shrink-0 ${active ? 'opacity-60' : 'text-white/60'}`}
+                        aria-hidden
+                      />
                     </button>
                   )
                 })}
@@ -1080,10 +1110,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       setMoreOpen(false)
                       navigate('/help')
                     }}
-                    className="flex min-h-12 items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-3 text-sm font-semibold text-ink transition hover:border-brand/20"
+                    className="flex min-h-12 items-center gap-3 rounded-2xl border border-white/25 bg-white/10 px-3.5 py-3 text-sm font-semibold text-white backdrop-blur-md transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                   >
                     <CircleHelp className="size-[18px] shrink-0" aria-hidden />
                     <span className="min-w-0 flex-1 text-start">עזרה</span>
+                    <ChevronLeft className="size-4 shrink-0 text-white/60" aria-hidden />
                   </button>
                 ) : null}
               </div>
