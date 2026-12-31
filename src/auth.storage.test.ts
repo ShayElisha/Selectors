@@ -74,6 +74,26 @@ describe('client app-data cache', () => {
     vi.unstubAllGlobals()
   })
 
+  it('persists a remembered session in localStorage, not sessionStorage', () => {
+    saveSession({ ...manager(), rememberMe: true })
+    expect(localStorage.getItem('shibutzon-session')).not.toBeNull()
+    expect(sessionStorage.getItem('shibutzon-session')).toBeNull()
+  })
+
+  it('persists a session with no rememberMe flag in localStorage', () => {
+    // Cookie-restored and older saved sessions may omit the flag; they must
+    // not silently become tab-scoped on phones that discard sessionStorage.
+    saveSession(manager())
+    expect(localStorage.getItem('shibutzon-session')).not.toBeNull()
+    expect(sessionStorage.getItem('shibutzon-session')).toBeNull()
+  })
+
+  it('keeps an explicit opt-out in sessionStorage only', () => {
+    saveSession({ ...manager(), rememberMe: false })
+    expect(sessionStorage.getItem('shibutzon-session')).not.toBeNull()
+    expect(localStorage.getItem('shibutzon-session')).toBeNull()
+  })
+
   it('keeps presets in the in-memory cache immediately', () => {
     const presets = [
       { id: '0600-1500', label: 'בוקר', start: 360, end: 900, order: 0 },

@@ -68,9 +68,11 @@ function passwordsMatch(left, right) {
   return timingSafeEqual(a, b)
 }
 
-function httpError(message, status) {
+function httpError(message, status, sessionFailureCategory) {
   const err = new Error(message)
   err.status = status
+  // Internal diagnostic category only; sendError never exposes this field.
+  if (sessionFailureCategory) err.sessionFailureCategory = sessionFailureCategory
   return err
 }
 
@@ -289,7 +291,7 @@ export async function refreshOrgSession(user) {
   }
   const org = await getOrganization(user.orgId)
   if (!org || org.deletedAt) {
-    throw httpError('הארגון נמחק. יש להתחבר מחדש.', 401)
+    throw httpError('הארגון נמחק. יש להתחבר מחדש.', 401, 'org_unavailable')
   }
   const accountCol = await accounts()
   let account =
@@ -299,12 +301,16 @@ export async function refreshOrgSession(user) {
       orgId: String(user.orgId),
     }))
   if (!account || (account.status && account.status !== 'active')) {
-    throw httpError('החשבון אינו זמין. בדקו את פרטי הכניסה או פנו למנהל המערכת.', 401)
+    throw httpError(
+      'החשבון אינו זמין. בדקו את פרטי הכניסה או פנו למנהל המערכת.',
+      401,
+      'account_unavailable',
+    )
   }
   const expectedVersion = Number(account.tokenVersion || 0)
   const presentedVersion = Number(user.tokenVersion || 0)
   if (presentedVersion !== expectedVersion) {
-    throw httpError('ההתחברות אינה בתוקף. יש להתחבר מחדש.', 401)
+    throw httpError('ההתחברות אינה בתוקף. יש להתחבר מחדש.', 401, 'token_version')
   }
   account = await ensureOrgManagerFlag(account, org)
   const session = sessionFromAccount(account, org)

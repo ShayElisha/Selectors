@@ -281,6 +281,20 @@ function RosteringRouteGuard({ children }: { children: ReactNode }) {
   return children
 }
 
+function LoginRoute() {
+  const { user } = useApp()
+  // Cookie restore runs in AppProvider after mount. A phone bookmark or
+  // home-screen shortcut often points straight at /login, so once restore
+  // succeeds this route must leave the login form instead of looking
+  // signed out while a valid session exists.
+  if (user?.role === 'super_admin') return <Navigate to="/admin" replace />
+  if (user?.role === 'worker') {
+    return <Navigate to={workerPortalHomePath(user.module)} replace />
+  }
+  if (user) return <Navigate to="/" replace />
+  return <LoginPage />
+}
+
 function ProtectedWorkerShell() {
   const { user } = useApp()
   const params = useParams()
@@ -441,7 +455,7 @@ export default function App() {
           >
           <Routes>
             <Route path="/welcome" element={<LandingPage />} />
-            <Route path="/login" element={<LoginPage />} />
+            <Route path="/login" element={<LoginRoute />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/admin" element={<SuperAdminPage />} />
             <Route path="/admin/errors" element={<AdminErrorsPage />} />

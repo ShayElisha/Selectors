@@ -93,7 +93,9 @@ export function LoginPage() {
   const [challengeId, setChallengeId] = useState('')
   const [emailHint, setEmailHint] = useState('')
   const [verificationCode, setVerificationCode] = useState('')
-  const [rememberMe, setRememberMe] = useState(false)
+  // Default on: managers on phones close tabs between shifts and expect to
+  // stay signed in. Unchecking still gives the approved 7-day session.
+  const [rememberMe, setRememberMe] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
   const [showNewPassword, setShowNewPassword] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)

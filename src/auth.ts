@@ -314,7 +314,11 @@ export function saveSession(user: SessionUser): void {
     Object.entries(user).filter(([key]) => key !== 'token'),
   )
   const serialized = JSON.stringify(session)
-  if (user.rememberMe === true) {
+  // Only an explicit opt-out is tab-scoped. An omitted flag (older saved
+  // sessions, cookie restore) follows the same 7/30-day policy as the
+  // server cookie instead of silently dropping to sessionStorage, which
+  // mobile browsers discard when tabs are closed.
+  if (user.rememberMe !== false) {
     try {
       localStorage.setItem(SESSION_KEY, serialized)
     } catch {

@@ -146,6 +146,11 @@ import {
 } from './piiCrypto.js'
 import { assertCookieMutationOrigin } from './csrf.js'
 import { revokeSessionId } from './sessionRevocation.js'
+import {
+  logSessionLogin,
+  logSessionRestoreFailure,
+  sessionFailureCategory,
+} from './sessionDiagnostics.js'
 import { countActiveUsers, removeActiveSession, touchActiveSession } from './activeSessions.js'
 import {
   acquireShiftEditLock,
@@ -555,13 +560,11 @@ app.post('/api/login/verify', async (req, res) => {
       passwordChanged: challenge.passwordChanged,
     })
     const token = createSessionToken(sessionUser)
-    setSessionCookie(
-      res,
-      token,
-      Math.ceil(
-        (rememberMe ? REMEMBERED_SESSION_TTL_MS : SESSION_TTL_MS) / 1000,
-      ),
+    const cookieMaxAgeSeconds = Math.ceil(
+      (rememberMe ? REMEMBERED_SESSION_TTL_MS : SESSION_TTL_MS) / 1000,
     )
+    setSessionCookie(res, token, cookieMaxAgeSeconds)
+    logSessionLogin({ rememberMe, maxAgeSeconds: cookieMaxAgeSeconds })
     try {
       await touchActiveSession(verifySessionToken(token))
     } catch (error) {
@@ -1277,6 +1280,16 @@ app.get('/api/session', async (req, res) => {
     }
     res.json({ ...fresh, rememberMe })
   } catch (err) {
+    if (err?.status === 401) {
+      const rawToken = getBearerToken(req)
+      logSessionRestoreFailure(
+        sessionFailureCategory({
+          hasToken: Boolean(rawToken),
+          tokenUser: verifySessionToken(rawToken),
+          error: err,
+        }),
+      )
+    }
     sendError(res, err)
   }
 })

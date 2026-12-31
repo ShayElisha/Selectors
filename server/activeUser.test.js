@@ -89,6 +89,77 @@ describe('active user middleware', () => {
     expect(next).not.toHaveBeenCalled()
   })
 
+  it('logs only the category when session restore is revoked', async () => {
+    verifySessionToken.mockReturnValue({
+      id: 'manager-1',
+      jti: 'session-1',
+      role: 'org_manager',
+    })
+    getBearerToken.mockReturnValue('secret-token-value')
+    isSessionIdRevoked.mockResolvedValue(true)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const sendError = vi.fn()
+
+    await createActiveUserMiddleware(sendError)(
+      { method: 'GET', originalUrl: '/api/session' },
+      {},
+      vi.fn(),
+    )
+
+    expect(warn).toHaveBeenCalledWith(
+      '[auth] session_restore_failed category=%s',
+      'revoked',
+    )
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('secret-token-value')
+    expect(sendError).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ status: 401 }),
+    )
+    warn.mockRestore()
+  })
+
+  it('logs token_version when session restore refresh rejects', async () => {
+    verifySessionToken.mockReturnValue({ id: 'manager-1', role: 'org_manager' })
+    getBearerToken.mockReturnValue('secret-token-value')
+    refreshOrgSession.mockRejectedValue(
+      Object.assign(new Error('stale'), {
+        status: 401,
+        sessionFailureCategory: 'token_version',
+      }),
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await createActiveUserMiddleware(vi.fn())(
+      { method: 'GET', originalUrl: '/api/session' },
+      {},
+      vi.fn(),
+    )
+
+    expect(warn).toHaveBeenCalledWith(
+      '[auth] session_restore_failed category=%s',
+      'token_version',
+    )
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('secret-token-value')
+    warn.mockRestore()
+  })
+
+  it('does not log restore failures for ordinary requests', async () => {
+    verifySessionToken.mockReturnValue({ id: 'manager-1', role: 'org_manager' })
+    refreshOrgSession.mockRejectedValue(
+      Object.assign(new Error('stale'), { status: 401 }),
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await createActiveUserMiddleware(vi.fn())(
+      { method: 'GET', originalUrl: '/api/data' },
+      {},
+      vi.fn(),
+    )
+
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
   it('fails closed when session revocation cannot be checked', async () => {
     const error = new Error('database unavailable')
     verifySessionToken.mockReturnValue({
