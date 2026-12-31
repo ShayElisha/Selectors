@@ -51,4 +51,21 @@ describe('cookie mutation origin protection', () => {
       ),
     ).not.toThrow()
   })
+
+  it('still rejects a bad-origin mutation when Bearer rides with a cookie', () => {
+    // Sending the backup token must not bypass cookie CSRF protection.
+    expect(() =>
+      assertCookieMutationOrigin(
+        {
+          method: 'POST',
+          headers: {
+            authorization: 'Bearer backup.token',
+            cookie: 'getin_session=session-token',
+            origin: 'https://attacker.example',
+          },
+        },
+        allowedOrigins,
+      ),
+    ).toThrow(expect.objectContaining({ status: 403 }))
+  })
 })

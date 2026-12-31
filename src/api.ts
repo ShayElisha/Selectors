@@ -30,17 +30,36 @@ function sanitizeApiMessage(message: string): string {
   return raw
 }
 
-function authHeaders(): HeadersInit {
+// Public auth endpoints must not carry a stale backup token: the active-user
+// middleware would reject the fresh login attempt before it starts.
+const PUBLIC_AUTH_PATHS = [
+  '/api/login',
+  '/api/register',
+  '/api/password-reset',
+  '/api/client-errors',
+]
+
+function authHeaders(path: string): HeadersInit {
   const s = loadSession()
   const headers: Record<string, string> = {}
   if (s?.module) headers['X-App-Module'] = s.module
+  const token = s?.token
+  if (
+    typeof token === 'string' &&
+    token.includes('.') &&
+    !PUBLIC_AUTH_PATHS.some((prefix) => path.startsWith(prefix))
+  ) {
+    // Cookie backup: iPhone home-screen storage drops the session cookie
+    // but keeps localStorage, so the same token rides as Bearer instead.
+    headers.Authorization = `Bearer ${token}`
+  }
   return headers
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(authHeaders() as Record<string, string>),
+    ...(authHeaders(path) as Record<string, string>),
     ...(path.startsWith('/api/roster/') ? { 'X-App-Module': 'rostering' } : {}),
     ...((init?.headers as Record<string, string>) ?? {}),
   }
@@ -326,7 +345,9 @@ export function loginRemote(
         : {}),
     }),
   }).then((result) =>
-    'id' in result ? { ...result, token: 'cookie-session' } : result,
+    'id' in result
+      ? { ...result, token: result.token || 'cookie-session' }
+      : result,
   )
 }
 
@@ -338,7 +359,7 @@ export async function verifyLoginCodeRemote(
     method: 'POST',
     body: JSON.stringify({ challengeId, code }),
   })
-  return { ...session, token: 'cookie-session' }
+  return { ...session, token: session.token || 'cookie-session' }
 }
 
 export function registerOrganizationRemote(body: {
@@ -602,7 +623,7 @@ export interface OrgAssignmentSettings {
 
 export async function refreshSessionRemote(): Promise<SessionUser & { token: string }> {
   const session = await request<SessionUser>('/api/session')
-  return { ...session, token: 'cookie-session' }
+  return { ...session, token: session.token || 'cookie-session' }
 }
 
 export function logoutRemote(): Promise<{ ok: boolean }> {
@@ -1610,11 +1631,12 @@ export async function downloadRosterPeriodCsvRemote(
   periodId: string,
   filenameHint?: string,
 ): Promise<void> {
+  const path = `/api/roster/periods/${encodeURIComponent(periodId)}/export.csv`
   const headers = {
-    ...authHeaders(),
+    ...authHeaders(path),
   } as Record<string, string>
   const res = await fetch(
-    `/api/roster/periods/${encodeURIComponent(periodId)}/export.csv`,
+    path,
     { credentials: 'same-origin', headers },
   )
   if (!res.ok) {

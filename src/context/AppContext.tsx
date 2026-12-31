@@ -1477,11 +1477,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const releaseOnUnload = () => {
       const held = editLockRef.current
       if (!held) return
-      const module = loadSession()?.module
+      const session = loadSession()
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
       }
-      if (module) headers['X-App-Module'] = module
+      if (session?.module) headers['X-App-Module'] = session.module
+      if (typeof session?.token === 'string' && session.token.includes('.')) {
+        headers.Authorization = `Bearer ${session.token}`
+      }
       try {
         void fetch('/api/shift-edit-locks', {
           method: 'POST',

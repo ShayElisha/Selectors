@@ -215,6 +215,16 @@ export function verifySessionToken(token) {
   }
 }
 
+/**
+ * Login/session response body: user plus the session token itself, so
+ * clients whose cookie jar does not survive (iPhone home-screen icon) can
+ * keep the same token as a Bearer backup. Same expiry and revocation as
+ * the cookie; never log the returned token.
+ */
+export function sessionResponseBody(user, token) {
+  return { ...user, token }
+}
+
 /** @param {import('http').IncomingMessage | { headers?: Record<string, string|string[]|undefined> }} req */
 export function getBearerToken(req) {
   const headers = req.headers || {}

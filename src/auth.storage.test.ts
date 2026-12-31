@@ -4,6 +4,7 @@ import {
   clearClientAuthStorage,
   hydrateAppDataCache,
   loadAppDataCache,
+  loadSession,
   saveAppDataCache,
   saveSession,
   type SessionUser,
@@ -182,5 +183,35 @@ describe('client app-data cache', () => {
     expect(sessionStorage.getItem('getin.worker.home.u1')).toBeNull()
     expect(sessionStorage.getItem('getin.worker.history.u1')).toBeNull()
     expect(loadAppDataCache()).toBeNull()
+  })
+
+  it('persists the real token as cookie backup when remembered', () => {
+    saveSession({ ...manager(), rememberMe: true, token: 'aaa.bbb' })
+    expect(localStorage.getItem('shibutzon-session')).toContain('aaa.bbb')
+    expect(sessionStorage.getItem('shibutzon-session')).toBeNull()
+    expect(loadSession()?.token).toBe('aaa.bbb')
+  })
+
+  it('never persists the cookie placeholder as a backup token', () => {
+    saveSession({ ...manager(), rememberMe: true })
+    expect(localStorage.getItem('shibutzon-session')).not.toContain(
+      'cookie-session',
+    )
+    expect(loadSession()?.token).toBe('cookie-session')
+  })
+
+  it('keeps the backup token tab-scoped on explicit opt-out', () => {
+    saveSession({ ...manager(), rememberMe: false, token: 'aaa.bbb' })
+    expect(localStorage.getItem('shibutzon-session')).toBeNull()
+    expect(sessionStorage.getItem('shibutzon-session')).toContain('aaa.bbb')
+    expect(loadSession()?.token).toBe('aaa.bbb')
+  })
+
+  it('logout wipe removes the backup token from both storages', () => {
+    saveSession({ ...manager(), rememberMe: true, token: 'aaa.bbb' })
+    clearClientAuthStorage()
+    expect(localStorage.getItem('shibutzon-session')).toBeNull()
+    expect(sessionStorage.getItem('shibutzon-session')).toBeNull()
+    expect(loadSession()).toBeNull()
   })
 })
