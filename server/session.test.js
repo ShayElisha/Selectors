@@ -1,11 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  createSessionToken,
-  getBearerToken,
-  sessionResponseBody,
-  verifySessionToken,
-} from './session.js'
+import { createSessionToken, verifySessionToken } from './session.js'
 
 function encode(value) {
   return Buffer.from(value)
@@ -90,52 +85,5 @@ describe('email-verified session tokens', () => {
     vi.stubEnv('SESSION_SECRET', 'change-me-to-a-long-random-secret')
     const { assertSessionSecretConfigured } = await import('./session.js')
     expect(() => assertSessionSecretConfigured()).toThrow(/SESSION_SECRET/)
-  })
-
-  it('returns the token in the login/session body as a cookie backup', () => {
-    const user = { id: 'manager-1', rememberMe: true }
-    const token = createSessionToken({
-      ...user,
-      fullName: 'Manager',
-      phone: '0501234567',
-      role: 'org_manager',
-      orgId: 'org-1',
-      modules: { selectors: true },
-      module: 'selectors',
-    })
-    const body = sessionResponseBody(user, token)
-    expect(body.token).toBe(token)
-    expect(verifySessionToken(body.token)?.id).toBe('manager-1')
-  })
-
-  it('accepts a Bearer token with no cookie at all', () => {
-    const token = createSessionToken({
-      id: 'manager-1',
-      fullName: 'Manager',
-      phone: '0501234567',
-      role: 'org_manager',
-      orgId: 'org-1',
-      modules: { selectors: true },
-      module: 'selectors',
-      rememberMe: true,
-    })
-    const req = { headers: { authorization: `Bearer ${token}` } }
-    expect(getBearerToken(req)).toBe(token)
-    expect(verifySessionToken(getBearerToken(req))?.rememberMe).toBe(true)
-  })
-
-  it('prefers Bearer over a stale cookie and falls back to the cookie', () => {
-    expect(
-      getBearerToken({
-        headers: {
-          authorization: 'Bearer fresh.token',
-          cookie: 'getin_session=stale.token',
-        },
-      }),
-    ).toBe('fresh.token')
-    expect(
-      getBearerToken({ headers: { cookie: 'getin_session=cookie.token' } }),
-    ).toBe('cookie.token')
-    expect(getBearerToken({ headers: {} })).toBeNull()
   })
 })

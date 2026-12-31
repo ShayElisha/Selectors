@@ -84,15 +84,7 @@ export function attachRealtime(httpServer) {
 
   io.use(async (socket, next) => {
     try {
-      // Cookie first via getBearerToken; handshake auth token is the backup
-      // for clients whose cookie does not survive (iPhone home-screen icon).
-      const handshakeToken =
-        typeof socket.handshake.auth?.token === 'string'
-          ? socket.handshake.auth.token
-          : null
-      const tokenUser =
-        verifySessionToken(getBearerToken(socket.request)) ||
-        verifySessionToken(handshakeToken)
+      const tokenUser = verifySessionToken(getBearerToken(socket.request))
       socket.data.tokenUser = tokenUser
       socket.data.user = await revalidateSocketUser(tokenUser)
       next()

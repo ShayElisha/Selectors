@@ -139,7 +139,7 @@ import {
 } from './workerNotices.js'
 import { assertRateLimit, clearRateLimit, clientKey } from './rateLimit.js'
 import { scopeForRequest } from './scope.js'
-import { assertSessionSecretConfigured, createSessionToken, getBearerToken, REMEMBERED_SESSION_TTL_MS, SESSION_TTL_MS, requireSuperAdmin, requireUser, sessionResponseBody, verifySessionToken } from './session.js'
+import { assertSessionSecretConfigured, createSessionToken, getBearerToken, REMEMBERED_SESSION_TTL_MS, SESSION_TTL_MS, requireSuperAdmin, requireUser, verifySessionToken } from './session.js'
 import {
   assertPiiEncryptionConfigured,
   isPiiEncryptionEnabled,
@@ -570,9 +570,7 @@ app.post('/api/login/verify', async (req, res) => {
     } catch (error) {
       console.error('[active-sessions] login heartbeat failed', error?.message || error)
     }
-    // Bearer backup for clients whose cookie jar does not survive
-    // (iPhone home-screen icon): same token, same expiry/revocation.
-    res.json(sessionResponseBody(sessionUser, token))
+    res.json(sessionUser)
   } catch (err) {
     sendError(res, err)
   }
@@ -1255,7 +1253,7 @@ app.get('/api/session', async (req, res) => {
       } catch (error) {
         console.error('[active-sessions] heartbeat failed', error?.message || error)
       }
-      res.json(sessionResponseBody(fresh, token))
+      res.json(fresh)
       return
     }
     const fresh = req.activeUser || await refreshManagerSession(user)
@@ -1280,7 +1278,7 @@ app.get('/api/session', async (req, res) => {
     } catch (error) {
       console.error('[active-sessions] heartbeat failed', error?.message || error)
     }
-    res.json(sessionResponseBody({ ...fresh, rememberMe }, token))
+    res.json({ ...fresh, rememberMe })
   } catch (err) {
     if (err?.status === 401) {
       const rawToken = getBearerToken(req)

@@ -1,5 +1,4 @@
 import { io, type Socket } from 'socket.io-client'
-import { loadSession } from '../auth'
 
 export type OrgRevisionEvent = {
   orgId: string
@@ -89,11 +88,7 @@ export function startLiveSync(
   s.on('reconnect_failed', onReconnectFailed)
   s.on('connect_error', onConnectError)
 
-  const token = loadSession()?.token
-  s.auth = {
-    module,
-    ...(typeof token === 'string' && token.includes('.') ? { token } : {}),
-  }
+  s.auth = { module }
   if (s.connected) {
     s.emit('subscribe', { module })
   } else {

@@ -294,12 +294,7 @@ export function loadSession(): SessionUser | null {
         : null
     return {
       ...parsed,
-      // Real token only when login/session returned one and it was saved
-      // as the cookie backup; older sessions keep the cookie placeholder.
-      token:
-        typeof parsed.token === 'string' && parsed.token.includes('.')
-          ? parsed.token
-          : 'cookie-session',
+      token: 'cookie-session',
       orgId: parsed.orgId || null,
       orgName: parsed.orgName || null,
       modules,
@@ -315,16 +310,8 @@ export function loadSession(): SessionUser | null {
 }
 
 export function saveSession(user: SessionUser): void {
-  // Persist the real session token as a cookie backup (iPhone home-screen
-  // storage drops the cookie but keeps localStorage). It lives in the same
-  // place as the session itself: localStorage when remembered, tab-scoped
-  // sessionStorage on explicit opt-out. The placeholder is never stored.
-  const hasRealToken =
-    typeof user.token === 'string' && user.token.includes('.')
   const session = Object.fromEntries(
-    Object.entries(user).filter(
-      ([key]) => key !== 'token' || hasRealToken,
-    ),
+    Object.entries(user).filter(([key]) => key !== 'token'),
   )
   const serialized = JSON.stringify(session)
   // Only an explicit opt-out is tab-scoped. An omitted flag (older saved
